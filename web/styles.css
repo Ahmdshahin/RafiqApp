@@ -1139,3 +1139,116 @@ html[dir="ltr"] .sec-switch.part::after { transform: translateX(10px); }
 .seg.wide.notify-levels { grid-template-columns: repeat(4, 1fr); }
 .seg.wide.notify-levels button { font-size: 13px; padding-inline: 2px; }
 .notify-desc { margin: 8px 2px 4px; }
+
+/* ---------- أدوات الرحلة ---------- */
+.tools-sub { margin-top: -6px; }
+.tools-group { margin-top: 24px; }
+.tools-group h2 { margin: 0 6px 10px; font-size: 13px; font-weight: 600; color: var(--tint); letter-spacing: .2px; }
+
+/* الأيقونة في مربع ناعم */
+.tl-ic {
+  width: 46px; height: 46px; flex: none; border-radius: 14px; display: grid; place-items: center;
+  background: color-mix(in srgb, var(--tint) 11%, transparent); color: var(--tint);
+}
+.tl-ic svg, .tl-hero-ic svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.tl-ic.sm { width: 40px; height: 40px; border-radius: 12px; }
+.tl-ic.sm svg { width: 22px; height: 22px; }
+.tl-ic.lg { width: 56px; height: 56px; border-radius: 17px; }
+.tl-ic.lg svg { width: 30px; height: 30px; }
+
+/* شارة «قريباً» */
+.tl-soon {
+  position: absolute; top: 12px; inset-inline-end: 12px; font-size: 10.5px; font-weight: 500;
+  color: var(--muted); background: var(--fill); padding: 2px 8px; border-radius: 999px;
+}
+.tl-soon.inline { position: static; flex: none; }
+
+/* بطاقة «الآن» */
+.tl-hero {
+  width: 100%; margin-top: 4px; border: 0; text-align: start; color: var(--on-hero);
+  background: var(--hero); border-radius: 24px; padding: 18px;
+  display: flex; align-items: center; gap: 14px; position: relative; overflow: hidden;
+}
+.tl-hero::after {               /* لمسة زخرفية: هلال خفيف في الخلفية */
+  content: ""; position: absolute; width: 150px; height: 150px; border-radius: 50%;
+  inset-inline-end: -40px; top: -50px; box-shadow: -22px 18px 0 0 color-mix(in srgb, var(--on-hero) 7%, transparent);
+  pointer-events: none;
+}
+.tl-hero-ic {
+  width: 54px; height: 54px; flex: none; border-radius: 17px; display: grid; place-items: center;
+  background: color-mix(in srgb, var(--on-hero) 13%, transparent); color: var(--accent);
+}
+.tl-hero-ic svg { width: 30px; height: 30px; }
+.tl-hero-text { flex: 1; min-width: 0; display: grid; gap: 2px; position: relative; z-index: 1; }
+.tl-hero-text small { font-size: 12px; opacity: .75; }
+.tl-hero-text b { font-size: 20px; font-weight: 700; }
+.tl-hero-text span { font-size: 13.5px; opacity: .85; }
+.tl-hero-go {
+  flex: none; align-self: center; position: relative; z-index: 1;
+  background: var(--accent); color: var(--on-accent); font-weight: 600; font-size: 14px;
+  padding: 9px 16px; border-radius: 999px;
+}
+.tl-hero:active { transform: scale(.985); }
+
+/* بطاقات مربعة */
+.tl-quad, .tl-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.tl-pair { margin-top: 10px; }
+.tl-card {
+  position: relative; border: 0; background: var(--cell); color: var(--text); text-align: start;
+  border-radius: 20px; padding: 14px; min-height: 128px;
+  display: flex; flex-direction: column; align-items: flex-start; gap: 4px;
+  transition: transform .15s;
+}
+.tl-card .tl-ic { margin-bottom: 8px; }
+.tl-name { font-size: 15.5px; font-weight: 700; }
+.tl-desc { font-size: 12.5px; color: var(--muted); line-height: 1.45; }
+.tl-desc b { color: var(--text); font-weight: 600; }
+.tl-card:active, .tl-wide:active, .tl-row:active { transform: scale(.975); }
+
+/* بطاقة عريضة */
+.tl-wide {
+  position: relative; width: 100%; border: 0; background: var(--cell); color: var(--text); text-align: start;
+  border-radius: 20px; padding: 16px; display: flex; align-items: center; gap: 16px;
+  transition: transform .15s;
+}
+.tl-wide-text { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.tl-wide-text b { font-size: 16.5px; font-weight: 700; }
+.tl-wide-text small { font-size: 12.5px; color: var(--muted); line-height: 1.45; }
+.tl-big { font-size: 30px; font-weight: 700; color: var(--tint); line-height: 1.1; letter-spacing: -.5px; }
+
+/* البوصلة المصغّرة */
+.tl-compass { width: 76px; height: 76px; flex: none; }
+.tl-compass svg { width: 100%; height: 100%; }
+.tl-compass .c-ring { fill: color-mix(in srgb, var(--tint) 9%, transparent); stroke: color-mix(in srgb, var(--tint) 35%, transparent); stroke-width: 1.5; }
+.tl-compass .c-n { font-size: 8px; text-anchor: middle; fill: var(--muted); font-family: inherit; }
+.tl-compass .c-needle { fill: var(--accent); }
+.tl-compass .c-tail { fill: color-mix(in srgb, var(--tint) 30%, transparent); }
+.tl-compass .c-hub { fill: var(--cell); stroke: var(--tint); stroke-width: 1.5; }
+
+/* قائمة */
+.tl-list { background: var(--cell); border-radius: 20px; overflow: hidden; }
+.tl-row {
+  position: relative; width: 100%; border: 0; background: none; color: var(--text); text-align: start;
+  display: flex; align-items: center; gap: 12px; padding: 12px 14px; transition: transform .15s;
+}
+.tl-row + .tl-row::before {
+  content: ""; position: absolute; top: 0; inset-inline-start: 66px; inset-inline-end: 0; height: .5px; background: var(--sep);
+}
+.tl-row-text { flex: 1; min-width: 0; display: grid; gap: 1px; }
+.tl-row-text b { font-size: 15px; font-weight: 600; }
+.tl-row-text small { font-size: 12.5px; color: var(--muted); }
+.tl-chev { color: var(--muted); font-size: 20px; }
+
+@media (max-width: 360px) {
+  .tl-card { min-height: 120px; padding: 12px; }
+  .tl-hero { padding: 16px; gap: 12px; }
+  .tl-hero-go { padding: 8px 13px; }
+}
+
+/* شريط التنقل بخمس أيقونات + نقطة «جديد» */
+.tab { position: relative; }
+.tab.has-dot::before {
+  content: ""; position: absolute; top: 8px; inset-inline-end: 14px; width: 8px; height: 8px; border-radius: 50%;
+  background: var(--accent); box-shadow: 0 0 0 2px var(--cell);
+}
+@media (max-width: 360px) { .tab { width: 56px; } }

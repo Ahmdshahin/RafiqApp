@@ -441,7 +441,9 @@ function render() {
   if (!S.session || authState.step === 'recover') { document.body.classList.add('onboarding'); main.innerHTML = renderAuth(); afterAuthRender(); return; }
   if (!S.settings.gender) { main.innerHTML = renderWelcome(); return; }
   if (!S.settings.locationSet) { main.innerHTML = renderLocationStep(); return; }
-  main.innerHTML = honorifics(view === 'today' ? renderToday() : view === 'stats' ? renderStats() : view === 'profile' ? renderProfile() : renderSettings());
+  main.innerHTML = honorifics(view === 'today' ? renderToday() : view === 'stats' ? renderStats() : view === 'profile' ? renderProfile()
+    : view === 'tools' && typeof renderTools === 'function' ? renderTools() : renderSettings());
+  if (typeof syncToolsDot === 'function') syncToolsDot();
 }
 
 // يلفّ رموز التعظيم (ﷺ ﷻ...) في النصوص فقط — لا داخل الوسوم أو الخصائص — ليظهر بخط يدعمها

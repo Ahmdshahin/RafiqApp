@@ -1,0 +1,209 @@
+'use strict';
+/*
+ * رفيق — أدوات الرحلة: زاد المسلم في رحلته (الأذكار، الدعاء، القرآن، القبلة، أقرب مسجد، الرقية، المكتبة...)
+ * هذه الصفحة هي المدخل؛ كل أداة تُبنى لاحقاً وتُفعَّل بوضع ready: true وتعريف open().
+ * يعتمد على من app.js: S, render, toast, esc, view, fmt, FMT_HIJRI, FMT_TIME, todayKey, addDays,
+ * prayerTimeline, prayerTimesFor, PRAYERS, userLocation.
+ */
+const TOOL_ICONS = {
+  adhkar: '<path d="M15.5 4.5a7.5 7.5 0 1 0 4 12.8A6 6 0 0 1 15.5 4.5Z"/><path d="M18.5 4v2.4M17.3 5.2h2.4"/>',
+  dua: '<path d="M7 21v-3.5L4.5 14V8.5a1.4 1.4 0 0 1 2.8 0V12"/><path d="M17 21v-3.5l2.5-3.5V8.5a1.4 1.4 0 0 0-2.8 0V12"/><path d="M7.3 12 10 5.6a1.3 1.3 0 0 1 2.4 1L11 12"/><path d="M16.7 12 14 5.6"/>',
+  quran: '<path d="M12 6.5C10 5 7 4.5 4 5v14c3-.5 6 0 8 1.5 2-1.5 5-2 8-1.5V5c-3-.5-6 0-8 1.5Z"/><path d="M12 6.5v14"/>',
+  tasbeeh: '<circle cx="12" cy="9.5" r="5.5"/><path d="M12 15v3"/><circle cx="12" cy="20" r="1.4"/><circle cx="12" cy="4" r=".6" fill="currentColor"/>',
+  qibla: '<circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5z"/>',
+  mosque: '<path d="M3 21h18"/><path d="M6 21v-6.5a6 6 0 0 1 12 0V21"/><path d="M12 3.5v4"/><path d="M10 21v-3a2 2 0 0 1 4 0v3"/>',
+  times: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.2 2"/>',
+  ruqyah: '<path d="M12 3 19 6v5.5c0 4.6-3 7.8-7 9.5-4-1.7-7-4.9-7-9.5V6z"/><path d="m9 12 2 2 4-4"/>',
+  library: '<rect x="4" y="4" width="4" height="16" rx="1"/><rect x="10" y="4" width="4" height="16" rx="1"/><path d="m15.8 5.4 3.4-.9 2.9 14.7-3.4.9z"/>',
+  names: '<path d="m12 3 1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="m19 15.5.6 1.8 1.8.6-1.8.6-.6 1.8-.6-1.8-1.8-.6 1.8-.6z"/>',
+  nawawi: '<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 7.5h6M9 11.5h6M9 15.5h4"/>',
+  hijri: '<rect x="4" y="5" width="16" height="15" rx="3"/><path d="M8 3v4M16 3v4M4 10h16"/><path d="M13.6 12.8a2.7 2.7 0 1 0 1.4 4.9 2.2 2.2 0 0 1-1.4-4.9Z"/>',
+  zakat: '<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8.5 7h7"/><path d="M8.5 12h.01M12 12h.01M15.5 12h.01M8.5 16h.01M12 16h.01M15.5 16h.01"/>',
+};
+
+// المجموعات والأدوات — ready: false تعني «قريباً»
+const TOOL_GROUPS = [
+  { name: 'العبادة اليومية', tools: [
+    { id: 'adhkar', name: 'الأذكار' },
+    { id: 'dua', name: 'الدعاء' },
+    { id: 'quran', name: 'القرآن الكريم' },
+    { id: 'tasbeeh', name: 'المسبحة' },
+  ]},
+  { name: 'الصلاة والمكان', tools: [
+    { id: 'qibla', name: 'القبلة' },
+    { id: 'mosque', name: 'أقرب مسجد' },
+    { id: 'times', name: 'مواقيت الصلاة' },
+  ]},
+  { name: 'التحصين', tools: [
+    { id: 'ruqyah', name: 'الرقية الشرعية' },
+  ]},
+  { name: 'العلم والسيرة', tools: [
+    { id: 'library', name: 'مكتبة السيرة والصحابة' },
+    { id: 'names', name: 'أسماء الله الحسنى' },
+    { id: 'nawawi', name: 'الأربعون النووية' },
+  ]},
+  { name: 'أدوات مساعدة', tools: [
+    { id: 'hijri', name: 'التقويم الهجري' },
+    { id: 'zakat', name: 'حاسبة الزكاة' },
+  ]},
+];
+const TOOLS_BY_ID = Object.fromEntries(TOOL_GROUPS.flatMap(g => g.tools).map(t => [t.id, t]));
+
+/* ---------- نقطة «جديد» على الأيقونة حتى أول زيارة (على هذا الجهاز) ---------- */
+const TOOLS_SEEN_KEY = 'rafiq.toolsSeen';
+function toolsSeen() {
+  try { return localStorage.getItem(TOOLS_SEEN_KEY) === '1'; } catch (e) { return true; }
+}
+function markToolsSeen() {
+  try { localStorage.setItem(TOOLS_SEEN_KEY, '1'); } catch (e) { /* لا شيء */ }
+}
+function syncToolsDot() {
+  const tab = document.querySelector('.tab[data-view="tools"]');
+  if (!tab) return;
+  if (view === 'tools') markToolsSeen();
+  tab.classList.toggle('has-dot', !toolsSeen());
+}
+
+/* ---------- الصفحة ---------- */
+const TOOL_DESC = {
+  adhkar: 'الصباح والمساء والنوم وبعد الصلاة',
+  dua: 'أدعية من القرآن والسنة',
+  quran: 'المصحف كاملاً، وتابع وردك',
+  tasbeeh: 'عدّاد للتسبيح والاستغفار',
+  mosque: 'المساجد القريبة منك',
+  ruqyah: 'آيات وأدعية الرقية من القرآن والسنة',
+  library: 'سيرة النبي ﷺ وقصص الصحابة',
+  names: 'تسعة وتسعون اسماً بمعانيها',
+  nawawi: 'أحاديث جامعة بشروحها',
+  zakat: 'احسب زكاة مالك وذهبك',
+};
+const toolIcon = id => `<svg viewBox="0 0 24 24" aria-hidden="true">${TOOL_ICONS[id] || ''}</svg>`;
+const soonTag = t => (t.ready ? '' : '<small class="tl-soon">قريباً</small>');
+const ariaOf = t => `${t.name}${t.ready ? '' : ' — قريباً'}`;
+
+// اتجاه القبلة من موقع المستخدم (درجات من الشمال باتجاه عقارب الساعة)
+function qiblaBearing(lat, lng) {
+  const rad = d => d * Math.PI / 180, K = { lat: 21.4225, lng: 39.8262 };
+  const dl = rad(K.lng - lng), p1 = rad(lat), p2 = rad(K.lat);
+  const b = Math.atan2(Math.sin(dl) * Math.cos(p2), Math.cos(p1) * Math.sin(p2) - Math.sin(p1) * Math.cos(p2) * Math.cos(dl));
+  return (b * 180 / Math.PI + 360) % 360;
+}
+const COMPASS_NAMES = ['الشمال', 'الشمال الشرقي', 'الشرق', 'الجنوب الشرقي', 'الجنوب', 'الجنوب الغربي', 'الغرب', 'الشمال الغربي'];
+
+// الصلاة القادمة ووقتها
+function nextPrayerInfo() {
+  const names = { fajr: 'الفجر', duha: 'الضحى', dhuhr: 'الظهر', asr: 'العصر', maghrib: 'المغرب', isha: 'العشاء' };
+  const k = todayKey(), tl = prayerTimeline(k);
+  const nx = (tl.rail || PRAYERS).find(pid => pid !== 'duha' && (tl.state[pid] === 'up' || tl.state[pid] === 'next'));
+  if (nx && tl.times[nx]) return { name: names[nx], time: FMT_TIME ? FMT_TIME.format(tl.times[nx]) : '' };
+  const tm = prayerTimesFor(addDays(k, 1));
+  return tm ? { name: 'الفجر غداً', time: FMT_TIME ? FMT_TIME.format(tm.fajr) : '' } : null;
+}
+
+// بطاقة «الآن»: ما يناسب هذا الوقت من اليوم
+function toolsMoment() {
+  const now = new Date(), pt = prayerTimesFor(todayKey());
+  if (now.getDay() === 5 && (!pt || now < pt.maghrib)) {
+    return { tool: 'quran', icon: 'quran', kicker: 'يوم الجمعة', title: 'سورة الكهف', body: 'ونور ما بين الجمعتين، والإكثار من الصلاة على النبي ﷺ.' };
+  }
+  if (pt && now >= pt.fajr && now < pt.dhuhr) {
+    return { tool: 'adhkar', icon: 'adhkar', kicker: 'الآن', title: 'أذكار الصباح', body: 'خمس دقائق تحفظ يومك بإذن الله.' };
+  }
+  if (pt && now >= pt.asr && now < pt.maghrib) {
+    return { tool: 'adhkar', icon: 'adhkar', kicker: 'الآن', title: 'أذكار المساء', body: 'قبل غروب الشمس، حصّن مساءك.' };
+  }
+  if (pt && (now >= pt.isha || now < pt.fajr)) {
+    return { tool: 'adhkar', icon: 'adhkar', kicker: 'قبل النوم', title: 'أذكار النوم', body: 'واختم ليلتك بسورة الملك.' };
+  }
+  return { tool: 'quran', icon: 'quran', kicker: 'وقت مبارك', title: 'وردك من القرآن', body: 'صفحتان تقرّبك، ولو قليلاً كل يوم.' };
+}
+
+function renderTools() {
+  const T = TOOLS_BY_ID;
+  const m = toolsMoment();
+
+  // القبلة
+  const loc = userLocation();
+  const qb = qiblaBearing(loc.lat, loc.lng);
+  const qDir = COMPASS_NAMES[Math.round(qb / 45) % 8];
+  const np = nextPrayerInfo();
+
+  const card = (id, extra = '') => {
+    const t = T[id];
+    return `<button class="tl-card" data-tool="${id}" aria-label="${ariaOf(t)}">
+      <span class="tl-ic">${toolIcon(id)}</span>${soonTag(t)}
+      <b class="tl-name">${t.name}</b>
+      <span class="tl-desc">${extra || TOOL_DESC[id] || ''}</span></button>`;
+  };
+  const row = id => {
+    const t = T[id];
+    return `<button class="tl-row" data-tool="${id}" aria-label="${ariaOf(t)}">
+      <span class="tl-ic sm">${toolIcon(id)}</span>
+      <span class="tl-row-text"><b>${t.name}</b><small>${TOOL_DESC[id] || ''}</small></span>
+      ${t.ready ? '<span class="tl-chev" aria-hidden="true">‹</span>' : '<small class="tl-soon inline">قريباً</small>'}</button>`;
+  };
+
+  return `
+  <h1 class="page-title">أدوات الرحلة</h1>
+  <p class="subtitle tools-sub">زادك في رحلتك إلى الله</p>
+
+  <button class="tl-hero" data-tool="${m.tool}" aria-label="${m.title}">
+    <span class="tl-hero-ic">${toolIcon(m.icon)}</span>
+    <span class="tl-hero-text"><small>${m.kicker}</small><b>${m.title}</b><span>${m.body}</span></span>
+    <span class="tl-hero-go">ابدأ</span>
+  </button>
+
+  <section class="tools-group"><h2>العبادة اليومية</h2>
+    <div class="tl-quad">${card('adhkar')}${card('dua')}${card('quran')}${card('tasbeeh')}</div>
+  </section>
+
+  <section class="tools-group"><h2>الصلاة والمكان</h2>
+    <button class="tl-wide tl-qibla" data-tool="qibla" aria-label="${ariaOf(T.qibla)}: ${Math.round(qb)} درجة">
+      <span class="tl-compass" aria-hidden="true">
+        <svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="29" class="c-ring"/>
+          <text x="32" y="12" class="c-n">ش</text>
+          <g transform="rotate(${qb.toFixed(1)} 32 32)"><path d="M32 10 37 32H27z" class="c-needle"/><path d="M32 54 37 32H27z" class="c-tail"/></g>
+          <circle cx="32" cy="32" r="3.2" class="c-hub"/></svg>
+      </span>
+      <span class="tl-wide-text">${soonTag(T.qibla)}<b>القبلة</b>
+        <span class="tl-big">${Math.round(qb)}°</span>
+        <small>نحو ${qDir} · من ${esc(loc.label)}</small></span>
+    </button>
+    <div class="tl-pair">
+      ${card('mosque')}
+      ${card('times', np ? `القادمة: <b>${np.name}</b> ${np.time}` : 'حسب موقعك')}
+    </div>
+  </section>
+
+  <section class="tools-group"><h2>التحصين</h2>
+    <button class="tl-wide" data-tool="ruqyah" aria-label="${ariaOf(T.ruqyah)}">
+      <span class="tl-ic lg">${toolIcon('ruqyah')}</span>
+      <span class="tl-wide-text">${soonTag(T.ruqyah)}<b>الرقية الشرعية</b><small>${TOOL_DESC.ruqyah}</small></span>
+    </button>
+  </section>
+
+  <section class="tools-group"><h2>العلم والسيرة</h2>
+    <div class="tl-list">${row('library')}${row('names')}${row('nawawi')}</div>
+  </section>
+
+  <section class="tools-group"><h2>أدوات مساعدة</h2>
+    <div class="tl-pair">
+      ${card('hijri', esc(fmt(FMT_HIJRI, todayKey())))}
+      ${card('zakat')}
+    </div>
+  </section>
+
+  <p class="footnote">الأدوات تُضاف تباعاً بإذن الله.</p>`;
+}
+
+document.addEventListener('click', e => {
+  const tile = e.target.closest('[data-tool]');
+  if (!tile) return;
+  const t = TOOLS_BY_ID[tile.dataset.tool];
+  if (!t) return;
+  if (t.ready && typeof t.open === 'function') { t.open(); return; }
+  toast(`${t.name} — قريباً بإذن الله`);
+});
+
+// النقطة تظهر من أول تحميل
+syncToolsDot();
