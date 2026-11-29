@@ -15,7 +15,8 @@ const TOOL_ICONS = {
   times: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.2 2"/>',
   ruqyah: '<path d="M12 3 19 6v5.5c0 4.6-3 7.8-7 9.5-4-1.7-7-4.9-7-9.5V6z"/><path d="m9 12 2 2 4-4"/>',
   library: '<rect x="4" y="4" width="4" height="16" rx="1"/><rect x="10" y="4" width="4" height="16" rx="1"/><path d="m15.8 5.4 3.4-.9 2.9 14.7-3.4.9z"/>',
-  names: '<path d="m12 3 1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="m19 15.5.6 1.8 1.8.6-1.8.6-.6 1.8-.6-1.8-1.8-.6 1.8-.6z"/>',
+  // نجمة إسلامية ثمانية (مربعان متداخلان) — زخرفة مألوفة في الفن الإسلامي
+  names: '<rect x="6" y="6" width="12" height="12" rx="1"/><rect x="6" y="6" width="12" height="12" rx="1" transform="rotate(45 12 12)"/><circle cx="12" cy="12" r="2.3"/>',
   nawawi: '<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 7.5h6M9 11.5h6M9 15.5h4"/>',
   hijri: '<rect x="4" y="5" width="16" height="15" rx="3"/><path d="M8 3v4M16 3v4M4 10h16"/><path d="M13.6 12.8a2.7 2.7 0 1 0 1.4 4.9 2.2 2.2 0 0 1-1.4-4.9Z"/>',
   zakat: '<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8.5 7h7"/><path d="M8.5 12h.01M12 12h.01M15.5 12h.01M8.5 16h.01M12 16h.01M15.5 16h.01"/>',
