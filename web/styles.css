@@ -1290,3 +1290,54 @@ html[dir="ltr"] .sec-switch.part::after { transform: translateX(10px); }
 .q-stat span { font-size: 12.5px; color: var(--muted); }
 .q-note { margin: 4px 6px 0; }
 .q-card { paint-order: stroke; stroke: color-mix(in srgb, var(--tint) 5%, var(--cell)); stroke-width: 5px; stroke-linejoin: round; }
+
+/* ---------- خريطة القبلة ---------- */
+.q-map-box {
+  position: relative; height: 210px; margin-top: 10px; border-radius: 16px; overflow: hidden;
+  background: var(--fill); display: grid; place-items: center;
+}
+.q-map-box.ready { display: block; }
+.q-map { position: absolute; inset: 0; background: var(--fill); }
+.q-map-msg { margin: 0; padding: 0 16px; text-align: center; font-size: 13px; color: var(--muted); }
+.q-map .leaflet-control-attribution { font-size: 10px; background: color-mix(in srgb, var(--cell) 85%, transparent); color: var(--muted); }
+.q-map .leaflet-control-attribution a { color: var(--tint); }
+.q-path { stroke: var(--accent); stroke-linecap: round; fill: none; }
+.q-kaaba-mk .q-mk-cube {
+  display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%;
+  background: var(--accent); box-shadow: 0 0 0 3px var(--cell), 0 4px 10px rgba(0, 0, 0, .25);
+}
+.q-kaaba-mk .q-mk-cube i {
+  display: block; width: 14px; height: 14px; border-radius: 2px; background: #17171a;
+  box-shadow: inset 0 3px 0 -1px #d9b45a;
+}
+.q-me-mk { position: relative; }
+.q-me-dot {
+  position: absolute; left: 50%; top: 50%; width: 16px; height: 16px; margin: -8px 0 0 -8px; border-radius: 50%;
+  background: var(--tint); box-shadow: 0 0 0 3px #fff, 0 2px 8px rgba(0, 0, 0, .3);
+}
+.q-me-arrow {                      /* سهم يدور حول مركز العلامة: أعلاه = الاتجاه */
+  position: absolute; inset: 0; transform-origin: 50% 50%; transition: none;
+}
+.q-me-arrow::before {
+  content: ""; position: absolute; left: 50%; top: -6px; transform: translateX(-50%);
+  border-inline: 9px solid transparent; border-bottom: 18px solid var(--tint);
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .3));
+}
+.q-me-arrow::after {               /* مخروط خفيف يوضح مجال الاتجاه */
+  content: ""; position: absolute; left: 50%; top: -18px; width: 54px; height: 41px; transform: translateX(-50%);
+  background: radial-gradient(60% 100% at 50% 100%, color-mix(in srgb, var(--tint) 30%, transparent), transparent 70%);
+  clip-path: polygon(50% 100%, 0 0, 100% 0); pointer-events: none;
+}
+.q-me-arrow.qibla::before { border-bottom-color: var(--accent); }
+.q-me-arrow.qibla::after { background: radial-gradient(60% 100% at 50% 100%, color-mix(in srgb, var(--accent) 30%, transparent), transparent 70%); }
+.q-me-arrow.aligned::before { border-bottom-color: var(--accent); }
+.q-me-arrow.aligned::after { background: radial-gradient(60% 100% at 50% 100%, color-mix(in srgb, var(--accent) 40%, transparent), transparent 70%); }
+.q-map-legend { display: flex; align-items: center; gap: 8px; margin: 10px 2px 0; font-size: 13px; color: var(--text); }
+.lg-arrow { flex: none; width: 0; height: 0; border-inline: 6px solid transparent; border-bottom: 12px solid var(--tint); }
+.lg-arrow.qibla { border-bottom-color: var(--accent); }
+.q-map-src { margin: 4px 2px 0; font-size: 11.5px; color: var(--muted); }
+/* الوضع الداكن: نعكس ألوان صور الخريطة فقط */
+:root[data-theme="dark"] .q-map .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) brightness(.85) contrast(.9) saturate(.6); }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .q-map .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) brightness(.85) contrast(.9) saturate(.6); }
+}

@@ -94,19 +94,29 @@ function paintCompass() {
   compass.raf = 0;
   const dial = document.getElementById('qDial');
   if (!dial) return;
-  if (compass.mode !== 'live' || compass.heading === null) { dial.style.transform = 'rotate(0deg)'; return; }
   const loc = userLocation(), qb = qiblaBearing(loc.lat, loc.lng);
+  const arrow = document.getElementById('qMeArrow');
+  if (compass.mode !== 'live' || compass.heading === null) {
+    dial.style.transform = 'rotate(0deg)';
+    // بلا بوصلة: السهم على الخريطة يشير لاتجاه القبلة (لا نختلق اتجاهاً للموبايل)
+    if (arrow) { arrow.style.transform = `rotate(${qb.toFixed(1)}deg)`; arrow.className = 'q-me-arrow qibla'; }
+    return;
+  }
   compass.smooth = compass.smooth === null ? compass.heading
     : ((compass.smooth + angleDiff(compass.heading, compass.smooth) * 0.25) % 360 + 360) % 360;
   dial.style.transform = `rotate(${(-compass.smooth).toFixed(1)}deg)`;
   const diff = angleDiff(qb, compass.smooth);
   const aligned = Math.abs(diff) <= ALIGN_TOL;
-  if (aligned && !compass.aligned && navigator.vibrate) navigator.vibrate(60);
+  // اهتزاز خفيف عند الوصول للقبلة (المتصفح يسمح به فقط بعد أن يلمس المستخدم الصفحة)
+  const canVibrate = navigator.vibrate && (!navigator.userActivation || navigator.userActivation.hasBeenActive);
+  if (aligned && !compass.aligned && canVibrate) navigator.vibrate(60);
   compass.aligned = aligned;
   const wrap = document.getElementById('qWrap');
   if (wrap) wrap.classList.toggle('aligned', aligned);
   const st = document.getElementById('qState');
   if (st) st.textContent = aligned ? 'أنت في اتجاه القبلة' : `استدر ${diff > 0 ? 'يميناً' : 'يساراً'} ${Math.round(Math.abs(diff))}°`;
+  // السهم على الخريطة = اتجاه أعلى الموبايل، متزامن مع البوصلة
+  if (arrow) { arrow.style.transform = `rotate(${compass.smooth.toFixed(1)}deg)`; arrow.className = 'q-me-arrow' + (aligned ? ' aligned' : ''); }
   if (Math.abs(angleDiff(compass.heading, compass.smooth)) > 0.5) schedulePaint();   // نكمل التنعيم
 }
 
@@ -118,6 +128,115 @@ function enableCompass() {
     else compass.mode = 'denied';
     render();
   }).catch(() => { compass.mode = 'denied'; render(); });
+}
+
+/* ---------- خريطة القبلة (OpenStreetMap عبر Leaflet) ----------
+ * تُحمَّل المكتبة فقط عند فتح القبلة. المسار دائرة عظمى (أقصر طريق على سطح الأرض)،
+ * وهو نفس المسار الذي تتبعه زاوية البوصلة، لا خطاً مستقيماً على الخريطة المسطّحة.
+ * سياسة OpenStreetMap: عرض تفاعلي عادي مع إظهار الإسناد، بلا تحميل جماعي أو حفظ للاستخدام بلا إنترنت.
+ */
+const LEAFLET_JS = 'https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js';
+const LEAFLET_CSS = 'https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css';
+let leafletLoading = null;
+function loadLeaflet() {
+  if (window.L && window.L.map) return Promise.resolve(window.L);
+  if (leafletLoading) return leafletLoading;
+  leafletLoading = new Promise((resolve, reject) => {
+    const css = document.createElement('link');
+    css.rel = 'stylesheet';
+    css.href = LEAFLET_CSS;
+    document.head.appendChild(css);
+    const js = document.createElement('script');
+    js.src = LEAFLET_JS;
+    js.onload = () => (window.L && window.L.map ? resolve(window.L) : reject(new Error('leaflet')));
+    js.onerror = () => { leafletLoading = null; reject(new Error('leaflet')); };
+    document.head.appendChild(js);
+  });
+  return leafletLoading;
+}
+
+// نقاط الدائرة العظمى بين نقطتين، مع فك خط الطول حتى لا يقفز المسار عبر خط 180°
+function greatCirclePoints(lat1, lng1, lat2, lng2, n = 64) {
+  const r = d => d * Math.PI / 180, g = x => x * 180 / Math.PI;
+  const p1 = r(lat1), l1 = r(lng1), p2 = r(lat2), l2 = r(lng2);
+  const d = 2 * Math.asin(Math.sqrt(Math.sin((p2 - p1) / 2) ** 2 + Math.cos(p1) * Math.cos(p2) * Math.sin((l2 - l1) / 2) ** 2));
+  if (d < 1e-9) return [[lat1, lng1]];
+  const out = [];
+  for (let i = 0; i <= n; i++) {
+    const f = i / n, A = Math.sin((1 - f) * d) / Math.sin(d), B = Math.sin(f * d) / Math.sin(d);
+    const x = A * Math.cos(p1) * Math.cos(l1) + B * Math.cos(p2) * Math.cos(l2);
+    const y = A * Math.cos(p1) * Math.sin(l1) + B * Math.cos(p2) * Math.sin(l2);
+    const z = A * Math.sin(p1) + B * Math.sin(p2);
+    let lat = g(Math.atan2(z, Math.sqrt(x * x + y * y))), lng = g(Math.atan2(y, x));
+    if (out.length) {
+      const prev = out[out.length - 1][1];
+      while (lng - prev > 180) lng -= 360;
+      while (lng - prev < -180) lng += 360;
+    }
+    out.push([lat, lng]);
+  }
+  return out;
+}
+
+// خريطة واحدة نعيد تركيبها بعد كل render() بدل إنشائها من جديد
+const qMap = { node: null, map: null, me: null, kaaba: null, path: null, key: '' };
+
+function mountQiblaMap() {
+  const box = document.getElementById('qMapBox');
+  if (!box) return;
+  loadLeaflet().then(L => {
+    const host = document.getElementById('qMapBox');   // قد تكون الشاشة أُعيد رسمها أثناء التحميل
+    if (!host) return;
+    if (!qMap.node) {
+      qMap.node = document.createElement('div');
+      qMap.node.className = 'q-map';
+      qMap.node.setAttribute('dir', 'ltr');
+      qMap.node.setAttribute('aria-hidden', 'true');
+    }
+    host.innerHTML = '';
+    host.appendChild(qMap.node);
+    host.classList.add('ready');
+    if (!qMap.map) {
+      qMap.map = L.map(qMap.node, {
+        zoomControl: false, dragging: false, scrollWheelZoom: false, doubleClickZoom: false,
+        touchZoom: false, boxZoom: false, keyboard: false, tap: false, attributionControl: true,
+      });
+      qMap.map.attributionControl.setPrefix(false);
+      L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        maxZoom: 19,
+        attribution: '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>',
+      }).addTo(qMap.map);
+    }
+    const loc = userLocation();
+    drawQiblaMap(L, loc.lat, loc.lng);
+    qMap.map.invalidateSize();
+    paintCompass();   // ضبط اتجاه السهم فوراً
+  }).catch(() => {
+    const host = document.getElementById('qMapBox');
+    if (host) { host.classList.add('failed'); host.innerHTML = '<p class="q-map-msg">تعذّر تحميل الخريطة الآن — البوصلة والاتجاه يعملان كالمعتاد.</p>'; }
+  });
+}
+
+function drawQiblaMap(L, lat, lng) {
+  const key = `${lat.toFixed(4)},${lng.toFixed(4)}`;
+  if (qMap.key === key) return;            // نفس الموقع: لا داعي لإعادة الرسم
+  qMap.key = key;
+  [qMap.me, qMap.kaaba, qMap.path].forEach(layer => layer && layer.remove());
+  const pts = greatCirclePoints(lat, lng, KAABA.lat, KAABA.lng);
+  qMap.path = L.polyline(pts, { className: 'q-path', weight: 3, dashArray: '6 7', interactive: false }).addTo(qMap.map);
+  const end = pts[pts.length - 1];
+  qMap.kaaba = L.marker(end, {
+    interactive: false, keyboard: false,
+    icon: L.divIcon({ className: 'q-kaaba-mk', iconSize: [30, 30], iconAnchor: [15, 15],
+      html: '<span class="q-mk-cube"><i></i></span>' }),
+  }).addTo(qMap.map);
+  qMap.me = L.marker([lat, lng], {
+    interactive: false, keyboard: false,
+    // السهم عنصر داخلي حتى لا يتعارض دورانه مع تموضع Leaflet للعلامة
+    icon: L.divIcon({ className: 'q-me-mk', iconSize: [46, 46], iconAnchor: [23, 23],
+      html: '<span class="q-me-arrow" id="qMeArrow"></span><span class="q-me-dot"></span>' }),
+  }).addTo(qMap.map);
+  qMap.map.fitBounds(L.latLngBounds(pts), { padding: [34, 34], maxZoom: 12 });
 }
 
 /* ---------- الشاشة ---------- */
@@ -194,9 +313,14 @@ function renderQibla() {
     <div class="q-stat"><small>الاتجاه</small><b>${deg}°</b><span>نحو ${dir}</span></div>
     <div class="q-stat"><small>المسافة إلى الكعبة</small><b>${km.toLocaleString('en-US')}</b><span>كيلومتر</span></div>
   </div>
-  <div class="panel">
+  <div class="panel q-loc">
     <div class="field-row"><span>الموقع<small>${esc(loc.label)}</small></span>
       ${GEO_OK ? '<button class="link-btn" data-act="locate-me">تحديث موقعي</button>' : ''}</div>
+    <div class="q-map-box" id="qMapBox"><p class="q-map-msg">جارٍ تحميل الخريطة…</p></div>
+    <p class="q-map-legend">${m === 'live'
+      ? '<span class="lg-arrow"></span>اتجاه موبايلك — طابِقه مع الخط المنقّط نحو الكعبة'
+      : '<span class="lg-arrow qibla"></span>اتجاه القبلة من موقعك، والخط المنقّط أقصر طريق إلى الكعبة'}</p>
+    <p class="q-map-src">الخريطة من OpenStreetMap؛ لعرضها تُطلب صور منطقتك من خوادمهم.</p>
   </div>
   <p class="note q-note">${help ? esc(help) + ' ' : ''}الاتجاه بالدرجات محسوب بدقة من موقعك. أما البوصلة الحية فتقريبية: الموبايل يقيس الشمال المغناطيسي، وقد يختلف عن الجغرافي بضع درجات.</p>`;
 }
@@ -213,5 +337,9 @@ document.addEventListener('visibilitychange', () => {
 Object.assign(TOOLS_BY_ID.qibla, {
   ready: true,
   render: renderQibla,
-  onRender: open => (open ? startCompass() : stopCompass()),
+  onRender: open => {
+    if (!open) { stopCompass(); return; }
+    startCompass();
+    mountQiblaMap();
+  },
 });

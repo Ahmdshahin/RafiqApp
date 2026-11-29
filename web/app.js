@@ -2513,7 +2513,7 @@ function prayerSettingsPanel() {
     <p class="note" style="margin-top:10px">${prayerTimesFor(todayKey()) && timesInfo.source === 'aladhan'
       ? `المصدر: Aladhan · حُفظت مواقيت الشهر على جهازك (${esc(fmt(FMT_SHORT, keyOf(new Date(timesInfo.fetchedAt))))})`
       : 'المصدر: حساب محلي على جهازك — ستُحدَّث من Aladhan عند الاتصال بالإنترنت'}.
-      لحساب المواقيت تُرسَل إحداثيات مدينتك أو موقعك إلى Aladhan فقط، ولا يُرسَل أي شيء آخر.</p>
+      لحساب المواقيت تُرسَل إحداثيات مدينتك أو موقعك إلى Aladhan، وعند فتح خريطة القبلة تُطلب صور الخريطة لمنطقتك من OpenStreetMap. لا يُرسَل أي شيء آخر.</p>
   </div>`;
 }
 
