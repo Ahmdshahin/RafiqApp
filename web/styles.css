@@ -1252,3 +1252,31 @@ html[dir="ltr"] .sec-switch.part::after { transform: translateX(10px); }
   background: var(--accent); box-shadow: 0 0 0 2px var(--cell);
 }
 @media (max-width: 360px) { .tab { width: 56px; } }
+
+/* ---------- أداة القبلة ---------- */
+.q-wrap { position: relative; width: min(300px, 82vw); aspect-ratio: 1; margin: 18px auto 6px; }
+.q-dial { width: 100%; height: 100%; display: block; will-change: transform; }
+.q-face { fill: var(--cell); stroke: color-mix(in srgb, var(--tint) 30%, transparent); stroke-width: 2; }
+.q-tick { stroke: color-mix(in srgb, var(--text) 22%, transparent); stroke-width: 1.2; }
+.q-tick-l { stroke: color-mix(in srgb, var(--text) 50%, transparent); stroke-width: 2; stroke-linecap: round; }
+.q-card { font-size: 17px; font-weight: 700; text-anchor: middle; fill: var(--muted); font-family: inherit; }
+.q-north { fill: var(--warn); }
+.q-line { stroke: var(--accent); stroke-width: 4; stroke-linecap: round; }
+.q-kaaba rect { fill: #1d1d1f; stroke: var(--accent); stroke-width: 2; }
+.q-kaaba path { stroke: #d4a24c; stroke-width: 3; }
+.q-hub { fill: var(--cell); stroke: var(--accent); stroke-width: 3; }
+.q-pointer {                       /* اتجاه أعلى الموبايل (ثابت) */
+  position: absolute; top: -14px; left: 50%; transform: translateX(-50%); z-index: 1;
+  width: 0; height: 0; border-inline: 11px solid transparent; border-top: 16px solid var(--tint);
+}
+.q-wrap.aligned .q-face { stroke: var(--accent); stroke-width: 6; }
+.q-wrap.aligned .q-pointer { border-top-color: var(--accent); }
+.q-state { text-align: center; font-size: 18px; font-weight: 700; min-height: 28px; margin: 6px 12px 10px; color: var(--text); }
+.q-wrap.aligned + .q-state { color: var(--accent); }
+.q-enable { display: block; width: min(320px, 100%); margin: 0 auto 12px; }
+.q-info { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.q-stat { display: grid; gap: 2px; text-align: center; background: var(--fill); border-radius: 14px; padding: 12px 8px; }
+.q-stat small { font-size: 12px; color: var(--muted); }
+.q-stat b { font-size: 26px; font-weight: 700; color: var(--tint); line-height: 1.15; }
+.q-stat span { font-size: 12.5px; color: var(--muted); }
+.q-note { margin: 4px 6px 0; }

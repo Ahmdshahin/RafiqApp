@@ -50,6 +50,22 @@ const TOOL_GROUPS = [
 ];
 const TOOLS_BY_ID = Object.fromEntries(TOOL_GROUPS.flatMap(g => g.tools).map(t => [t.id, t]));
 
+/* ---------- فتح الأداة: شاشة داخل تبويب الأدوات ----------
+ * الأداة الجاهزة تعرّف: ready: true، و render() لشاشتها، و onRender(open) اختيارياً
+ * (مثلاً لتشغيل الحساسات وإيقافها). الضغط على أي تبويب يُغلق الأداة المفتوحة.
+ */
+const toolState = { open: null };
+function openTool(id) {
+  toolState.open = id;
+  render();
+  window.scrollTo(0, 0);
+}
+function closeTool() {
+  toolState.open = null;
+  render();
+  window.scrollTo(0, 0);
+}
+
 /* ---------- نقطة «جديد» على الأيقونة حتى أول زيارة (على هذا الجهاز) ---------- */
 const TOOLS_SEEN_KEY = 'rafiq.toolsSeen';
 function toolsSeen() {
@@ -58,11 +74,16 @@ function toolsSeen() {
 function markToolsSeen() {
   try { localStorage.setItem(TOOLS_SEEN_KEY, '1'); } catch (e) { /* لا شيء */ }
 }
+// يُستدعى بعد كل render(): نقطة «جديد»، وتشغيل/إيقاف ما تحتاجه الأداة المفتوحة
 function syncToolsDot() {
   const tab = document.querySelector('.tab[data-view="tools"]');
-  if (!tab) return;
-  if (view === 'tools') markToolsSeen();
-  tab.classList.toggle('has-dot', !toolsSeen());
+  if (tab) {
+    if (view === 'tools') markToolsSeen();
+    tab.classList.toggle('has-dot', !toolsSeen());
+  }
+  for (const t of Object.values(TOOLS_BY_ID)) {
+    if (typeof t.onRender === 'function') t.onRender(!!S.session && view === 'tools' && toolState.open === t.id);
+  }
 }
 
 /* ---------- الصفحة ---------- */
@@ -121,6 +142,9 @@ function toolsMoment() {
 
 function renderTools() {
   const T = TOOLS_BY_ID;
+  const opened = toolState.open && T[toolState.open];
+  if (opened && typeof opened.render === 'function') return opened.render();
+  toolState.open = null;
   const m = toolsMoment();
 
   // القبلة
@@ -198,11 +222,12 @@ function renderTools() {
 }
 
 document.addEventListener('click', e => {
+  if (e.target.closest('[data-tool-back]')) { closeTool(); return; }
   const tile = e.target.closest('[data-tool]');
   if (!tile) return;
   const t = TOOLS_BY_ID[tile.dataset.tool];
   if (!t) return;
-  if (t.ready && typeof t.open === 'function') { t.open(); return; }
+  if (t.ready && typeof t.render === 'function') { openTool(t.id); return; }
   toast(`${t.name} — قريباً بإذن الله`);
 });
 

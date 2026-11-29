@@ -1663,6 +1663,7 @@ document.addEventListener('click', e => {
   switch (act) {
     case 'tab':
       view = el.dataset.view;
+      if (typeof toolState !== 'undefined') toolState.open = null;   // أي تبويب يُغلق الأداة المفتوحة
       if (view === 'profile') { profileFrom = 'tab'; Object.assign(profileState, { open: '', error: '', notice: '', gender: null }); }
       if (view === 'stats') pk = periodStart(statsPeriod, cur);
       render();
