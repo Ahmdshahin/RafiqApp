@@ -129,13 +129,13 @@ function toolsMoment() {
     return { tool: 'quran', icon: 'quran', kicker: 'يوم الجمعة', title: 'سورة الكهف', body: 'ونور ما بين الجمعتين، والإكثار من الصلاة على النبي ﷺ.' };
   }
   if (pt && now >= pt.fajr && now < pt.dhuhr) {
-    return { tool: 'adhkar', icon: 'adhkar', kicker: 'الآن', title: 'أذكار الصباح', body: 'خمس دقائق تحفظ يومك بإذن الله.' };
+    return { tool: 'adhkar', cat: 'morning', icon: 'adhkar', kicker: 'الآن', title: 'أذكار الصباح', body: 'خمس دقائق تحفظ يومك بإذن الله.' };
   }
   if (pt && now >= pt.asr && now < pt.maghrib) {
-    return { tool: 'adhkar', icon: 'adhkar', kicker: 'الآن', title: 'أذكار المساء', body: 'قبل غروب الشمس، حصّن مساءك.' };
+    return { tool: 'adhkar', cat: 'evening', icon: 'adhkar', kicker: 'الآن', title: 'أذكار المساء', body: 'قبل غروب الشمس، حصّن مساءك.' };
   }
   if (pt && (now >= pt.isha || now < pt.fajr)) {
-    return { tool: 'adhkar', icon: 'adhkar', kicker: 'قبل النوم', title: 'أذكار النوم', body: 'واختم ليلتك بسورة الملك.' };
+    return { tool: 'adhkar', cat: 'sleep', icon: 'adhkar', kicker: 'قبل النوم', title: 'أذكار النوم', body: 'واختم ليلتك بسورة الملك.' };
   }
   return { tool: 'quran', icon: 'quran', kicker: 'وقت مبارك', title: 'وردك من القرآن', body: 'صفحتان تقرّبك، ولو قليلاً كل يوم.' };
 }
@@ -172,7 +172,7 @@ function renderTools() {
   <h1 class="page-title">أدوات الرحلة</h1>
   <p class="subtitle tools-sub">زادك في رحلتك إلى الله</p>
 
-  <button class="tl-hero" data-tool="${m.tool}" aria-label="${m.title}">
+  <button class="tl-hero" data-tool="${m.tool}"${m.cat ? ` data-adhkar-open="${m.cat}"` : ''} aria-label="${m.title}">
     <span class="tl-hero-ic">${toolIcon(m.icon)}</span>
     <span class="tl-hero-text"><small>${m.kicker}</small><b>${m.title}</b><span>${m.body}</span></span>
     <span class="tl-hero-go">ابدأ</span>

@@ -1,0 +1,261 @@
+'use strict';
+/*
+ * رفيق — أقرب مسجد
+ * - المساجد من OpenStreetMap عبر Overpass (استعلام مباشر في كل مرة، لا يُحفظ شيء على الجهاز؛
+ *   نُبقي النتيجة في الذاكرة فقط أثناء فتح التطبيق حتى لا نكرر الطلب بين الشاشات).
+ * - خادم احتياطي إن كان الأساسي مشغولاً، وتوسيع النطاق تدريجياً إن قلّت النتائج.
+ * - الضغط على مسجد (على الخريطة أو القائمة) يحدده، مع أزرار الاتجاهات في خرائط جوجل.
+ * يعتمد على: qibla.js (loadLeaflet) و tools.js (TOOLS_BY_ID, toolState) و app.js (userLocation, render, esc, GEO_OK, view, locateMe).
+ */
+// خوادم Overpass العامة المدرجة في ويكي OpenStreetMap (الأساسي ثم البدائل)
+const OVERPASS_ENDPOINTS = [
+  'https://overpass-api.de/api/interpreter',
+  'https://maps.mail.ru/osm/tools/overpass/api/interpreter',
+  'https://overpass.private.coffee/api/interpreter',
+];
+const MOSQUE_RADII = [1500, 4000, 10000];   // متر
+const MOSQUE_MAX = 30;
+
+const mosqueState = { status: 'idle', list: [], radius: 0, key: '', selected: null, reqId: 0 };
+const mosqueMem = {};   // في الذاكرة فقط: مفتاح الموقع ← { list, radius }
+
+const mosqueKey = loc => `${loc.lat.toFixed(4)},${loc.lng.toFixed(4)}`;
+function distM(lat1, lng1, lat2, lng2) {
+  const r = d => d * Math.PI / 180, R = 6371000;
+  const a = Math.sin(r(lat2 - lat1) / 2) ** 2 + Math.cos(r(lat1)) * Math.cos(r(lat2)) * Math.sin(r(lng2 - lng1) / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(a));
+}
+const fmtDist = m => (m < 1000 ? `${Math.round(m / 10) * 10} م` : `${(m / 1000).toFixed(m < 10000 ? 1 : 0)} كم`);
+function walkText(m) {
+  const min = Math.max(1, Math.round(m / 80));   // ~4.8 كم/ساعة
+  if (min > 90) return '';
+  return `${min} ${min === 1 ? 'دقيقة' : min === 2 ? 'دقيقتان' : min <= 10 ? 'دقائق' : 'دقيقة'} مشياً`;
+}
+const gmapsDir = (m, mode) => `https://www.google.com/maps/dir/?api=1&destination=${m.lat},${m.lng}&travelmode=${mode}`;
+
+/* ---------- الاستعلام ---------- */
+function mosqueQuery(lat, lng, r) {
+  const a = `(around:${r},${lat},${lng})`;
+  return `[out:json][timeout:25];(nwr["amenity"="place_of_worship"]["religion"="muslim"]${a};nwr["building"="mosque"]${a};);out center tags 120;`;
+}
+// جولتان على الخوادم: الخادم المشغول يرد سريعاً بـ502/504 فنجرّب غيره ثم نعيد بعد مهلة قصيرة.
+// خادم يرفض لكثرة الطلبات (429) لا نعيد إليه (احتراماً لسياسة الاستخدام).
+async function fetchOverpass(q) {
+  let lastErr = null;
+  const refused = new Set();
+  for (let pass = 0; pass < 2; pass++) {
+    if (pass) await new Promise(r => setTimeout(r, 2500));
+    for (const ep of OVERPASS_ENDPOINTS) {
+      if (refused.has(ep)) continue;
+      const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 20000);
+      try {
+        const res = await fetch(ep, {
+          method: 'POST', signal: ctl.signal,
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8' },
+          body: 'data=' + encodeURIComponent(q),
+        });
+        if (res.status === 429) { refused.add(ep); throw new Error('http 429'); }
+        if (!res.ok) throw new Error('http ' + res.status);
+        return await res.json();
+      } catch (e) { lastErr = e; }
+      finally { clearTimeout(timer); }
+    }
+  }
+  throw lastErr || new Error('overpass');
+}
+function parseMosques(data, lat, lng) {
+  const seen = new Set(), out = [];
+  for (const e of (data && data.elements) || []) {
+    const id = `${e.type}/${e.id}`;
+    const la = typeof e.lat === 'number' ? e.lat : e.center && e.center.lat;
+    const ln = typeof e.lon === 'number' ? e.lon : e.center && e.center.lon;
+    if (seen.has(id) || typeof la !== 'number' || typeof ln !== 'number') continue;
+    seen.add(id);
+    const t = e.tags || {};
+    out.push({ id, lat: la, lng: ln, name: t['name:ar'] || t.name || '', d: distM(lat, lng, la, ln) });
+  }
+  return out.sort((a, b) => a.d - b.d).slice(0, MOSQUE_MAX);
+}
+async function findMosques(lat, lng) {
+  let list = [], radius = 0;
+  for (const r of MOSQUE_RADII) {
+    radius = r;
+    list = parseMosques(await fetchOverpass(mosqueQuery(lat, lng, r)), lat, lng);
+    if (list.length >= 5) break;
+  }
+  return { list, radius };
+}
+
+function ensureMosques(force) {
+  const loc = userLocation(), key = mosqueKey(loc);
+  if (!force && mosqueState.key === key && mosqueState.status !== 'idle') return;
+  if (!force && mosqueMem[key]) {
+    Object.assign(mosqueState, { status: mosqueMem[key].list.length ? 'ready' : 'empty', key, ...mosqueMem[key], selected: null });
+    return;
+  }
+  const req = ++mosqueState.reqId;
+  Object.assign(mosqueState, { status: 'loading', key, list: [], selected: null });
+  findMosques(loc.lat, loc.lng).then(res => {
+    if (req !== mosqueState.reqId) return;
+    mosqueMem[key] = res;
+    Object.assign(mosqueState, { status: res.list.length ? 'ready' : 'empty', ...res });
+  }).catch(() => {
+    if (req !== mosqueState.reqId) return;
+    mosqueState.status = 'error';
+  }).finally(() => {
+    if (req === mosqueState.reqId && view === 'tools' && toolState.open === 'mosque') render();
+  });
+}
+
+/* ---------- الخريطة (نسخة واحدة تُعاد إلى مكانها بعد كل render) ---------- */
+const mMap = { node: null, map: null, layer: null, markers: {}, drawn: '' };
+
+function mosquePinIcon(L, n, sel) {
+  return L.divIcon({ className: 'm-pin-mk', iconSize: [30, 38], iconAnchor: [15, 36],
+    html: `<span class="m-pin${sel ? ' sel' : ''}"><b>${n}</b></span>` });
+}
+
+function mountMosqueMap() {
+  if (!document.getElementById('mMapBox')) return;
+  loadLeaflet().then(L => {
+    const host = document.getElementById('mMapBox');
+    if (!host) return;
+    if (!mMap.node) {
+      mMap.node = document.createElement('div');
+      mMap.node.className = 'm-map';
+      mMap.node.setAttribute('dir', 'ltr');
+    }
+    host.innerHTML = '';
+    host.appendChild(mMap.node);
+    host.classList.add('ready');
+    if (!mMap.map) {
+      mMap.map = L.map(mMap.node, { zoomControl: true, scrollWheelZoom: false, attributionControl: true });
+      mMap.map.attributionControl.setPrefix(false);
+      L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        maxZoom: 19,
+        attribution: '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>',
+      }).addTo(mMap.map);
+      mMap.layer = L.layerGroup().addTo(mMap.map);
+    }
+    drawMosqueMap(L);
+    mMap.map.invalidateSize();
+  }).catch(() => {
+    const host = document.getElementById('mMapBox');
+    if (host) { host.classList.add('failed'); host.innerHTML = '<p class="q-map-msg">تعذّر تحميل الخريطة الآن — القائمة بالأسفل تعمل كالمعتاد.</p>'; }
+  });
+}
+
+function drawMosqueMap(L) {
+  const loc = userLocation();
+  const sig = `${mosqueState.key}|${mosqueState.status}|${mosqueState.list.length}`;
+  if (mMap.drawn !== sig) {
+    mMap.drawn = sig;
+    mMap.layer.clearLayers();
+    mMap.markers = {};
+    L.marker([loc.lat, loc.lng], { interactive: false, keyboard: false, zIndexOffset: 500,
+      icon: L.divIcon({ className: 'q-me-mk', iconSize: [22, 22], iconAnchor: [11, 11], html: '<span class="q-me-dot"></span>' }) }).addTo(mMap.layer);
+    mosqueState.list.forEach((m, i) => {
+      const mk = L.marker([m.lat, m.lng], { title: m.name || 'مسجد', icon: mosquePinIcon(L, i + 1, m.id === mosqueState.selected), riseOnHover: true });
+      mk.on('click', () => selectMosque(m.id, 'map'));
+      mk.addTo(mMap.layer);
+      mMap.markers[m.id] = mk;
+    });
+    const pts = [[loc.lat, loc.lng], ...mosqueState.list.slice(0, 8).map(m => [m.lat, m.lng])];
+    if (pts.length > 1) mMap.map.fitBounds(L.latLngBounds(pts), { padding: [36, 36], maxZoom: 16 });
+    else mMap.map.setView([loc.lat, loc.lng], 15);
+  } else {
+    refreshPins(L);
+  }
+}
+function refreshPins(L) {
+  mosqueState.list.forEach((m, i) => {
+    const mk = mMap.markers[m.id];
+    if (mk) { mk.setIcon(mosquePinIcon(L, i + 1, m.id === mosqueState.selected)); mk.setZIndexOffset(m.id === mosqueState.selected ? 1000 : 0); }
+  });
+}
+
+/* ---------- التحديد (بلا render: نحدّث العناصر في مكانها) ---------- */
+function selectMosque(id, from) {
+  mosqueState.selected = id;
+  const i = mosqueState.list.findIndex(m => m.id === id);
+  const m = mosqueState.list[i];
+  if (!m) return;
+  const card = document.getElementById('mSel');
+  if (card) card.outerHTML = selectedMosqueHTML();
+  document.querySelectorAll('.m-row').forEach(r => r.classList.toggle('sel', r.dataset.mosque === id));
+  if (window.L && mMap.map) {
+    refreshPins(window.L);
+    if (from === 'list') mMap.map.setView([m.lat, m.lng], Math.max(mMap.map.getZoom(), 16), { animate: true });
+  }
+  if (from === 'list') { const box = document.getElementById('mMapBox'); if (box) box.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+  else { const row = document.querySelector(`.m-row[data-mosque="${CSS.escape(id)}"]`); if (row) row.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }
+}
+
+function selectedMosqueHTML() {
+  const i = mosqueState.list.findIndex(m => m.id === mosqueState.selected), m = mosqueState.list[i];
+  if (!m) return '<div id="mSel" class="m-sel empty"><span>اضغط على أي مسجد على الخريطة أو في القائمة لعرض الاتجاهات.</span></div>';
+  const walk = walkText(m.d);
+  return `<div id="mSel" class="m-sel">
+    <div class="m-sel-head"><span class="m-num">${i + 1}</span>
+      <span class="m-sel-text"><b>${esc(m.name || 'مسجد')}</b><small>${fmtDist(m.d)}${walk ? ' · ' + walk : ''}</small></span></div>
+    <div class="m-dirs">
+      <a class="primary m-go" href="${gmapsDir(m, 'walking')}" target="_blank" rel="noopener">الاتجاهات مشياً</a>
+      <a class="btn-ghost m-go alt" href="${gmapsDir(m, 'driving')}" target="_blank" rel="noopener">بالسيارة</a>
+    </div>
+    <small class="m-gm">تُفتح في خرائط جوجل</small>
+  </div>`;
+}
+
+/* ---------- الشاشة ---------- */
+function renderMosque() {
+  const loc = userLocation(), st = mosqueState.status;
+  let listHTML = '';
+  if (st === 'loading' || st === 'idle') listHTML = '<p class="m-msg">جارٍ البحث عن المساجد القريبة…</p>';
+  else if (st === 'error') listHTML = `<div class="m-msg"><p>تعذّر الوصول لخدمة المساجد الآن (قد تكون مشغولة).</p>
+      <button class="primary m-retry" data-mosque-retry>حاول مرة أخرى</button></div>`;
+  else if (st === 'empty') listHTML = `<div class="m-msg"><p>لم نجد مساجد مسجّلة على OpenStreetMap في نطاق ${MOSQUE_RADII[MOSQUE_RADII.length - 1] / 1000} كم من موقعك.</p>
+      <a class="primary m-retry" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent('مسجد')}" target="_blank" rel="noopener">ابحث في خرائط جوجل</a></div>`;
+  else {
+    listHTML = `<div class="m-list">${mosqueState.list.map((m, i) => `
+      <button class="m-row${m.id === mosqueState.selected ? ' sel' : ''}" data-mosque="${esc(m.id)}">
+        <span class="m-num">${i + 1}</span>
+        <span class="m-row-text"><b>${esc(m.name || 'مسجد')}</b><small>${fmtDist(m.d)}${walkText(m.d) ? ' · ' + walkText(m.d) : ''}</small></span>
+        <span class="tl-chev" aria-hidden="true">‹</span>
+      </button>`).join('')}</div>`;
+  }
+  const count = st === 'ready' ? `${mosqueState.list.length} ${mosqueState.list.length > 10 ? 'مسجداً' : mosqueState.list.length > 2 ? 'مساجد' : mosqueState.list.length === 2 ? 'مسجدان' : 'مسجد'} في نطاق ${fmtDist(mosqueState.radius)}` : '';
+  return `
+  <div class="topbar"><button class="circle-btn" data-tool-back aria-label="رجوع لأدوات الرحلة">›</button><span></span><span style="width:44px"></span></div>
+  <h1 class="large-title">أقرب مسجد</h1>
+  <p class="subtitle">${count || 'المساجد القريبة من موقعك'}</p>
+
+  <div class="m-map-box" id="mMapBox"><p class="q-map-msg">جارٍ تحميل الخريطة…</p></div>
+  ${st === 'ready' ? selectedMosqueHTML() : ''}
+
+  <div class="panel m-loc">
+    <div class="field-row"><span>موقعك<small>${esc(loc.label)}</small></span>
+      ${GEO_OK ? '<button class="link-btn" data-act="locate-me">تحديث موقعي</button>' : ''}</div>
+  </div>
+
+  ${st === 'ready' ? '<h2 class="dk-sec">الأقرب إليك</h2>' : ''}
+  ${listHTML}
+  <p class="q-map-src">بيانات المساجد والخريطة من OpenStreetMap (رخصة ODbL)، وقد لا تكون كل المساجد مسجّلة. للبحث تُرسَل إحداثيات موقعك إلى خدمة Overpass التابعة لـOpenStreetMap، ولا يُحفظ شيء على جهازك.</p>`;
+}
+
+document.addEventListener('click', e => {
+  if (!(view === 'tools' && toolState.open === 'mosque')) return;
+  const row = e.target.closest('[data-mosque]');
+  if (row) { selectMosque(row.dataset.mosque, 'list'); return; }
+  if (e.target.closest('[data-mosque-retry]')) { ensureMosques(true); render(); }
+});
+
+// تفعيل الأداة
+Object.assign(TOOLS_BY_ID.mosque, {
+  ready: true,
+  render: renderMosque,
+  onRender: open => {
+    if (!open) return;
+    ensureMosques(false);
+    mountMosqueMap();
+  },
+});

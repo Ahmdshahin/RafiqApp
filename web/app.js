@@ -2058,7 +2058,7 @@ function goPeriod(delta) {
 
 (() => {
   // عناصر لها حركتها الأفقية الخاصة أو تُكتب فيها — لا نعتبر السحب عليها تنقلاً
-  const IGNORE = '.seg, .stepper, input, select, textarea, .intro';
+  const IGNORE = '.seg, .stepper, input, select, textarea, .intro, .leaflet-container';
   let sx = null, sy = null, st = 0, pulling = false, pull = 0;
   const ptr = document.createElement('div');
   ptr.className = 'ptr';
@@ -2513,7 +2513,7 @@ function prayerSettingsPanel() {
     <p class="note" style="margin-top:10px">${prayerTimesFor(todayKey()) && timesInfo.source === 'aladhan'
       ? `المصدر: Aladhan · حُفظت مواقيت الشهر على جهازك (${esc(fmt(FMT_SHORT, keyOf(new Date(timesInfo.fetchedAt))))})`
       : 'المصدر: حساب محلي على جهازك — ستُحدَّث من Aladhan عند الاتصال بالإنترنت'}.
-      لحساب المواقيت تُرسَل إحداثيات مدينتك أو موقعك إلى Aladhan، وعند فتح خريطة القبلة تُطلب صور الخريطة لمنطقتك من OpenStreetMap. لا يُرسَل أي شيء آخر.</p>
+      لحساب المواقيت تُرسَل إحداثيات مدينتك أو موقعك إلى Aladhan، وعند فتح خريطة القبلة أو البحث عن أقرب مسجد تُرسَل منطقتك إلى OpenStreetMap لعرض الخريطة وإيجاد المساجد. لا يُرسَل أي شيء آخر.</p>
   </div>`;
 }
 
