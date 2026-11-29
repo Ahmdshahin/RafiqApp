@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rafiq symbol with a faith touch</title>
+<link href="https://fonts.googleapis.com/css2?family=Alexandria:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root { --ivory:#F6F1E7; --teal:#0F4C5C; --gold:#C9A227; --muted:#6E756F; }
+* { box-sizing: border-box; }
+body { margin:0; background:#ECE7DC; font-family:Alexandria, system-ui, sans-serif; color:var(--teal); padding:24px 16px; }
+.grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(300px,1fr)); gap:16px; max-width:1100px; margin:0 auto; }
+.card { background:var(--ivory); border-radius:20px; padding:18px; display:flex; flex-direction:column; gap:14px; min-width:0; }
+.tag { font-size:12px; color:var(--muted); }
+h2 { margin:0; font-size:19px; font-weight:700; }
+.hero { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+.hero > * { min-width:0; }
+.tile { aspect-ratio:1; border-radius:22%; display:grid; place-items:center; overflow:hidden; }
+.tile svg { width:74%; height:auto; }
+.lockup { display:flex; align-items:center; gap:12px; background:#fff; border-radius:14px; padding:12px 14px; }
+.lockup b { font-size:32px; font-weight:700; color:var(--teal); line-height:1; }
+.sizes { display:flex; align-items:flex-end; gap:12px; }
+p { margin:0; font-size:14px; line-height:1.75; color:#3c4446; }
+svg { display:block; }
+</style>
+</head>
+<body>
+<div class="grid" id="g"></div>
+<script>
+// الشخصان (الرفيق تيل وأنت ذهبي) — يُرسمان داخل مساحة تُمرَّر إزاحتها وحجمها
+function people(ink, gold, { dx = 0, dy = 0, s = 1, arms = 'hold' } = {}) {
+  const t = (x, y) => `${(dx + x * s).toFixed(1)} ${(dy + y * s).toFixed(1)}`;
+  const W = v => (v * s).toFixed(1);
+  let out = `
+    <circle cx="${(dx + 80 * s).toFixed(1)}" cy="${(dy + 25 * s).toFixed(1)}" r="${W(12)}" fill="${ink}"/>
+    <path d="M${t(80, 47)} L${t(80, 98)}" stroke="${ink}" stroke-width="${W(18)}" stroke-linecap="round"/>
+    <circle cx="${(dx + 38 * s).toFixed(1)}" cy="${(dy + 41 * s).toFixed(1)}" r="${W(10)}" fill="${gold}"/>
+    <path d="M${t(38, 60)} L${t(38, 98)}" stroke="${gold}" stroke-width="${W(15)}" stroke-linecap="round"/>`;
+  if (arms === 'hold') out += `
+    <path d="M${t(74, 56)} C${t(70, 70)} ${t(64, 76)} ${t(59, 78)}" fill="none" stroke="${ink}" stroke-width="${W(8)}" stroke-linecap="round"/>
+    <path d="M${t(44, 66)} C${t(48, 73)} ${t(53, 77)} ${t(59, 78)}" fill="none" stroke="${gold}" stroke-width="${W(7)}" stroke-linecap="round"/>`;
+  return out;
+}
+
+const MARKS = {
+  // أ) داخل المحراب: الصحبة في طريق العبادة
+  mihrab: (ink, gold) => `
+    <path d="M14 116 V58 C14 36 32 20 60 6 C88 20 106 36 106 58 V116" fill="none" stroke="${ink}" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+    ${people(ink, gold, { dx: 22, dy: 38, s: 0.64 })}`,
+
+  // ب) الأيدي ترسم المحراب: ذراعا الرفيقين ترتفعان وتلتقيان في قمّة قوس مدبّب فوق رأسيهما
+  archhands: (ink, gold) => `
+    <circle cx="82" cy="54" r="10" fill="${ink}"/>
+    <path d="M82 72 V110" stroke="${ink}" stroke-width="15" stroke-linecap="round"/>
+    <circle cx="38" cy="60" r="8.5" fill="${gold}"/>
+    <path d="M38 76 V110" stroke="${gold}" stroke-width="13" stroke-linecap="round"/>
+    <path d="M90 76 C100 56 92 34 60 12" fill="none" stroke="${ink}" stroke-width="7" stroke-linecap="round"/>
+    <path d="M30 80 C20 58 28 34 60 12" fill="none" stroke="${gold}" stroke-width="6" stroke-linecap="round"/>
+    <circle cx="60" cy="12" r="5.5" fill="${gold}"/>`,
+
+  // ج) داخل نجمة ثمانية: من الهندسة الإسلامية
+  star: (ink, gold) => `
+    <g fill="none" stroke="${ink}" stroke-width="3.6" stroke-linejoin="round">
+      <rect x="16" y="16" width="88" height="88" rx="8"/>
+      <rect x="16" y="16" width="88" height="88" rx="8" transform="rotate(45 60 60)"/>
+    </g>
+    ${people(ink, gold, { dx: 26, dy: 26, s: 0.58 })}`,
+};
+
+const INFO = [
+  ['mihrab', 'أ', 'في المحراب', 'الرفيقان داخل قوس المحراب: يأخذ بيدك في طريق العبادة. القوس يقول «دين» من أول نظرة، بلا قباب ولا أهلّة.'],
+  ['archhands', 'ب', 'الأيدي ترسم المحراب', 'ذراعا الرفيقين ترتفعان وتلتقيان فوق رأسيهما في قمّة قوس مدبّب: صحبتكما نفسها هي التي تصنع المحراب. أكثرها تميّزاً وأصالة.'],
+  ['star', 'ج', 'في النجمة', 'الرفيقان داخل نجمة ثمانية من الهندسة الإسلامية: الإطار هو التراث، وفي قلبه الصحبة.'],
+];
+
+const svg = (k, ink, gold, size) =>
+  `<svg viewBox="0 0 120 120" ${size ? `width="${size}" height="${size}"` : ''} aria-hidden="true">${MARKS[k](ink, gold)}</svg>`;
+
+document.fonts.load('700 30px Alexandria', 'رفيق').then(() => {
+  document.getElementById('g').innerHTML = INFO.map(([k, l, name, text]) => `
+    <section class="card">
+      <div class="tag">الاتجاه ${l}</div>
+      <h2>${name}</h2>
+      <div class="hero">
+        <div class="tile" style="background:#0F4C5C">${svg(k, '#F6F1E7', '#C9A227')}</div>
+        <div class="tile" style="background:#fff">${svg(k, '#0F4C5C', '#C9A227')}</div>
+      </div>
+      <div class="lockup">${svg(k, '#0F4C5C', '#C9A227', 52)}<b>رفيق</b></div>
+      <div class="sizes">${[72, 48, 32, 20].map(s => `<div style="width:${s}px;height:${s}px;border-radius:${s * .22}px;background:#0F4C5C;display:grid;place-items:center">${svg(k, '#F6F1E7', '#C9A227', s * .8)}</div>`).join('')}</div>
+      <p>${text}</p>
+    </section>`).join('');
+});
+</script>
+</body>
+</html>

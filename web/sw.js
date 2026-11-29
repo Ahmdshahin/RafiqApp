@@ -1,0 +1,57 @@
+/*
+ * رفيق — عامل الخدمة: يجعل التطبيق يعمل بلا إنترنت (لتسجيل الفجر وقيام الليل مثلاً).
+ * - ملفات التطبيق: الشبكة أولاً (لتصلك آخر نسخة)، والنسخة المحفوظة عند انقطاع الإنترنت.
+ * - الخطوط ومكتبة Supabase: من المحفوظ فوراً مع تحديثها في الخلفية.
+ * - طلبات Supabase نفسها (الدخول والمزامنة): لا تُخزَّن أبداً.
+ */
+const CACHE = 'rafiq-v1';
+const SHELL = [
+  './', 'index.html', 'styles.css', 'app.js', 'auth.js', 'sync.js', 'manifest.webmanifest',
+  'icons/rafiq-symbol.svg', 'icons/rafiq-app-icon.svg', 'icons/pattern-arches.svg',
+  'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png',
+];
+
+// التثبيت لا يفشل إن تعذّر ملف واحد: نحفظ ما وصل، ويكتمل الباقي مع الاستخدام
+self.addEventListener('install', e => {
+  e.waitUntil(caches.open(CACHE)
+    .then(c => Promise.allSettled(SHELL.map(u => c.add(u))))
+    .then(() => self.skipWaiting()));
+});
+
+self.addEventListener('activate', e => {
+  e.waitUntil(caches.keys()
+    .then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k))))
+    .then(() => self.clients.claim()));
+});
+
+self.addEventListener('fetch', e => {
+  const req = e.request;
+  if (req.method !== 'GET') return;
+  const url = new URL(req.url);
+
+  // الدخول والمزامنة: الشبكة فقط
+  if (url.hostname.endsWith('supabase.co')) return;
+
+  // الخطوط ومكتبة Supabase من الـ CDN: المحفوظ فوراً + تحديث في الخلفية
+  if (/(^|\.)fonts\.(googleapis|gstatic)\.com$/.test(url.hostname) || url.hostname === 'cdn.jsdelivr.net') {
+    e.respondWith(caches.open(CACHE).then(async c => {
+      const hit = await c.match(req);
+      const net = fetch(req).then(res => { if (res.ok || res.type === 'opaque') c.put(req, res.clone()); return res; }).catch(() => hit);
+      return hit || net;
+    }));
+    return;
+  }
+
+  // ملفات التطبيق: الشبكة أولاً، والمحفوظ عند الانقطاع
+  if (url.origin === self.location.origin) {
+    e.respondWith(fetch(req).then(res => {
+      if (res.ok) caches.open(CACHE).then(c => c.put(req, res.clone()));
+      return res;
+    }).catch(async () => {
+      const c = await caches.open(CACHE);
+      return (await c.match(req, { ignoreSearch: true }))
+        || (req.mode === 'navigate' ? c.match('index.html') : undefined)
+        || Response.error();
+    }));
+  }
+});

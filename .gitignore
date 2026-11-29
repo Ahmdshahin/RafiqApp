@@ -1,0 +1,10 @@
+# Office temp/lock files and private docs
+~$*
+*.docx
+
+# Local tooling
+.claude/
+.vercel/
+node_modules/
+.DS_Store
+Thumbs.db

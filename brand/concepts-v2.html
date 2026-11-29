@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rafiq logo concepts v2</title>
+<link href="https://fonts.googleapis.com/css2?family=Readex+Pro:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root { --ivory:#F6F1E7; --teal:#0F4C5C; --gold:#C9A227; --ink:#1E2A2C; --muted:#6E756F; }
+* { box-sizing: border-box; }
+body { margin:0; background:#ECE7DC; font-family:"Readex Pro", system-ui, sans-serif; color:var(--ink); padding:24px 16px; }
+.grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(300px,1fr)); gap:16px; max-width:1100px; margin:0 auto; }
+.card { background:var(--ivory); border-radius:20px; padding:20px; display:flex; flex-direction:column; gap:16px; }
+.tag { font-size:12px; color:var(--muted); letter-spacing:.3px; }
+h2 { margin:0; font-size:20px; font-weight:600; }
+.hero { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+.tile { aspect-ratio:1; border-radius:22%; display:grid; place-items:center; }
+.tile svg { width:62%; height:62%; }
+.tile.dark { background:var(--teal); }
+.tile.light { background:#fff; box-shadow: inset 0 0 0 1px rgba(0,0,0,.06); }
+.lockup { display:flex; align-items:center; gap:12px; background:#fff; border-radius:14px; padding:14px 16px; direction:rtl; }
+.lockup svg { width:44px; height:44px; flex:none; }
+.wm { display:flex; flex-direction:column; line-height:1.05; }
+.wm b { font-size:30px; font-weight:700; color:var(--teal); }
+.wm span { font-size:12.5px; color:var(--muted); letter-spacing:2px; direction:ltr; text-align:right; }
+.sizes { display:flex; align-items:flex-end; gap:14px; }
+.sizes svg { display:block; }
+p { margin:0; font-size:14px; line-height:1.7; color:#3c4446; }
+</style>
+</head>
+<body>
+<div class="grid" id="g"></div>
+<script>
+// ---------- العلامات (viewBox 0 0 120 120) ----------
+const MARKS = {
+  // أ) رفيق اليوم: حلقة اليوم المفتوحة (مراجعة اليوم = المحاسبة) وفي داخلها «ر» ذهبية = الرفيق معك فيه
+  daycompanion: (fg, ac) => {
+    const r = 40, C = 2 * Math.PI * r;
+    // الفتحة أسفل اليسار، وذيل «ر» يخرج منها
+    return `<circle cx="60" cy="60" r="${r}" fill="none" stroke="${fg}" stroke-width="12" stroke-linecap="round"
+        stroke-dasharray="${C * 0.79} ${C}" stroke-dashoffset="${-C * (262 / 360)}" transform="rotate(-90 60 60)"/>
+      <path d="M68 34 C71 60 60 80 24 96" fill="none" stroke="${ac}" stroke-width="11" stroke-linecap="round"/>`;
+  },
+
+  // ب) الميزان: «زِنوا أنفسكم قبل أن تُوزَنوا» — قائم الميزان حرف «ر»، والكفّتان متساويتان بالذهبي
+  mizan: (fg, ac) => `
+    <path d="M60 30 C63 60 55 86 34 104" fill="none" stroke="${fg}" stroke-width="11" stroke-linecap="round"/>
+    <path d="M16 30 H104" fill="none" stroke="${fg}" stroke-width="8" stroke-linecap="round"/>
+    <g fill="none" stroke="${fg}" stroke-width="2.6" stroke-linecap="round">
+      <path d="M24 30 L12 62 M24 30 L36 62"/><path d="M96 30 L84 62 M96 30 L108 62"/>
+    </g>
+    <path d="M8 62 A16 13 0 0 0 40 62 Z" fill="${ac}"/>
+    <path d="M80 62 A16 13 0 0 0 112 62 Z" fill="${ac}"/>
+    <circle cx="60" cy="21" r="6" fill="${ac}"/>`,
+
+  // ج) المحراب: قوس المحراب = العبادة، وفي داخله «ر» ذهبية = الإنسان ورفيقه في وقفته
+  mihrab: (fg, ac) => `
+    <path d="M30 102 V60 C30 40 44 27 60 16 C76 27 90 40 90 60 V102" fill="none" stroke="${fg}" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M66 50 C69 70 62 84 46 92" fill="none" stroke="${ac}" stroke-width="10" stroke-linecap="round"/>`,
+};
+
+const INFO = [
+  ['daycompanion', 'أ', 'رفيق اليوم', 'Monogram + metaphor',
+   'حلقة مفتوحة هي يومك من الفجر إلى الليل، وهي نفسها حلقة المحاسبة في التطبيق. وفي داخلها «ر» ذهبية: الرفيق الذي يصاحبك طوال اليوم. وذيل «ر» يخرج من فتحة الحلقة: الرفيق لا يتركك داخل الحساب، بل يخرج معك لتكمل يومك.'],
+  ['mizan', 'ب', 'الميزان', 'Metaphor fusion',
+   'من قول عمر: «زِنوا أنفسكم قبل أن تُوزَنوا». قائم الميزان هو حرف «ر»، والكفتان متساويتان بالذهبي: الرفيق الذي يعينك على أن تزن نفسك بالعدل. يجمع الاسم والمحاسبة في علامة واحدة.'],
+  ['mihrab', 'ج', 'المحراب', 'Metaphor + monogram',
+   'قوس المحراب يعني العبادة، وفي داخله «ر» ذهبية: الإنسان في وقفته، ومعه رفيقه. هادئ وراقٍ، ويقول من أول نظرة إن التطبيق عن العبادة، من غير قباب ولا أهلّة.'],
+];
+
+const svg = (k, fg, ac, bg, size) =>
+  `<svg viewBox="0 0 120 120" ${size ? `width="${size}" height="${size}"` : ''} aria-hidden="true">${MARKS[k](fg, ac, bg)}</svg>`;
+
+document.getElementById('g').innerHTML = INFO.map(([k, letter, name, method, text]) => `
+  <section class="card">
+    <div class="tag">المفهوم ${letter} · ${method}</div>
+    <h2>${name}</h2>
+    <div class="hero">
+      <div class="tile dark">${svg(k, '#F6F1E7', '#C9A227', '#0F4C5C')}</div>
+      <div class="tile light">${svg(k, '#0F4C5C', '#C9A227', '#FFFFFF')}</div>
+    </div>
+    <div class="lockup">${svg(k, '#0F4C5C', '#C9A227', '#FFFFFF')}
+      <div class="wm"><b>رفيق</b><span>RAFIQ</span></div></div>
+    <div class="sizes">
+      ${[64, 40, 24, 16].map(s => `<div style="background:#0F4C5C;border-radius:${s * .22}px;padding:${s * .18}px">${svg(k, '#F6F1E7', '#C9A227', '#0F4C5C', s)}</div>`).join('')}
+    </div>
+    <p>${text}</p>
+  </section>`).join('');
+</script>
+</body>
+</html>

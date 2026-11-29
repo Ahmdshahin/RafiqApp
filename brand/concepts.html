@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rafiq logo concepts</title>
+<link href="https://fonts.googleapis.com/css2?family=Readex+Pro:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root { --ivory:#F6F1E7; --teal:#0F4C5C; --gold:#C9A227; --ink:#1E2A2C; --muted:#6E756F; }
+* { box-sizing: border-box; }
+body { margin:0; background:#ECE7DC; font-family:"Readex Pro", system-ui, sans-serif; color:var(--ink); padding:24px 16px; }
+.grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(300px,1fr)); gap:16px; max-width:1100px; margin:0 auto; }
+.card { background:var(--ivory); border-radius:20px; padding:20px; display:flex; flex-direction:column; gap:16px; }
+.tag { font-size:12px; color:var(--muted); letter-spacing:.3px; }
+h2 { margin:0; font-size:20px; font-weight:600; }
+.hero { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+.tile { aspect-ratio:1; border-radius:22%; display:grid; place-items:center; }
+.tile svg { width:62%; height:62%; }
+.tile.dark { background:var(--teal); }
+.tile.light { background:#fff; box-shadow: inset 0 0 0 1px rgba(0,0,0,.06); }
+.lockup { display:flex; align-items:center; gap:12px; background:#fff; border-radius:14px; padding:14px 16px; direction:rtl; }
+.lockup svg { width:44px; height:44px; flex:none; }
+.wm { display:flex; flex-direction:column; line-height:1.05; }
+.wm b { font-size:30px; font-weight:700; color:var(--teal); }
+.wm span { font-size:12.5px; color:var(--muted); letter-spacing:2px; direction:ltr; text-align:right; }
+.sizes { display:flex; align-items:flex-end; gap:14px; }
+.sizes svg { display:block; }
+p { margin:0; font-size:14px; line-height:1.7; color:#3c4446; }
+</style>
+</head>
+<body>
+<div class="grid" id="g"></div>
+<script>
+// ---------- العلامات (viewBox 0 0 120 120) ----------
+const MARKS = {
+  // أ) رفقة: حرف الراء كطريق، ونقطة ذهبية تمشي بجانبه = الرفيق والنور
+  companion: (fg, ac) => `
+    <path d="M62 18 C67 56 56 84 20 98" fill="none" stroke="${fg}" stroke-width="15" stroke-linecap="round"/>
+    <path d="M90 40 C93 66 84 86 58 98" fill="none" stroke="${ac}" stroke-width="11" stroke-linecap="round"/>`,
+
+  // ب) حلقة اليوم: خمس صلوات = خمسة أقواس، والقوس الذهبي = الوقت الحاضر؛ المركز المفتوح = النفس تحت المحاسبة
+  ring: (fg, ac) => {
+    const r = 38, C = 2 * Math.PI * r, seg = C / 5, gap = 7, dash = seg - gap;
+    let s = '';
+    for (let i = 0; i < 5; i++) {
+      s += `<circle cx="60" cy="60" r="${r}" fill="none" stroke="${i === 4 ? ac : fg}" stroke-width="17"
+        stroke-linecap="butt" stroke-dasharray="${dash} ${C}" stroke-dashoffset="${-(i * seg) - gap / 2}"
+        transform="rotate(-90 60 60)"/>`;
+    }
+    return s + `<circle cx="60" cy="60" r="9" fill="${ac}"/>`;
+  },
+
+  // ج) خاتم الثبات: نجمة ثمانية من مربعين (الإرث الهندسي) وفي فراغها علامة إتمام = المحاسبة
+  khatam: (fg, ac) => `
+    <g fill="none" stroke="${fg}" stroke-width="8" stroke-linejoin="round">
+      <rect x="24" y="24" width="72" height="72" rx="6"/>
+      <rect x="24" y="24" width="72" height="72" rx="6" transform="rotate(45 60 60)"/>
+    </g>
+    <path d="M66 40 C68 60 62 74 46 80" fill="none" stroke="${ac}" stroke-width="10" stroke-linecap="round"/>`,
+};
+
+const INFO = [
+  ['companion', 'أ', 'رفقة', 'Monogram + meaning',
+   'حرفا «ر» يمشيان جنباً إلى جنب في الاتجاه نفسه: أنت، وبجانبك رفيق أقصر خطوة بالذهبي يصاحبك ولا يسبقك. فكرة الاسم نفسه في علامة واحدة، تُقرأ عربياً من أول نظرة، وتعمل كأيقونة صغيرة.'],
+  ['ring', 'ب', 'حلقة اليوم', 'Construction geometry',
+   'خمسة أقواس = الصلوات الخمس، والقوس الذهبي هو الوقت الحاضر. الحلقة نفسها هي حلقة التقدم داخل التطبيق، فالشعار والمنتج لغة واحدة. المركز نقطة ذهبية: النفس التي نحاسبها. بلا قِباب ولا أهلّة.'],
+  ['khatam', 'ج', 'خاتم الثبات', 'Negative space',
+   'نجمة ثمانية من مربعين متقاطعين بخط رفيع، من الهندسة الإسلامية الكلاسيكية، وفي قلبها حرف «ر» بالذهبي. الإطار هو الثبات والانضباط، والحرف هو الإنسان داخله. أكثر الثلاثة وقاراً وأقربها للتراث.'],
+];
+
+const svg = (k, fg, ac, bg, size) =>
+  `<svg viewBox="0 0 120 120" ${size ? `width="${size}" height="${size}"` : ''} aria-hidden="true">${MARKS[k](fg, ac, bg)}</svg>`;
+
+document.getElementById('g').innerHTML = INFO.map(([k, letter, name, method, text]) => `
+  <section class="card">
+    <div class="tag">المفهوم ${letter} · ${method}</div>
+    <h2>${name}</h2>
+    <div class="hero">
+      <div class="tile dark">${svg(k, '#F6F1E7', '#C9A227', '#0F4C5C')}</div>
+      <div class="tile light">${svg(k, '#0F4C5C', '#C9A227', '#FFFFFF')}</div>
+    </div>
+    <div class="lockup">${svg(k, '#0F4C5C', '#C9A227', '#FFFFFF')}
+      <div class="wm"><b>رفيق</b><span>RAFIQ</span></div></div>
+    <div class="sizes">
+      ${[64, 40, 24, 16].map(s => `<div style="background:#0F4C5C;border-radius:${s * .22}px;padding:${s * .18}px">${svg(k, '#F6F1E7', '#C9A227', '#0F4C5C', s)}</div>`).join('')}
+    </div>
+    <p>${text}</p>
+  </section>`).join('');
+</script>
+</body>
+</html>

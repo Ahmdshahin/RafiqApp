@@ -1,0 +1,2241 @@
+'use strict';
+/*
+ * رفيق — نموذج المرحلة الأولى: «محاسبة النفس»
+ * جدول المحاسبة اليومي + مؤشرات الأداء الأسبوعية + الإعدادات.
+ * البيانات محفوظة على هذا الجهاز فقط (localStorage). لا نقاط ولا منافسة في هذه المرحلة.
+ */
+
+const STORE_KEY = 'rafiq.v1';
+
+/* ============================================================
+ * البنود
+ * type: prayer | check | count | pages | counter | times
+ * ex: يُستثنى من النسبة في أيام العذر
+ * tr: يُستثنى من النسبة في السفر
+ * after: من أذكار بعد الصلاة (للتأشير الجماعي)
+ * ============================================================ */
+const SECTIONS = [
+  { id: 'ramadan', name: 'رمضان', ram: true, items: [
+    { id: 'fast_ramadan', name: 'صيام رمضان', type: 'check', ex: 1, tr: 1 },
+    { id: 'taraweeh', name: 'صلاة التراويح', type: 'count', min: 2, max: 20, step: 2, ex: 1 },
+  ]},
+  { id: 'fajr', name: 'الفجر', items: [
+    { id: 'wake', name: 'أذكار الاستيقاظ', type: 'check' },
+    { id: 'fajr_sunnah', name: 'سنة الفجر', type: 'count', min: 2, max: 2, step: 2, ex: 1 },
+    { id: 'fajr', name: 'صلاة الفجر', type: 'prayer', ex: 1 },
+    { id: 'fajr_after', name: 'أذكار بعد الصلاة', type: 'check', after: 1, ex: 1 },
+    { id: 'morning', name: 'أذكار الصباح', type: 'check' },
+  ]},
+  { id: 'duha', name: 'الضحى', items: [
+    { id: 'duha', name: 'صلاة الضحى', type: 'count', min: 2, max: 12, step: 2, ex: 1 },
+  ]},
+  { id: 'dhuhr', name: 'الظهر', items: [
+    { id: 'dhuhr_pre', name: 'السنة القبلية', type: 'count', min: 2, max: 4, step: 2, ex: 1, tr: 1 },
+    { id: 'dhuhr', name: 'صلاة الظهر', type: 'prayer', ex: 1 },
+    { id: 'dhuhr_post', name: 'السنة البعدية', type: 'count', min: 2, max: 4, step: 2, ex: 1, tr: 1 },
+    { id: 'dhuhr_after', name: 'أذكار بعد الصلاة', type: 'check', after: 1, ex: 1 },
+  ]},
+  { id: 'asr', name: 'العصر', items: [
+    { id: 'asr', name: 'صلاة العصر', type: 'prayer', ex: 1 },
+    { id: 'asr_after', name: 'أذكار بعد الصلاة', type: 'check', after: 1, ex: 1 },
+    { id: 'evening', name: 'أذكار المساء', type: 'check' },
+  ]},
+  { id: 'maghrib', name: 'المغرب', items: [
+    { id: 'maghrib', name: 'صلاة المغرب', type: 'prayer', ex: 1 },
+    { id: 'maghrib_post', name: 'السنة البعدية', type: 'count', min: 2, max: 2, step: 2, ex: 1, tr: 1 },
+    { id: 'maghrib_after', name: 'أذكار بعد الصلاة', type: 'check', after: 1, ex: 1 },
+  ]},
+  { id: 'isha', name: 'العشاء', items: [
+    { id: 'isha', name: 'صلاة العشاء', type: 'prayer', ex: 1 },
+    { id: 'isha_post', name: 'السنة البعدية', type: 'count', min: 2, max: 2, step: 2, ex: 1, tr: 1 },
+    { id: 'isha_after', name: 'أذكار بعد الصلاة', type: 'check', after: 1, ex: 1 },
+  ]},
+  { id: 'night', name: 'قيام الليل والوتر', items: [
+    { id: 'qiyam', name: 'قيام الليل', type: 'check', ex: 1 },
+    { id: 'witr', name: 'الوتر', type: 'count', min: 1, max: 11, step: 2, ex: 1 },
+    { id: 'sleep', name: 'أذكار النوم', type: 'check' },
+  ]},
+  { id: 'general', name: 'أعمال اليوم العامة', items: [
+    { id: 'quran', name: 'الورد القرآني', type: 'pages' },
+    { id: 'dhikr', name: 'الذكر والتسبيح', type: 'counter' },
+    { id: 'istighfar', name: 'الاستغفار', type: 'counter' },
+    { id: 'salawat', name: 'الصلاة على النبي ﷺ', type: 'counter' },
+  ]},
+  { id: 'good', name: 'أعمال الخير', good: true, items: [
+    { id: 'sadaqa', name: 'الصدقة', type: 'times' },
+    { id: 'rahim', name: 'صلة الرحم', type: 'times' },
+    { id: 'birr', name: 'بر الوالدين', type: 'times' },
+    { id: 'ihsan', name: 'الإحسان', type: 'times' },
+    { id: 'sick', name: 'زيارة مريض', type: 'times' },
+    { id: 'fast_vol', name: 'صيام تطوع', type: 'check' },
+  ]},
+];
+
+const ITEMS = [];
+const BY_ID = {};
+for (const sec of SECTIONS) {
+  for (const it of sec.items) {
+    it.section = sec;
+    it.good = !!sec.good;
+    it.ram = !!sec.ram;
+    const generic = ['أذكار بعد الصلاة', 'السنة القبلية', 'السنة البعدية'].includes(it.name);
+    it.label = generic ? `${it.name} (${sec.name})` : it.name;
+    ITEMS.push(it);
+    BY_ID[it.id] = it;
+  }
+}
+const DAILY = ITEMS.filter(i => !i.good);
+const PRAYERS = ['fajr', 'dhuhr', 'asr', 'maghrib', 'isha'];
+const PRAYER_OPTS = [
+  ['first', 'جماعة أولى'],
+  ['jamaa', 'جماعة'],
+  ['alone', 'فرادى'],
+  ['qada', 'قضاء'],
+];
+
+/* ============================================================
+ * التواريخ (مفاتيح محلية YYYY-MM-DD، والأسبوع من السبت للجمعة)
+ * ============================================================ */
+const pad = n => String(n).padStart(2, '0');
+const keyOf = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const dateOf = k => { const [y, m, d] = k.split('-').map(Number); return new Date(y, m - 1, d); };
+const addDays = (k, n) => { const d = dateOf(k); d.setDate(d.getDate() + n); return keyOf(d); };
+const todayKey = () => keyOf(new Date());
+const weekStart = k => addDays(k, -((dateOf(k).getDay() + 1) % 7));
+const weekDays = ws => Array.from({ length: 7 }, (_, i) => addDays(ws, i));
+
+function makeFmt(locale, opts) {
+  try { return new Intl.DateTimeFormat(locale, opts); } catch (e) { return null; }
+}
+const FMT_DAY = makeFmt('ar-EG-u-nu-latn', { weekday: 'long', day: 'numeric', month: 'long' });
+const FMT_WEEKDAY = makeFmt('ar-EG-u-nu-latn', { weekday: 'long' });
+const FMT_SHORT = makeFmt('ar-EG-u-nu-latn', { day: 'numeric', month: 'long' });
+const FMT_HIJRI = makeFmt('ar-SA-u-ca-islamic-umalqura-nu-latn', { day: 'numeric', month: 'long', year: 'numeric' });
+const FMT_HMONTH = makeFmt('en-u-ca-islamic-umalqura', { month: 'numeric' });
+const FMT_HMONTH_NAME = makeFmt('ar-SA-u-ca-islamic-umalqura-nu-latn', { month: 'long', year: 'numeric' });
+
+const fmt = (f, k) => (f ? f.format(dateOf(k)) : k);
+function hijriMonth(k) {
+  if (!FMT_HMONTH) return 0;
+  return parseInt(FMT_HMONTH.format(dateOf(k)), 10) || 0;
+}
+
+/* ============================================================
+ * التخزين
+ * ============================================================ */
+// كل حساب له مخزن مستقل على الجهاز؛ و«rafiq.v1» لما قبل تسجيل الدخول
+const ANON_KEY = STORE_KEY;
+const LAST_USER_KEY = 'rafiq.lastUser';
+const userKey = id => 'rafiq.u.' + id;
+let storeKey = ANON_KEY;
+
+function readKey(key) {
+  try { return JSON.parse(localStorage.getItem(key)); } catch (e) { return null; }
+}
+function writeKey(key, data) {
+  try { localStorage.setItem(key, JSON.stringify(data)); return true; } catch (e) { return false; }
+}
+function readAnon() {
+  const anon = readKey(ANON_KEY) || {};
+  anon.session = null; // الجلسة تُحفظ في مخزن الحساب فقط
+  return anon;
+}
+
+function load() {
+  let last = null;
+  try { last = localStorage.getItem(LAST_USER_KEY); } catch (e) { last = null; }
+  if (last) {
+    const u = readKey(userKey(last));
+    if (u && u.session && u.session.user) { storeKey = userKey(last); return normalize(u); }
+  }
+  storeKey = ANON_KEY;
+  return normalize(readAnon());
+}
+
+// عند الدخول: ننتقل لمخزن الحساب. أول دخول على هذا الجهاز يتبنّى سجلات ما قبل الدخول
+function switchToUser(user) {
+  const key = userKey(user.id);
+  let data = readKey(key);
+  if (!data) {
+    const anon = readAnon();
+    const days = anon.days && typeof anon.days === 'object' ? anon.days : {};
+    data = { settings: anon.settings, startDate: anon.startDate, days, pending: {}, settingsU: 1, pendingSettings: true };
+    // u = 1 حتى تفوز نسخة الخادم إن وُجدت لنفس اليوم
+    for (const k of Object.keys(days)) { days[k].u = 1; data.pending[k] = 1; }
+    if (Object.keys(days).length) { anon.days = {}; delete anon.startDate; writeKey(ANON_KEY, anon); }
+  }
+  storeKey = key;
+  S = normalize(data);
+  try { localStorage.setItem(LAST_USER_KEY, user.id); } catch (e) { /* ignore */ }
+}
+
+function switchToAnon() {
+  storeKey = ANON_KEY;
+  S = normalize(readAnon());
+  try { localStorage.removeItem(LAST_USER_KEY); } catch (e) { /* ignore */ }
+}
+function normalize(s) {
+  if (!s || typeof s !== 'object') s = {};
+  s.settings = Object.assign({
+    targets: {},
+    quranTarget: 2,
+    charityTarget: 2,
+    ramadanAuto: true,
+    gender: null, // 'male' | 'female' — يُختار عند أول تشغيل
+    theme: 'auto',
+    palette: 'sakina',
+  }, s.settings || {});
+  s.days = s.days && typeof s.days === 'object' ? s.days : {};
+  s.session = s.session && s.session.user ? s.session : null;
+  if (!s.startDate) s.startDate = todayKey();
+  // المزامنة: الأيام بانتظار الرفع، ووقت آخر تعديل للإعدادات
+  s.pending = s.pending && typeof s.pending === 'object' ? s.pending : {};
+  s.settingsU = Number(s.settingsU) || 0;
+  s.pendingSettings = !!s.pendingSettings;
+  s._sh = JSON.stringify([s.settings, s.startDate]);
+  return s;
+}
+let S = load();
+
+const settingsHash = () => JSON.stringify([S.settings, S.startDate]);
+
+function save() {
+  const h = settingsHash();
+  if (h !== S._sh) {
+    S._sh = h;
+    if (S.session) { S.settingsU = Date.now(); S.pendingSettings = true; }
+  }
+  if (!writeKey(storeKey, S)) toast('تعذّر الحفظ على هذا الجهاز');
+  if (S.session && typeof Sync !== 'undefined' && (S.pendingSettings || Object.keys(S.pending).length)
+      && !['setup', 'offline', 'error'].includes(Sync.state.status)) {
+    Sync.schedule();
+  }
+}
+
+// يعلّم اليوم «بانتظار الرفع» (للحسابات المسجّلة فقط)
+function markDirty(k) {
+  if (!S.session) return;
+  if (S.days[k]) S.days[k].u = Date.now();
+  S.pending[k] = 1;
+}
+
+const EMPTY_DAY = Object.freeze({ v: Object.freeze({}) });
+const getDay = k => S.days[k] || EMPTY_DAY;
+function editDay(k) {
+  if (!S.days[k]) S.days[k] = { v: {} };
+  if (k < S.startDate) S.startDate = k;
+  return S.days[k];
+}
+function setVal(k, id, val) {
+  const day = editDay(k);
+  if (val === null || val === undefined || val === 0 || val === false || val === '') delete day.v[id];
+  else day.v[id] = val;
+  markDirty(k);
+  cleanup(k);
+  save();
+}
+function cleanup(k) {
+  if (S.session) return; // نُبقي اليوم الفارغ ليُرفع مسحه للخادم
+  const d = S.days[k];
+  if (d && !Object.keys(d.v).length && !d.excuse && !d.travel) delete S.days[k];
+}
+
+/* ============================================================
+ * قواعد الحساب
+ * ============================================================ */
+const isTargeted = it => it.good || S.settings.targets[it.id] !== false;
+const isRamadan = k => !!S.settings.ramadanAuto && hijriMonth(k) === 9;
+const isFemale = () => S.settings.gender === 'female';
+// أيام العذر لا تُطبَّق إلا على حسابات الإناث
+const hasExcuse = day => isFemale() && !!day.excuse;
+const applicable = (it, day) => !(hasExcuse(day) && it.ex) && !(day.travel && it.tr);
+const visibleOn = (it, k) => (!it.ram || isRamadan(k)) && isTargeted(it);
+// هل يدخل البند في نسبة هذا اليوم؟
+const counts = (it, k, day) => !it.good && visibleOn(it, k) && applicable(it, day);
+
+function isDone(it, v) {
+  if (!v) return false;
+  switch (it.type) {
+    case 'count': return v >= it.min;
+    case 'pages': return v >= Math.max(1, S.settings.quranTarget);
+    case 'counter': return !!v.d;
+    case 'times': return v > 0;
+    default: return true;
+  }
+}
+
+function dayProgress(k) {
+  const day = getDay(k);
+  let done = 0, total = 0;
+  for (const it of DAILY) {
+    if (!counts(it, k, day)) continue;
+    total++;
+    if (isDone(it, day.v[it.id])) done++;
+  }
+  return { done, total };
+}
+
+const inRange = k => k >= S.startDate && k <= todayKey();
+
+function itemRate(it, ws) {
+  let d = 0, t = 0;
+  for (const k of weekDays(ws)) {
+    if (!inRange(k)) continue;
+    const day = getDay(k);
+    if (!counts(it, k, day)) continue;
+    t++;
+    if (isDone(it, day.v[it.id])) d++;
+  }
+  return t ? d / t : null;
+}
+
+function weekOverall(ws) {
+  let d = 0, t = 0;
+  for (const k of weekDays(ws)) {
+    if (!inRange(k)) continue;
+    const p = dayProgress(k);
+    d += p.done; t += p.total;
+  }
+  return t ? d / t : null;
+}
+
+function prayerStats(ws) {
+  let app = 0, performed = 0, mosque = 0, qada = 0;
+  for (const k of weekDays(ws)) {
+    if (!inRange(k)) continue;
+    const day = getDay(k);
+    for (const pid of PRAYERS) {
+      const it = BY_ID[pid];
+      if (!counts(it, k, day)) continue;
+      app++;
+      const v = day.v[pid];
+      if (!v) continue;
+      performed++;
+      if (v === 'first' || v === 'jamaa') mosque++;
+      if (v === 'qada') qada++;
+    }
+  }
+  return {
+    commit: app ? performed / app : null,
+    mosque: performed ? mosque / performed : null,
+    qada, performed, app,
+  };
+}
+
+function sumTimes(id, keys) {
+  let n = 0;
+  for (const k of keys) {
+    if (!inRange(k)) continue;
+    const v = getDay(k).v[id];
+    if (typeof v === 'number') n += v;
+    else if (v) n += 1;
+  }
+  return n;
+}
+
+function quranStats(ws) {
+  const it = BY_ID.quran;
+  let pages = 0, days = 0;
+  for (const k of weekDays(ws)) {
+    if (!inRange(k)) continue;
+    const day = getDay(k);
+    pages += day.v.quran || 0;
+    if (counts(it, k, day)) days++;
+  }
+  const goal = days * Math.max(1, S.settings.quranTarget);
+  return { pages, goal, rate: goal ? Math.min(1, pages / goal) : null };
+}
+
+// المقارنة متاحة إذا كان للأسبوع السابق أيام بعد تاريخ البداية
+const hasPrevWeek = ws => addDays(ws, -1) >= S.startDate;
+
+/* ============================================================
+ * الحالة والعرض
+ * ============================================================ */
+let view = 'today';
+let cur = todayKey();
+let wk = weekStart(todayKey());
+
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const pct = r => (r === null ? '—' : Math.round(r * 100) + '%');
+const TICK = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7"/></svg>';
+
+function render() {
+  document.querySelectorAll('.tab').forEach(b => {
+    if (b.dataset.view === (view === 'profile' && profileFrom === 'settings' ? 'settings' : view)) b.setAttribute('aria-current', 'page');
+    else b.removeAttribute('aria-current');
+  });
+  const main = $('#main');
+  const onboarding = !S.session || !S.settings.gender || !S.settings.locationSet;
+  document.body.classList.toggle('onboarding', onboarding);
+  if (!S.session && !introState.seen && authState.step !== 'recover') { document.body.classList.add('onboarding'); main.innerHTML = renderIntro(); return; }
+  if (!S.session || authState.step === 'recover') { document.body.classList.add('onboarding'); main.innerHTML = renderAuth(); afterAuthRender(); return; }
+  if (!S.settings.gender) { main.innerHTML = renderWelcome(); return; }
+  if (!S.settings.locationSet) { main.innerHTML = renderLocationStep(); return; }
+  main.innerHTML = honorifics(view === 'today' ? renderToday() : view === 'stats' ? renderStats() : view === 'profile' ? renderProfile() : renderSettings());
+}
+
+// يلفّ رموز التعظيم (ﷺ ﷻ...) في النصوص فقط — لا داخل الوسوم أو الخصائص — ليظهر بخط يدعمها
+const honorifics = html => html.replace(/>([^<]*)</g, (m, t) => '>' + t.replace(/([ﷰ-﷿])/g, '<span class="saw">$1</span>') + '<');
+
+// الآية من الرسم العثماني (مصدرها: مصحف Tanzil Uthmani عبر api.alquran.cloud، المطففين 26 — الجزء بعد علامة الوقف)
+const MOTTO_AYAH = 'وَفِى ذَٰلِكَ فَلْيَتَنَافَسِ ٱلْمُتَنَٰفِسُونَ';
+
+// رمز رفيق (من دليل الهوية brand/rafiq-mark.js): الرفيق بلون الحبر، وأنت واليدان بالذهبي
+const BRAND_SYMBOL = `<svg viewBox="0 0 120 120" role="img" aria-label="رفيق">
+  <circle cx="80" cy="52" r="10.5" fill="currentColor"/>
+  <path d="M80 71 V110" stroke="currentColor" stroke-width="15" stroke-linecap="round"/>
+  <path d="M87.5 76 C99 56 93 31 60 10" fill="none" stroke="currentColor" stroke-width="7" stroke-linecap="round"/>
+  <circle cx="40" cy="60" r="9" fill="#C9A227"/>
+  <path d="M40 77 V110" stroke="#C9A227" stroke-width="13" stroke-linecap="round"/>
+  <path d="M33.5 81 C21 57 27 31 60 10" fill="none" stroke="#C9A227" stroke-width="7" stroke-linecap="round"/>
+  <circle cx="60" cy="10" r="6.5" fill="#C9A227"/></svg>`;
+
+/* ---------- تسجيل الدخول ---------- */
+const PROVIDER_NAMES = { apple: 'Apple', google: 'Google', azure: 'Microsoft', email: 'البريد الإلكتروني', phone: 'رقم الهاتف' };
+const COUNTRIES = [
+  ['+20', 'مصر'], ['+966', 'السعودية'], ['+971', 'الإمارات'], ['+965', 'الكويت'], ['+974', 'قطر'],
+  ['+973', 'البحرين'], ['+968', 'عُمان'], ['+962', 'الأردن'], ['+961', 'لبنان'], ['+964', 'العراق'],
+  ['+970', 'فلسطين'], ['+963', 'سوريا'], ['+967', 'اليمن'], ['+249', 'السودان'], ['+218', 'ليبيا'],
+  ['+212', 'المغرب'], ['+213', 'الجزائر'], ['+216', 'تونس'], ['+90', 'تركيا'], ['+60', 'ماليزيا'],
+  ['+62', 'إندونيسيا'], ['+92', 'باكستان'], ['+44', 'المملكة المتحدة'], ['+49', 'ألمانيا'],
+  ['+33', 'فرنسا'], ['+1', 'أمريكا / كندا'],
+];
+const ICONS = {
+  apple: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.039 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.676-1.48 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2-.156-3.675 1.09-4.61 1.09zM15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83-1.207.052-2.662.805-3.532 1.818-.78.896-1.454 2.338-1.273 3.714 1.338.104 2.715-.688 3.559-1.701"/></svg>',
+  google: '<svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>',
+  azure: '<svg viewBox="0 0 21 21" aria-hidden="true"><rect x="1" y="1" width="9" height="9" fill="#F25022"/><rect x="11" y="1" width="9" height="9" fill="#7FBA00"/><rect x="1" y="11" width="9" height="9" fill="#00A4EF"/><rect x="11" y="11" width="9" height="9" fill="#FFB900"/></svg>',
+};
+
+const authState = { tab: 'email', mode: 'signin', step: 'form', email: '', cc: '+20', phone: '', error: '', busy: '', resendAt: 0, signupGender: '', signupFirst: '', signupLast: '' };
+
+/* ---------- شاشات الترحيب (أول تشغيل فقط) ---------- */
+const INTRO_KEY = 'rafiq.introSeen';
+const introState = { step: 0, dir: 'next', seen: (() => { try { return localStorage.getItem(INTRO_KEY) === '1'; } catch (e) { return false; } })() };
+
+function finishIntro(mode) {
+  introState.seen = true;
+  try { localStorage.setItem(INTRO_KEY, '1'); } catch (e) { /* تكفي الجلسة الحالية */ }
+  Object.assign(authState, { tab: 'email', mode: mode || 'signin', step: 'form', error: '' });
+  render();
+  window.scrollTo(0, 0);
+}
+
+// رسومات الشرائح: مصغّرات من واجهة التطبيق نفسه بألوان اللوحة الحالية
+const INTRO_ART = [
+  // ١) جدول اليوم
+  `<div class="ia-card">
+     <div class="ia-row"><span>صلاة الفجر</span><i class="on"></i></div>
+     <div class="ia-row"><span>أذكار الصباح</span><i class="on"></i></div>
+     <div class="ia-row"><span>سنة الظهر</span><i class="on"></i></div>
+     <div class="ia-row"><span>الورد القرآني</span><i></i></div>
+   </div>`,
+  // ٢) مؤشرات الأسبوع
+  `<div class="ia-hero">
+     <svg viewBox="0 0 60 60" class="ia-ring"><circle cx="30" cy="30" r="24" class="t"/><circle cx="30" cy="30" r="24" class="b" stroke-dasharray="150.8" stroke-dashoffset="40"/></svg>
+     <div><b>الالتزام 74%</b><span>↑ 12 عن الأسبوع الماضي</span></div>
+   </div>
+   <div class="ia-bars">${[46, 62, 38, 80, 70, 88, 74].map((h, i) => `<i style="height:${h}%"${i === 6 ? ' class="on"' : ''}></i>`).join('')}</div>`,
+  // ٣) الرفيق — الرمز يُرسم: الشخصان، ثم الذراعان ترتفعان وتلتقيان، ثم تنبض اليدان
+  `<div class="ia-symbol"><svg viewBox="0 0 120 120" role="img" aria-label="رفيق">
+     <g class="fig fig-a"><circle cx="80" cy="52" r="10.5" fill="currentColor"/><path d="M80 71 V110" stroke="currentColor" stroke-width="15" stroke-linecap="round"/></g>
+     <g class="fig fig-b"><circle cx="40" cy="60" r="9" fill="#C9A227"/><path d="M40 77 V110" stroke="#C9A227" stroke-width="13" stroke-linecap="round"/></g>
+     <path class="arm arm-a" pathLength="1" d="M87.5 76 C99 56 93 31 60 10" fill="none" stroke="currentColor" stroke-width="7" stroke-linecap="round"/>
+     <path class="arm arm-b" pathLength="1" d="M33.5 81 C21 57 27 31 60 10" fill="none" stroke="#C9A227" stroke-width="7" stroke-linecap="round"/>
+     <circle class="hands" cx="60" cy="10" r="6.5" fill="#C9A227"/></svg></div>`,
+];
+const INTRO_SLIDES = [
+  ['حاسِب نفسك كل يوم', 'سجّل عباداتك بضغطة واحدة، بثقة كاملة وبلا رقابة — بينك وبين الله.'],
+  ['اعرف نفسك كل أسبوع', 'مؤشرات واضحة تريك ما تحسّن وما تراجع، وعلى ماذا تركّز — برفقٍ وبلا لوم.'],
+  ['رفيقٌ يأخذ بيدك', 'يراعي أعذارك وسفرك ورمضان، ويحفظ خصوصيتك كاملة: مؤشراتك لك وحدك.'],
+];
+
+function renderIntro() {
+  const i = introState.step, last = i === INTRO_SLIDES.length - 1;
+  const [title, text] = INTRO_SLIDES[i];
+  return `
+  <section class="intro" aria-roledescription="شاشات الترحيب">
+    <div class="intro-top">
+      <span class="intro-count">${i + 1} / ${INTRO_SLIDES.length}</span>
+      <button class="link-btn" data-act="intro-skip">تخطي</button>
+    </div>
+    <div class="intro-slide" id="introSlide" data-dir="${introState.dir}" data-step="${i}" aria-live="polite">
+      <div class="intro-art">${INTRO_ART[i]}</div>
+      <h1 class="large-title">${title}</h1>
+      <p class="subtitle">${text}</p>
+    </div>
+    <div class="intro-dots" role="tablist" aria-label="الشرائح">
+      ${INTRO_SLIDES.map((_, k) => `<button class="${k === i ? 'on' : ''}" data-act="intro-go" data-i="${k}" role="tab" aria-selected="${k === i}" aria-label="الشريحة ${k + 1}"></button>`).join('')}
+    </div>
+    <div class="intro-actions">
+      <button class="primary" data-act="${last ? 'intro-start' : 'intro-next'}">${last ? 'ابدأ الآن' : 'التالي'}</button>
+      <button class="intro-secondary" data-act="intro-signin">لديك حساب؟ <b>تسجيل الدخول</b></button>
+    </div>
+  </section>`;
+}
+
+// السحب بين الشرائح (في الواجهة العربية: السحب يميناً = التالي)
+(() => {
+  let x0 = null, y0 = null;
+  document.addEventListener('touchstart', e => {
+    if (!e.target.closest('.intro')) return;
+    x0 = e.touches[0].clientX; y0 = e.touches[0].clientY;
+  }, { passive: true });
+  document.addEventListener('touchend', e => {
+    if (x0 === null) return;
+    const dx = e.changedTouches[0].clientX - x0, dy = e.changedTouches[0].clientY - y0;
+    x0 = null;
+    if (Math.abs(dx) < 45 || Math.abs(dx) < Math.abs(dy)) return;
+    const n = INTRO_SLIDES.length, to = Math.max(0, Math.min(n - 1, introState.step + (dx > 0 ? 1 : -1)));
+    if (to === introState.step) return;
+    introState.dir = to > introState.step ? 'next' : 'prev';
+    introState.step = to;
+    render();
+  }, { passive: true });
+})();
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+
+function renderAuth() {
+  const a = authState;
+  const busy = !!a.busy;
+  const dis = busy ? 'disabled' : '';
+  const err = a.error ? `<div class="form-error" role="alert">${esc(a.error)}</div>` : '';
+  const demo = Auth.demo
+    ? `<p class="demo-note">نسخة تجريبية: لا يتم التحقق من أي حساب فعلي بعد.${a.tab === 'phone' ? ' أي رمز من 6 أرقام يعمل.' : ''}</p>`
+    : '';
+
+  if (a.step === 'confirm') {
+    return `
+    <section class="auth">
+      <div class="welcome-mark" aria-hidden="true">${BRAND_SYMBOL}</div>
+      <h1 class="large-title">تحقق من بريدك</h1>
+      <p class="subtitle">أرسلنا رابط تأكيد إلى <span dir="ltr">${esc(a.email)}</span>. افتح الرابط من هذا الجهاز وسيُفتح رفيق وأنت مسجّل الدخول.</p>
+      <div class="panel">
+        ${err}
+        <button class="primary" type="button" data-act="confirm-resend" ${dis}>${a.busy === 'resend' ? 'جارٍ الإرسال…' : 'إعادة إرسال الرابط'}</button>
+        <div class="auth-links"><button type="button" class="link-btn" data-act="otp-back" ${dis}>العودة لتسجيل الدخول</button></div>
+      </div>
+      <p class="terms">لم تجد الرسالة؟ راجع مجلد الرسائل غير المرغوب فيها.</p>
+    </section>`;
+  }
+
+  if (a.step === 'recover') {
+    return `
+    <section class="auth">
+      <div class="welcome-mark" aria-hidden="true">${BRAND_SYMBOL}</div>
+      <h1 class="large-title">كلمة مرور جديدة</h1>
+      <p class="subtitle">اختر كلمة مرور جديدة لحسابك.</p>
+      <form class="panel" data-form="recover" novalidate>
+        ${err}
+        <label class="field"><span>كلمة المرور الجديدة</span>
+          <input class="text-input" id="newPass" type="password" dir="ltr" autocomplete="new-password" placeholder="8 أحرف على الأقل" ${dis}></label>
+        <label class="field"><span>تأكيد كلمة المرور</span>
+          <input class="text-input" id="newPass2" type="password" dir="ltr" autocomplete="new-password" ${dis}></label>
+        <button class="primary" type="submit" ${dis}>${a.busy === 'recover' ? 'جارٍ الحفظ…' : 'حفظ كلمة المرور'}</button>
+      </form>
+    </section>`;
+  }
+
+  if (a.step === 'otp') {
+    const wait = Math.max(0, Math.ceil((a.resendAt - Date.now()) / 1000));
+    return `
+    <section class="auth">
+      <div class="welcome-mark" aria-hidden="true">${BRAND_SYMBOL}</div>
+      <h1 class="large-title">أدخل الرمز</h1>
+      <p class="subtitle">أرسلنا رمزاً من 6 أرقام إلى <span dir="ltr">${esc(a.cc + ' ' + a.phone)}</span></p>
+      <form class="panel" data-form="otp" novalidate>
+        ${err}
+        <input class="text-input otp-input" id="otp" type="text" inputmode="numeric" autocomplete="one-time-code"
+          maxlength="6" placeholder="••••••" aria-label="رمز التحقق" ${dis}>
+        <button class="primary" type="submit" ${dis}>${a.busy === 'otp' ? 'جارٍ التحقق…' : 'تأكيد'}</button>
+        <div class="auth-links">
+          <button type="button" class="link-btn" data-act="otp-back">تغيير الرقم</button>
+          <button type="button" class="link-btn" id="resendBtn" data-act="otp-resend" ${wait || busy ? 'disabled' : ''}>${wait ? `إعادة الإرسال بعد ${wait} ث` : 'إعادة إرسال الرمز'}</button>
+        </div>
+      </form>
+      ${demo}
+    </section>`;
+  }
+
+  const providers = [['apple', 'المتابعة باستخدام Apple'], ['google', 'المتابعة باستخدام Google'], ['azure', 'المتابعة باستخدام Microsoft']]
+    .map(([id, label]) => {
+      const on = Auth.enabled[id];
+      return `<button class="oauth-btn ${id}${on ? '' : ' soon'}" data-act="auth-provider" data-val="${id}" ${dis}>
+        ${ICONS[id]}<span>${a.busy === id ? 'جارٍ الاتصال…' : label}</span>${on ? '' : '<small>غير مفعّل بعد</small>'}</button>`;
+    }).join('');
+
+  const tabs = [['email', 'البريد الإلكتروني'], ['phone', 'رقم الهاتف']]
+    .map(([v, l]) => `<button type="button" data-act="auth-tab" data-val="${v}" aria-pressed="${a.tab === v}" ${dis}>${l}</button>`).join('');
+
+  let form;
+  if (a.tab === 'email') {
+    const signup = a.mode === 'signup';
+    form = `
+    <form class="panel" data-form="email" novalidate>
+      <div class="seg wide two" role="group" aria-label="نوع العملية" style="margin-bottom:14px">
+        <button type="button" data-act="auth-mode" data-val="signin" aria-pressed="${!signup}" ${dis}>تسجيل الدخول</button>
+        <button type="button" data-act="auth-mode" data-val="signup" aria-pressed="${signup}" ${dis}>حساب جديد</button>
+      </div>
+      ${err}
+      <label class="field"><span>البريد الإلكتروني</span>
+        <input class="text-input" id="authEmail" type="email" dir="ltr" autocomplete="email" inputmode="email"
+          placeholder="name@example.com" value="${esc(a.email)}" ${dis}></label>
+      <label class="field"><span>كلمة المرور</span>
+        <input class="text-input" id="authPass" type="password" dir="ltr" autocomplete="${signup ? 'new-password' : 'current-password'}"
+          placeholder="${signup ? '8 أحرف على الأقل' : ''}" ${dis}></label>
+      ${signup ? `<label class="field"><span>تأكيد كلمة المرور</span>
+        <input class="text-input" id="authPass2" type="password" dir="ltr" autocomplete="new-password" ${dis}></label>
+      ${nameFields('auth', a.signupFirst, a.signupLast, dis)}
+      <div class="field"><span>نوع الحساب</span>
+        <div class="seg wide two" role="radiogroup" aria-label="نوع الحساب">
+          ${[['male', 'ذكر'], ['female', 'أنثى']].map(([v, l]) => `<button type="button" role="radio" data-act="signup-gender" data-val="${v}" aria-pressed="${a.signupGender === v}" aria-checked="${a.signupGender === v}" ${dis}>${l}</button>`).join('')}
+        </div>
+        <small class="field-hint">يُحدَّد مرة واحدة عند إنشاء الحساب، لإظهار ما يناسبك فقط، ولا يراه أحد.</small>
+      </div>` : ''}
+      <button class="primary" type="submit" ${dis}>${a.busy === 'email' ? 'لحظة…' : signup ? 'إنشاء الحساب' : 'تسجيل الدخول'}</button>
+      ${signup ? '' : `<div class="auth-links"><button type="button" class="link-btn" data-act="auth-forgot" ${dis}>نسيت كلمة المرور؟</button></div>`}
+    </form>`;
+  } else {
+    form = `
+    <form class="panel" data-form="phone" novalidate>
+      ${err}
+      <label class="field"><span>رقم الهاتف</span>
+        <span class="phone-row" dir="ltr">
+          <select id="authCc" aria-label="رمز الدولة" ${dis}>
+            ${COUNTRIES.map(([c, n]) => `<option value="${c}" ${a.cc === c ? 'selected' : ''}>${c} ${n}</option>`).join('')}
+          </select>
+          <input class="text-input" id="authPhone" type="tel" inputmode="tel" autocomplete="tel-national"
+            placeholder="10 1234 5678" value="${esc(a.phone)}" ${dis}>
+        </span></label>
+      <button class="primary" type="submit" ${dis || (Auth.enabled.phone ? '' : 'disabled')}>${a.busy === 'phone' ? 'جارٍ الإرسال…' : 'إرسال رمز التحقق'}</button>
+      <p class="note" style="margin-top:10px">${Auth.enabled.phone ? 'سنرسل رسالة نصية فيها رمز من 6 أرقام.' : 'الدخول برقم الهاتف غير مفعّل بعد. استخدم البريد الإلكتروني حالياً.'}</p>
+    </form>`;
+  }
+
+  return `
+  <section class="auth">
+    <div class="welcome-mark" aria-hidden="true">${BRAND_SYMBOL}</div>
+    <h1 class="large-title">أهلاً بك في رفيق</h1>
+    <p class="subtitle">رفيقك في محاسبة النفس كل يوم. سجّل دخولك أو أنشئ حساباً جديداً.</p>
+    <p class="ayah" lang="ar">﴿${MOTTO_AYAH}﴾<span class="ref">سورة المطففين: ٢٦</span></p>
+    <div class="seg wide two auth-tabs" role="group" aria-label="طريقة الدخول">${tabs}</div>
+    ${form}
+    <div class="divider"><span>أو</span></div>
+    <div class="oauth">${providers}</div>
+    <p class="terms">بالمتابعة فإنك توافق على شروط الاستخدام وسياسة الخصوصية.</p>
+    ${demo}
+  </section>`;
+}
+
+// عدّاد «إعادة الإرسال» في شاشة الرمز
+function afterAuthRender() {
+  clearInterval(afterAuthRender._t);
+  if (authState.step !== 'otp') return;
+  afterAuthRender._t = setInterval(() => {
+    const btn = document.getElementById('resendBtn');
+    if (!btn) { clearInterval(afterAuthRender._t); return; }
+    const wait = Math.max(0, Math.ceil((authState.resendAt - Date.now()) / 1000));
+    btn.disabled = wait > 0 || !!authState.busy;
+    btn.textContent = wait ? `إعادة الإرسال بعد ${wait} ث` : 'إعادة إرسال الرمز';
+    if (!wait) clearInterval(afterAuthRender._t);
+  }, 1000);
+}
+
+function authFail(msg) {
+  authState.busy = '';
+  authState.error = msg;
+  render();
+}
+
+function signedIn(user) {
+  if (storeKey !== userKey(user.id)) switchToUser(user);
+  const prev = S.session && S.session.user && S.session.user.id === user.id ? S.session.user : null;
+  S.session = { user: { ...user, name: user.name || (prev && prev.name) || '' }, at: Date.now() };
+  if (user.gender && !S.settings.gender) S.settings.gender = user.gender;
+  save();
+  Object.assign(authState, { step: 'form', error: '', busy: '' });
+  view = 'today';
+  cur = todayKey();
+  render();
+  window.scrollTo(0, 0);
+  Sync.start();
+}
+
+const AUTH_ERRORS = {
+  invalid_credentials: 'البريد الإلكتروني أو كلمة المرور غير صحيحة.',
+  email_not_confirmed: 'أكّد بريدك الإلكتروني أولاً من الرابط الذي أرسلناه لك.',
+  user_exists: 'هذا البريد مسجّل بالفعل. سجّل الدخول أو استخدم «نسيت كلمة المرور».',
+  weak_password: 'كلمة المرور ضعيفة. اختر كلمة أطول تجمع حروفاً وأرقاماً.',
+  email_not_authorized: 'لا يمكن الإرسال لهذا البريد حالياً: خدمة البريد الافتراضية في Supabase ترسل لأعضاء المشروع فقط.',
+  invalid_otp: 'الرمز غير صحيح أو انتهت صلاحيته. حاول مرة أخرى.',
+  not_enabled: 'هذه الطريقة غير مفعّلة بعد. استخدم البريد الإلكتروني حالياً.',
+  rate_limit: 'محاولات كثيرة في وقت قصير. انتظر قليلاً ثم حاول مرة أخرى.',
+  network: 'تعذّر الاتصال بالخادم. تأكد من الإنترنت وحاول مرة أخرى.',
+  unknown: 'تعذّر إتمام العملية. حاول مرة أخرى.',
+};
+
+async function runAuth(kind, fn) {
+  authState.busy = kind;
+  authState.error = '';
+  render();
+  try {
+    await fn();
+  } catch (err) {
+    authFail(AUTH_ERRORS[err && err.message] || AUTH_ERRORS.unknown);
+  }
+}
+
+document.addEventListener('submit', e => {
+  const form = e.target.closest('[data-form]');
+  if (!form) return;
+  e.preventDefault();
+  const a = authState;
+  if (a.busy) return;
+
+  if (form.dataset.form === 'email') {
+    const email = $('#authEmail').value.trim();
+    const pass = $('#authPass').value;
+    a.email = email;
+    if (!EMAIL_RE.test(email)) return authFail('اكتب بريداً إلكترونياً صحيحاً.');
+    if (a.mode === 'signup') {
+      if (pass.length < 8) return authFail('كلمة المرور يجب أن تكون 8 أحرف على الأقل.');
+      if (pass !== $('#authPass2').value) return authFail('كلمتا المرور غير متطابقتين.');
+      a.signupFirst = ($('#authFirst').value || '').trim(); a.signupLast = ($('#authLast').value || '').trim();
+      const nm = readName('auth');
+      if (nm.error) return authFail(nm.error);
+      if (!a.signupGender) return authFail('اختر نوع الحساب: ذكر أو أنثى.');
+      return runAuth('email', async () => {
+        const res = await Auth.signUpEmail(email, pass, { firstName: nm.first, lastName: nm.last, gender: a.signupGender });
+        S.settings.gender = a.signupGender;
+        if (res.user) return signedIn(res.user);
+        Object.assign(a, { step: 'confirm', busy: '' });
+        render();
+      });
+    }
+    if (!pass) return authFail('اكتب كلمة المرور.');
+    return runAuth('email', async () => signedIn(await Auth.signInEmail(email, pass)));
+  }
+
+  if (form.dataset.form === 'phone') {
+    a.cc = $('#authCc').value;
+    a.phone = $('#authPhone').value.replace(/[^\d]/g, '').replace(/^0+/, '');
+    if (a.phone.length < 7 || a.phone.length > 13) return authFail('اكتب رقم هاتف صحيحاً بدون رمز الدولة.');
+    return runAuth('phone', async () => {
+      await Auth.sendPhoneOtp(a.cc + a.phone);
+      Object.assign(a, { step: 'otp', busy: '', resendAt: Date.now() + 30000 });
+      render();
+      const otp = $('#otp');
+      if (otp) otp.focus();
+    });
+  }
+
+  if (form.dataset.form === 'recover') {
+    const pass = $('#newPass').value;
+    if (pass.length < 8) return authFail('كلمة المرور يجب أن تكون 8 أحرف على الأقل.');
+    if (pass !== $('#newPass2').value) return authFail('كلمتا المرور غير متطابقتين.');
+    return runAuth('recover', async () => {
+      await Auth.updatePassword(pass);
+      Object.assign(a, { step: 'form', busy: '', error: '' });
+      render();
+      toast('تم تغيير كلمة المرور');
+    });
+  }
+
+  if (form.dataset.form === 'otp') {
+    const token = $('#otp').value.replace(/\D/g, '');
+    if (token.length !== 6) return authFail('الرمز مكوّن من 6 أرقام.');
+    return runAuth('otp', async () => signedIn(await Auth.verifyPhoneOtp(a.cc + a.phone, token)));
+  }
+});
+
+/* ---------- إكمال الملف (أول تشغيل) ---------- */
+function renderWelcome() {
+  return `
+  <section class="welcome">
+    <div class="welcome-mark" aria-hidden="true">${BRAND_SYMBOL}</div>
+    <h1 class="large-title">أكمل ملفك</h1>
+    <p class="subtitle">خطوة واحدة ونبدأ.</p>
+    <div class="panel">
+      <h3>الاسم</h3>
+      ${nameFields('welcome', nameParts(S.session.user).first, nameParts(S.session.user).last)}
+    </div>
+    <div class="panel">
+      <h3>نوع الحساب</h3>
+      <p class="note">لنُظهر لك البنود والخيارات المناسبة. يمكنك تغييره لاحقاً من الإعدادات، ولا يراه أحد.</p>
+      <div class="welcome-choices">
+        <button class="choice" data-act="gender" data-val="male">ذكر</button>
+        <button class="choice" data-act="gender" data-val="female">أنثى</button>
+      </div>
+    </div>
+  </section>`;
+}
+
+/* ---------- اليوم ---------- */
+function renderToday() {
+  const k = cur, t = todayKey(), day = getDay(k);
+  const p = dayProgress(k);
+  const ratio = p.total ? p.done / p.total : 0;
+  const C = 2 * Math.PI * 30;
+  const rel = k === t ? 'اليوم' : k === addDays(t, -1) ? 'أمس' : '';
+  const ram = isRamadan(k);
+
+  const afterItems = DAILY.filter(i => i.after && visibleOn(i, k) && applicable(i, day));
+  const allAfter = afterItems.length > 0 && afterItems.every(i => day.v[i.id]);
+
+  let modeNote = '';
+  if (hasExcuse(day)) modeNote = 'أيام العذر: الصلوات والسنن وأذكارها خارج النسبة اليوم، ولا يُحسب ذلك تقصيراً.';
+  else if (day.travel) modeNote = 'السفر: السنن الرواتب خارج النسبة اليوم (عدا سنة الفجر، والوتر باقٍ).';
+
+  const sections = SECTIONS.map(sec => {
+    const items = sec.items.filter(it => visibleOn(it, k));
+    if (!items.length) return '';
+    let head;
+    if (sec.good) {
+      head = `<h2>${sec.name}<span class="hint">لا تدخل في النسبة</span></h2>`;
+    } else {
+      const c = items.filter(it => counts(it, k, day));
+      const d = c.filter(it => isDone(it, day.v[it.id])).length;
+      head = `<h2>${sec.name}</h2><span>${c.length ? `${d} / ${c.length}` : ''}</span>`;
+    }
+    return `<section class="section"><div class="section-head">${head}</div>
+      <div class="cards">${items.map(it => cardHTML(it, day)).join('')}</div></section>`;
+  }).join('');
+
+  const weekday = FMT_WEEKDAY ? FMT_WEEKDAY.format(dateOf(k)) : k;
+  const dateLabel = `${rel ? rel + ' · ' : ''}${weekday} ${fmt(FMT_SHORT, k)}`;
+  const who = S.session ? addressName(S.session.user) : '';
+  const pct = Math.round(ratio * 100);
+
+  // جملة تشجيع هادئة حسب الإنجاز — بلا لوم
+  let cheer;
+  if (!p.total) cheer = 'لا توجد بنود مستهدفة اليوم';
+  else if (p.done === 0) cheer = k === t ? 'ابدأ يومك بما تيسّر، والقليل الدائم خير.' : 'لم يُسجَّل شيء لهذا اليوم بعد.';
+  else if (ratio < 0.5) cheer = 'خطوة بخطوة، ولكل عملٍ أجره.';
+  else if (ratio < 1) cheer = 'أحسنت، أوشكت على إتمام يومك.';
+  else cheer = 'أتممت يومك — تقبّل الله منك.';
+
+  // الصلوات الخمس في نظرة واحدة
+  const PRAYER_SHORT = { fajr: 'الفجر', dhuhr: 'الظهر', asr: 'العصر', maghrib: 'المغرب', isha: 'العشاء' };
+  const excused = hasExcuse(day);
+  const prayed = PRAYERS.filter(pid => day.v[pid]).length;
+  // خط الصلوات: المنقضية بلون، والتي عليها الدور مميّزة، والقادمة باهتة — والمسجّلة ذهبية
+  const tl = prayerTimeline(k);
+  if (k === t) lastCurrentPrayer = tl.current;
+  const idxOf = pid => PRAYERS.indexOf(pid);
+  // مقاطع بين الأيقونات فقط، كل مقطع يمتلئ بالوقت المنقضي بين الصلاتين
+  const fills = segmentFills(k, tl);
+  const segments = fills.map((f, i) => `<span class="hp-seg" style="inset-inline-start:calc(${(i + 0.5) * 20}% + var(--pd) / 2 + 3px)" aria-hidden="true"><i style="width:${(f * 100).toFixed(1)}%"></i></span>`).join('');
+  const prayerDots = PRAYERS.map(pid => {
+    const v = day.v[pid];
+    const timeState = tl.state[pid] || 'none';
+    const rec = excused ? 'off' : v === 'qada' ? 'qada' : v ? 'on' : '';
+    const tm = tl.times[pid] && FMT_TIME ? FMT_TIME.format(tl.times[pid]) : '';
+    const stateTxt = excused ? 'معذور' : v === 'qada' ? 'قضاء' : v ? 'سُجّلت' : timeState === 'now' ? 'حان وقتها' : timeState === 'up' ? 'لم يحن وقتها' : 'لم تُسجّل';
+    return `<button class="pd t-${timeState} ${rec}" data-act="jump-card" data-id="${pid}" aria-label="${PRAYER_SHORT[pid]}${tm ? ' ' + tm : ''}: ${stateTxt}">
+      <i>${prayerIcon(pid)}</i><span>${timeState === 'now' && !v ? 'الآن' : PRAYER_SHORT[pid]}</span>${tm ? `<small>${tm}</small>` : ''}</button>`;
+  }).join('');
+  return `
+  <header class="day-head">
+    <div class="topbar">
+      <button class="circle-btn" data-act="day" data-delta="-1" aria-label="اليوم السابق">›</button>
+      <button class="date-pill${k !== t ? ' past' : ''}" data-act="cal-open" aria-haspopup="dialog" aria-label="اختيار التاريخ: ${esc(dateLabel)}">
+        <span>${esc(dateLabel)}</span>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+      </button>
+      <button class="circle-btn" data-act="day" data-delta="1" aria-label="اليوم التالي" ${k >= t ? 'disabled' : ''}>‹</button>
+    </div>
+    <h1 class="large-title greet-title">السلام عليكم${who ? `، <span class="who">${esc(who)}</span>` : ''}</h1>
+    <p class="subtitle">${esc(fmt(FMT_HIJRI, k))}</p>
+
+    <div class="hero">
+      <div class="hero-top">
+        <div class="ring" role="img" aria-label="تقدم اليوم ${pct}%">
+          <svg viewBox="0 0 72 72"><circle class="track" cx="36" cy="36" r="30"/>
+            <circle class="bar" cx="36" cy="36" r="30" stroke-dasharray="${C}" stroke-dashoffset="${C * (1 - ratio)}"/></svg>
+          <b>${pct}%</b>
+        </div>
+        <div class="hero-text">
+          <strong>${p.total ? `أنجزت ${p.done} من ${p.total}` : 'تقدم اليوم'}</strong>
+          <span>${cheer}</span>
+        </div>
+      </div>
+      <div class="hero-prayers">
+        <div class="hp-head"><span>الصلوات</span><b>${excused ? 'أيام عذر' : `${prayed} / 5`}</b></div>
+        <div class="hp-track">${segments}
+          <div class="hp-dots">${prayerDots}</div></div>
+      </div>
+    </div>
+
+    <div class="modes">
+      ${isFemale() ? `<button class="chip" data-act="mode" data-mode="excuse" aria-pressed="${!!day.excuse}">أيام العذر</button>` : ''}
+      <button class="chip" data-act="mode" data-mode="travel" aria-pressed="${!!day.travel}">مسافر</button>
+      ${ram ? '<span class="chip static">رمضان</span>' : ''}
+    </div>
+    ${modeNote ? `<p class="mode-note">${modeNote}</p>` : ''}
+    ${afterItems.length ? `<button class="bulk" data-act="bulk-after" aria-pressed="${allAfter}">
+      ${allAfter ? '✓ أتممت أذكار بعد الصلوات' : 'أتممت أذكار بعد الصلوات — تأشير الكل'}</button>` : ''}
+  </header>
+  ${sections}
+  ${k !== t ? '<button class="today-fab" data-act="go-today">العودة لليوم</button>' : ''}`;
+}
+
+function cardHTML(it, day) {
+  const v = day.v[it.id];
+  const app = applicable(it, day);
+  const done = isDone(it, v);
+  const cls = `card${done ? ' done' : ''}${!app ? ' muted' : ''}`;
+  const off = !app ? `<span class="sub">${hasExcuse(day) && it.ex ? 'خارج النسبة (عذر)' : 'خارج النسبة (سفر)'}</span>` : '';
+
+  switch (it.type) {
+    case 'check':
+      return `<button class="${cls}" data-act="check" data-id="${it.id}" aria-pressed="${done}">
+        <span class="name">${it.name}${off}</span><span class="tick">${TICK}</span></button>`;
+
+    case 'prayer':
+      return `<div class="${cls} prayer" id="card-${it.id}"><span class="name">${it.name}${off}</span>
+        <div class="seg" role="group" aria-label="${it.name}">
+          ${PRAYER_OPTS.map(([val, lab]) => `<button class="${val}" data-act="prayer" data-id="${it.id}" data-val="${val}" aria-pressed="${v === val}">${lab}</button>`).join('')}
+        </div></div>`;
+
+    case 'count': {
+      const n = v || 0;
+      const minTxt = it.min === 1 ? 'ركعة' : 'ركعتين';
+      const sub = off || `<span class="sub">مكتمل من ${minTxt}</span>`;
+      return `<div class="${cls}"><span class="name">${it.name}${sub}</span>${stepper(it, n, 'ركعات')}</div>`;
+    }
+
+    case 'pages': {
+      const n = v || 0;
+      return `<div class="${cls}"><span class="name">${it.name}<span class="sub">الهدف: ${S.settings.quranTarget} صفحة يومياً</span></span>${stepper(it, n, 'صفحة')}</div>`;
+    }
+
+    case 'counter': {
+      const on = !!(v && v.d);
+      const n = v && v.n ? v.n : '';
+      return `<div class="${cls}"><span class="name">${it.name}</span>
+        <span class="counter-row">
+          <input type="number" inputmode="numeric" min="0" placeholder="العدد" value="${n}" data-act="counter-n" data-id="${it.id}" aria-label="عدد ${it.name} (اختياري)">
+          <button class="tick${on ? ' on' : ''}" data-act="counter" data-id="${it.id}" aria-pressed="${on}" aria-label="${it.name}">${TICK}</button>
+        </span></div>`;
+    }
+
+    case 'times': {
+      const n = v || 0;
+      return `<div class="${cls}"><span class="name">${it.name}</span>${stepper(it, n, 'مرة')}</div>`;
+    }
+  }
+  return '';
+}
+
+function stepper(it, n, unit) {
+  return `<span class="stepper">
+    <output aria-live="polite">${n}<small>${unit}</small></output>
+    <span class="pill">
+      <button data-act="step" data-id="${it.id}" data-delta="1" aria-label="زيادة ${it.name}">+</button>
+      <button data-act="step" data-id="${it.id}" data-delta="-1" aria-label="إنقاص ${it.name}" ${n ? '' : 'disabled'}>−</button>
+    </span>
+  </span>`;
+}
+
+function stepValue(it, n, delta) {
+  if (it.type === 'count') {
+    if (delta > 0) return n === 0 ? it.min : Math.min(it.max, n + it.step);
+    return n <= it.min ? 0 : n - it.step;
+  }
+  const max = it.type === 'pages' ? 604 : 50;
+  return Math.max(0, Math.min(max, n + delta));
+}
+
+/* ---------- المؤشرات ---------- */
+function deltaHTML(r, prev, show) {
+  if (!show || r === null || prev === null) return '<span class="delta none">—</span>';
+  const d = Math.round((r - prev) * 100);
+  if (d >= 5) return `<span class="delta up">↑ ${d}</span>`;
+  if (d <= -5) return `<span class="delta down">↓ ${Math.abs(d)}</span>`;
+  return '<span class="delta flat">→ ثابت</span>';
+}
+
+function renderStats() {
+  const t = todayKey();
+  const ws = wk, we = addDays(ws, 6);
+  const prevWs = addDays(ws, -7);
+  const canNext = addDays(ws, 7) <= t;
+  const compare = hasPrevWeek(ws);
+  const isCurrent = ws === weekStart(t);
+
+  const nav = `
+  <h1 class="page-title">مؤشرات الأداء</h1>
+  <div class="week-nav">
+    <button class="circle-btn" data-act="week" data-delta="-1" aria-label="الأسبوع السابق">›</button>
+    <div class="label">${esc(fmt(FMT_SHORT, ws))} — ${esc(fmt(FMT_SHORT, we))}
+      <small>${isCurrent ? 'الأسبوع الحالي' : esc(fmt(FMT_HMONTH_NAME, ws))}</small></div>
+    <button class="circle-btn" data-act="week" data-delta="1" aria-label="الأسبوع التالي" ${canNext ? '' : 'disabled'}>‹</button>
+  </div>`;
+
+  if (we < S.startDate) {
+    return nav + `<div class="panel empty-state">هذا الأسبوع قبل بداية تسجيلك في رفيق.<br>يمكنك تعبئة الأيام الفائتة من شاشة «اليوم».</div>`;
+  }
+
+  const overall = weekOverall(ws);
+  const overallPrev = compare ? weekOverall(prevWs) : null;
+
+  // البنود اليومية
+  const rows = [];
+  for (const it of DAILY) {
+    const r = itemRate(it, ws);
+    if (r === null) continue;
+    const prev = compare ? itemRate(it, prevWs) : null;
+    const hist = [3, 2, 1, 0].map(i => itemRate(it, addDays(ws, -7 * i)));
+    rows.push({ it, r, prev, hist });
+  }
+
+  // خلاصة الأسبوع
+  let summary = '';
+  if (compare) {
+    const withD = rows.filter(x => x.prev !== null).map(x => ({ ...x, d: Math.round((x.r - x.prev) * 100) }));
+    const ups = withD.filter(x => x.d >= 5).sort((a, b) => b.d - a.d).slice(0, 3);
+    const downs = withD.filter(x => x.d <= -5).sort((a, b) => a.d - b.d).slice(0, 3);
+    const li = (arr, cls) => arr.length
+      ? arr.map(x => `<li><span>${x.it.label}</span><span class="delta ${cls}">${cls === 'up' ? '↑' : '↓'} ${Math.abs(x.d)}</span></li>`).join('')
+      : '<li><span class="delta none">لا شيء</span></li>';
+    let focus;
+    if (downs.length) focus = `<b>ركّز على:</b> ${downs.map(x => x.it.label).join('، ')}`;
+    else {
+      const low = rows.filter(x => x.r < 0.7).sort((a, b) => a.r - b.r).slice(0, 3);
+      focus = low.length
+        ? `<b>ركّز على:</b> ${low.map(x => x.it.label).join('، ')} — أقل البنود التزاماً هذا الأسبوع.`
+        : 'لا تراجع هذا الأسبوع — ثبّتك الله وزادك.';
+    }
+    summary = `<div class="panel"><h3>خلاصة الأسبوع</h3>
+      <div class="lists">
+        <div><h4>الأكثر تحسناً</h4><ul>${li(ups, 'up')}</ul></div>
+        <div><h4>الأكثر تراجعاً</h4><ul>${li(downs, 'down')}</ul></div>
+      </div>
+      <div class="focus">${focus}</div></div>`;
+  }
+
+  // الصلوات
+  const ps = prayerStats(ws);
+  const psPrev = compare ? prayerStats(prevWs) : null;
+  const prayers = ps.app ? `<div class="panel"><h3>الصلوات</h3>
+    <div class="kpis">
+      <div class="kpi"><b>${pct(ps.commit)}</b><span>الالتزام</span><br>${deltaHTML(ps.commit, psPrev && psPrev.commit, compare)}</div>
+      <div class="kpi"><b>${pct(ps.mosque)}</b><span>في المسجد</span><br>${deltaHTML(ps.mosque, psPrev && psPrev.mosque, compare)}</div>
+      <div class="kpi"><b>${ps.qada}</b><span>صلوات قضاء</span></div>
+    </div></div>` : '';
+
+  // الأهداف الشخصية
+  const q = quranStats(ws);
+  const charity = sumTimes('sadaqa', weekDays(ws));
+  const cGoal = Math.max(1, S.settings.charityTarget);
+  const goalRow = (name, rate, detail) => `<div class="goal">
+    <div class="goal-top"><strong>${name}</strong><span>${detail}</span></div>
+    <div class="meter"><i style="width:${Math.round((rate || 0) * 100)}%"></i></div></div>`;
+  const goals = `<div class="panel"><h3>الأهداف الشخصية</h3>
+    ${isTargeted(BY_ID.quran) ? goalRow('الورد القرآني', q.rate, `${q.pages} من ${q.goal} صفحة · ${pct(q.rate)}`) : ''}
+    ${goalRow('الصدقة', Math.min(1, charity / cGoal), `${charity} من ${cGoal} مرات · ${pct(Math.min(1, charity / cGoal))}`)}
+  </div>`;
+
+  // جدول البنود
+  let lastSec = null;
+  const rowsHTML = rows.map(x => {
+    let g = '';
+    if (x.it.section !== lastSec) { lastSec = x.it.section; g = `<div class="group-label">${lastSec.name}</div>`; }
+    const spark = x.hist.map(h => h === null ? '<i class="empty"></i>' : `<i style="height:${Math.max(8, Math.round(h * 100))}%"></i>`).join('');
+    return g + `<div class="row"><span class="nm" title="${x.it.label}">${x.it.name}</span>
+      <span class="spark" aria-label="آخر 4 أسابيع">${spark}</span>
+      <span class="pct">${pct(x.r)}</span>
+      ${deltaHTML(x.r, x.prev, compare)}</div>`;
+  }).join('');
+
+  // أعمال الخير
+  const last4 = [];
+  for (let i = 0; i < 28; i++) last4.push(addDays(we, -i));
+  const deeds = SECTIONS.find(s => s.good).items.map(it =>
+    `<div class="deed"><b>${sumTimes(it.id, weekDays(ws))}</b>${it.name}<span>${sumTimes(it.id, last4)} في آخر 4 أسابيع</span></div>`
+  ).join('');
+
+  return nav + `
+  <div class="panel hero">
+    <h3>الالتزام العام</h3>
+    <div class="big"><b>${pct(overall)}</b>${compare ? deltaHTML(overall, overallPrev, true) : '<span class="badge">أسبوع أساس</span>'}</div>
+    <p class="note">${compare ? 'مقارنة بالأسبوع السابق (بالنقاط المئوية).' : 'أول أسبوع لك في رفيق — هو الأساس، والمقارنة تبدأ من الأسبوع القادم.'}</p>
+  </div>
+  ${summary}
+  ${prayers}
+  ${goals}
+  <div class="panel"><h3>الالتزام بكل بند</h3>
+    ${rows.length ? `<div class="row row-head"><span>البند</span><span>آخر 4 أسابيع</span><span class="pct">الأسبوع</span><span>التغير</span></div>
+    <div class="rows">${rowsHTML}</div>` : '<p class="note">لا توجد بنود مستهدفة في هذا الأسبوع بعد.</p>'}
+  </div>
+  <div class="panel"><h3>أعمال الخير</h3><div class="deeds">${deeds}</div></div>
+  <p class="footnote">مؤشراتك شخصية بالكامل ولا يراها أحد غيرك.</p>`;
+}
+
+// الاسم الأول واسم العائلة للمستخدم، مع تقسيم الاسم الكامل للحسابات القديمة
+function nameParts(u) {
+  if (u.firstName || u.lastName) return { first: u.firstName || '', last: u.lastName || '' };
+  const w = String(u.name || '').trim().split(/\s+/).filter(Boolean);
+  return { first: w[0] || '', last: w.slice(1).join(' ') };
+}
+// نخاطب المستخدم باسم العائلة بلا ألقاب: «شاهين»
+function addressName(u) {
+  const { first, last } = nameParts(u || {});
+  return last || first;
+}
+// الحرف في دائرة الحساب: أول حرف من اسم العائلة
+function initialOf(u) {
+  const { first, last } = nameParts(u || {});
+  return (last || first || 'ر').trim().charAt(0);
+}
+// حقلا «الاسم الأول» و«اسم العائلة» جنباً إلى جنب
+function nameFields(prefix, first, last, dis = '') {
+  return `<div class="name-row">
+    <label class="field"><span>الاسم الأول</span>
+      <input class="text-input" id="${prefix}First" type="text" autocomplete="given-name" maxlength="24" value="${esc(first || '')}" ${dis}></label>
+    <label class="field"><span>اسم العائلة</span>
+      <input class="text-input" id="${prefix}Last" type="text" autocomplete="family-name" maxlength="24" value="${esc(last || '')}" ${dis}></label>
+  </div>`;
+}
+// يقرأ الحقلين ويتحقق منهما؛ يُرجع { first, last, error }
+function readName(prefix) {
+  const first = ($('#' + prefix + 'First').value || '').trim().slice(0, 24);
+  const last = ($('#' + prefix + 'Last').value || '').trim().slice(0, 24);
+  if (first.length < 2) return { error: 'اكتب اسمك الأول (حرفان على الأقل).', focus: prefix + 'First' };
+  if (last.length < 2) return { error: 'اكتب اسم العائلة (حرفان على الأقل).', focus: prefix + 'Last' };
+  return { first, last };
+}
+
+/* ---------- الملف الشخصي ---------- */
+// كل البيانات قابلة للتعديل ما عدا البريد الإلكتروني
+const profileState = { open: '', busy: '', error: '', notice: '', gender: null };   // open: '' | 'password'
+
+// يفصل رقم التليفون المحفوظ (+20101...) إلى رمز الدولة والرقم
+function splitPhone(full) {
+  if (!full) return { cc: '+20', num: '' };
+  const cc = COUNTRIES.map(c => c[0]).sort((a, b) => b.length - a.length).find(c => full.startsWith(c));
+  return cc ? { cc, num: full.slice(cc.length) } : { cc: '+20', num: full.replace(/^\+/, '') };
+}
+
+var profileFrom = 'tab'; // من أين فُتح الملف الشخصي: شريط التنقل أو الإعدادات
+function renderProfile() {
+  const u = S.session.user, p = profileState, busy = !!p.busy, dis = busy ? 'disabled' : '';
+  const name = u.name || '';
+  const initial = esc(initialOf(u));
+  const emailUser = u.provider === 'email';
+  const gender = p.gender || S.settings.gender;
+  const ph = splitPhone(u.phoneNumber);
+  const err = p.error ? `<div class="form-error" role="alert">${esc(p.error)}</div>` : '';
+  const notice = p.notice ? `<div class="form-notice" role="status">${esc(p.notice)}</div>` : '';
+
+  const passBlock = p.open === 'password' ? `
+    <form class="profile-form" data-form="profile-pass" novalidate>
+      <label class="field"><span>كلمة المرور الجديدة</span>
+        <input class="text-input" id="profPass" type="password" dir="ltr" autocomplete="new-password" placeholder="8 أحرف على الأقل" ${dis}></label>
+      <label class="field"><span>تأكيد كلمة المرور</span>
+        <input class="text-input" id="profPass2" type="password" dir="ltr" autocomplete="new-password" ${dis}></label>
+      <div class="profile-actions">
+        <button class="primary" type="submit" ${dis}>${p.busy === 'password' ? 'جارٍ الحفظ…' : 'حفظ كلمة المرور'}</button>
+        <button class="btn-ghost" type="button" data-act="profile-close" ${dis}>إلغاء</button>
+      </div>
+    </form>` : '';
+
+  return `
+  <div class="topbar">
+    ${profileFrom === 'settings' ? '<button class="circle-btn" data-act="profile-back" aria-label="رجوع">›</button>' : '<span style="width:44px"></span>'}
+    <span></span><span style="width:44px"></span>
+  </div>
+  <div class="profile-head">
+    <div class="avatar big" aria-hidden="true">${initial}</div>
+    <h1 class="large-title">${esc(name || 'مستخدم رفيق')}</h1>
+    ${u.nickname ? `<p class="nick">@${esc(u.nickname)}</p>` : ''}
+    <p class="subtitle">${u.email ? esc(u.email) : u.phone ? `<span dir="ltr">${esc(u.phone)}</span>` : ''}</p>
+  </div>
+  ${err}${notice}
+
+  <form class="panel" data-form="profile-info" novalidate><h3>البيانات الشخصية</h3>
+    ${nameFields('prof', nameParts(u).first, nameParts(u).last, dis)}
+    <label class="field"><span>الاسم المستعار (اختياري)</span>
+      <input class="text-input" id="profNick" type="text" autocomplete="nickname" maxlength="24" placeholder="مثلاً: ساعي الخير" value="${esc(u.nickname || '')}" ${dis}>
+      <small class="field-hint">يمكنك الظهور به بدل اسمك الحقيقي عند المنافسة.</small></label>
+    <label class="field"><span>رقم التليفون (اختياري)</span>
+      <span class="phone-row" dir="ltr">
+        <select id="profCc" aria-label="رمز الدولة" ${dis}>
+          ${COUNTRIES.map(([c, n]) => `<option value="${c}" ${ph.cc === c ? 'selected' : ''}>${c} ${n}</option>`).join('')}
+        </select>
+        <input class="text-input" id="profPhone" type="tel" inputmode="tel" autocomplete="tel-national" placeholder="10 1234 5678" value="${esc(ph.num)}" ${dis}>
+      </span></label>
+    <div class="field"><span>نوع الحساب</span>
+      <div class="seg wide two" role="radiogroup" aria-label="نوع الحساب">
+        ${[['male', 'ذكر'], ['female', 'أنثى']].map(([v, l]) => `<button type="button" role="radio" data-act="profile-gender" data-val="${v}" aria-pressed="${gender === v}" aria-checked="${gender === v}" ${dis}>${l}</button>`).join('')}
+      </div>
+      ${gender === 'female' ? '<small class="field-hint">يظهر لكِ زر «أيام العذر» في شاشة اليوم.</small>' : ''}
+    </div>
+    <button class="primary" type="submit" ${dis}>${p.busy === 'info' ? 'جارٍ الحفظ…' : 'حفظ التغييرات'}</button>
+  </form>
+
+  <div class="panel"><h3>الحساب</h3>
+    <div class="set-group">
+      ${u.email ? `<div class="field-row"><span>البريد الإلكتروني<small dir="ltr" style="text-align:start">${esc(u.email)}</small></span>
+        <span class="locked" title="لا يمكن تغيير البريد الإلكتروني"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>ثابت</span></div>` : ''}
+      ${u.phone ? `<div class="field-row"><span>رقم الدخول<small dir="ltr" style="text-align:start">${esc(u.phone)}</small></span></div>` : ''}
+      ${emailUser ? `<div class="field-row"><span>كلمة المرور<small>••••••••</small></span>
+        ${p.open !== 'password' ? `<button class="link-btn" data-act="profile-open" data-val="password" ${dis}>تغيير</button>` : ''}</div>` : ''}
+      ${passBlock}
+      <div class="field-row"><span>طريقة الدخول<small>${PROVIDER_NAMES[u.provider] || esc(u.provider)}</small></span></div>
+      <div class="field-row"><span>معك في رفيق منذ</span><b class="ro">${esc(fmt(FMT_SHORT, S.startDate))}</b></div>
+    </div>
+  </div>
+
+  <div class="panel"><h3>بياناتي</h3>
+    <p class="note">سجلاتك محفوظة في حسابك ومتزامنة بين أجهزتك. ويمكنك أخذ نسخة منها على جهازك.</p>
+    <div class="btns">
+      <button class="btn" data-act="export">تصدير نسخة احتياطية</button>
+      <button class="btn" data-act="import">استيراد نسخة</button>
+      <button class="btn danger" data-act="reset">مسح كل البيانات</button>
+    </div>
+  </div>
+
+  <div class="panel">
+    <button class="signout-row" data-act="signout">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3"/><path d="M10 16l-4-4 4-4"/><path d="M6 12h10"/></svg>
+      تسجيل الخروج
+    </button>
+  </div>`;
+}
+
+async function runProfile(kind, fn) {
+  Object.assign(profileState, { busy: kind, error: '', notice: '' });
+  render();
+  try { await fn(); }
+  catch (err) { profileState.error = AUTH_ERRORS[err && err.message] || AUTH_ERRORS.unknown; }
+  profileState.busy = '';
+  render();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+const profileFail = msg => { Object.assign(profileState, { error: msg, notice: '' }); render(); window.scrollTo({ top: 0, behavior: 'smooth' }); };
+
+document.addEventListener('submit', e => {
+  const form = e.target.closest('[data-form^="profile-"]');
+  if (!form || !S.session) return;
+  e.preventDefault();
+  if (profileState.busy) return;
+
+  if (form.dataset.form === 'profile-info') {
+    const nm = readName('prof');
+    const nickname = ($('#profNick').value || '').trim().replace(/^@/, '').slice(0, 24);
+    const num = ($('#profPhone').value || '').replace(/[^\d]/g, '').replace(/^0+/, '');
+    const phoneNumber = num ? $('#profCc').value + num : '';
+    const gender = profileState.gender || S.settings.gender;
+    if (nm.error) return profileFail(nm.error);
+    if (nickname && nickname.length < 2) return profileFail('الاسم المستعار حرفان على الأقل، أو اتركه فارغاً.');
+    if (num && (num.length < 7 || num.length > 13)) return profileFail('اكتب رقم تليفون صحيحاً بدون رمز الدولة، أو اتركه فارغاً.');
+    if (!gender) return profileFail('اختر نوع الحساب.');
+    return runProfile('info', async () => {
+      await Auth.saveProfile({ firstName: nm.first, lastName: nm.last, nickname, phoneNumber, gender });
+      Object.assign(S.session.user, { firstName: nm.first, lastName: nm.last, name: nm.first + ' ' + nm.last, nickname, phoneNumber });
+      S.settings.gender = gender;
+      profileState.gender = null;
+      save();
+      profileState.notice = 'تم حفظ التغييرات';
+    });
+  }
+  if (form.dataset.form === 'profile-pass') {
+    const pass = $('#profPass').value;
+    if (pass.length < 8) return profileFail('كلمة المرور يجب أن تكون 8 أحرف على الأقل.');
+    if (pass !== $('#profPass2').value) return profileFail('كلمتا المرور غير متطابقتين.');
+    return runProfile('password', async () => {
+      await Auth.updatePassword(pass);
+      profileState.open = '';
+      profileState.notice = 'تم تغيير كلمة المرور';
+    });
+  }
+});
+
+/* ---------- الإعدادات ---------- */
+// لوحات الألوان: [المعرّف، الاسم، 60%، 30%، 10%] — الأولى هي الافتراضية
+const PALETTES = [
+  ['sakina', 'سكينة', '#F6F1E7', '#0F4C5C', '#C9A227'],
+  ['rawda', 'روضة', '#F2F4EE', '#1F4D36', '#D49A3A'],
+  ['fajr', 'فجر', '#EFF3F7', '#22305A', '#E2845A'],
+  ['layl', 'ليل', '#F1F0F6', '#2E2A5C', '#E2B65C'],
+  ['sahara', 'صحراء', '#F7F2EC', '#6B4428', '#3C9A80'],
+  ['andalus', 'أندلس', '#F5F1EF', '#7E2A35', '#D4A24C'],
+  ['ward', 'ورد', '#FAF3F2', '#553350', '#E0849A'],
+  ['graphite', 'جرافيت', '#F2F2F7', '#2C2C2E', '#30B66A'],
+];
+const DEFAULT_PALETTE = PALETTES[0][0];
+
+const sw = (attrs, checked) => `<span class="switch"><input type="checkbox" ${attrs} ${checked ? 'checked' : ''}><i></i></span>`;
+
+function accountCard() {
+  const u = S.session.user;
+  const ident = u.email ? esc(u.email) : (u.phone ? `<span dir="ltr">${esc(u.phone)}</span>` : '');
+  const name = u.name || 'مستخدم رفيق';
+  return `<div class="account">
+    <button class="account-open" data-act="open-profile" aria-label="الملف الشخصي">
+      <span class="avatar" aria-hidden="true">${esc(initialOf(u))}</span>
+      <span class="account-info"><strong>${esc(name)}</strong>
+        <small>${ident ? ident + ' · ' : ''}عبر ${PROVIDER_NAMES[u.provider] || esc(u.provider)}</small></span>
+      <span class="chev" aria-hidden="true">‹</span>
+    </button>
+    <button class="icon-signout" data-act="signout" aria-label="تسجيل الخروج" title="تسجيل الخروج">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3"/><path d="M10 16l-4-4 4-4"/><path d="M6 12h10"/></svg>
+    </button>
+  </div>`;
+}
+
+function renderSettings() {
+  const st = S.settings;
+  const t = todayKey();
+  const targets = SECTIONS.filter(s => !s.good).map(sec => `
+    <div class="sub-head">${sec.name}${sec.ram ? ' — تظهر في رمضان فقط' : ''}</div>
+    ${sec.items.map(it => `<label class="check-row"><span>${it.name}</span>
+      ${sw(`data-target="${it.id}" aria-label="${it.name}"`, st.targets[it.id] !== false)}</label>`).join('')}
+  `).join('');
+
+  const palettes = PALETTES.map(([id, name, p, s, a]) => `
+    <button class="pal" data-act="palette" data-val="${id}" aria-pressed="${st.palette === id}" aria-label="لوحة ${name}">
+      <span class="dot" style="--sw-p:${p};--sw-s:${s};--sw-a:${a}"></span>${name}
+      ${id === DEFAULT_PALETTE ? '<span class="def">الافتراضية</span>' : ''}
+    </button>`).join('');
+
+  const themes = [['auto', 'تلقائي'], ['light', 'فاتح'], ['dark', 'داكن']].map(([v, l]) =>
+    `<button data-act="theme" data-val="${v}" aria-pressed="${st.theme === v}">${l}</button>`).join('');
+
+  return `
+  <h1 class="page-title">الإعدادات</h1>
+
+  <div class="panel"><h3>الحساب</h3>
+    ${accountCard()}
+  </div>
+
+  <div class="panel"><h3>المزامنة</h3>
+    <p id="syncStatus" class="note sync-status" data-state="${Sync.state.status}">${esc(Sync.statusText())}</p>
+    <div class="btns" style="margin-top:6px"><button class="btn" data-act="sync-now">مزامنة الآن</button></div>
+  </div>
+
+  <div class="panel"><h3>الألوان</h3>
+    <div class="palettes">${palettes}</div>
+  </div>
+
+  ${prayerSettingsPanel()}
+
+  <div class="panel"><h3>المظهر</h3>
+    <div class="seg wide" role="group" aria-label="المظهر">${themes}</div>
+  </div>
+
+  <div class="panel"><h3>البنود المستهدفة</h3>
+    <p class="note">اختر البنود التي تستهدفها الآن. البنود غير المختارة تختفي من جدول اليوم ولا تدخل في النسبة، ويمكنك تغييرها في أي وقت.</p>
+    <div class="set-group">${targets}</div>
+  </div>
+
+  <div class="panel"><h3>الأهداف الشخصية</h3>
+    <div class="set-group">
+      <label class="field-row"><span>الورد القرآني<small>صفحات يومياً</small></span>
+        <input type="number" min="1" max="604" inputmode="numeric" data-set="quranTarget" value="${st.quranTarget}"></label>
+      <label class="field-row"><span>الصدقة<small>مرات أسبوعياً</small></span>
+        <input type="number" min="1" max="50" inputmode="numeric" data-set="charityTarget" value="${st.charityTarget}"></label>
+    </div>
+  </div>
+
+  <div class="panel"><h3>الأوضاع</h3>
+    <div class="set-group">
+      <label class="check-row"><span>وضع رمضان تلقائياً<small>بتقويم أم القرى — الشهر الحالي: ${esc(fmt(FMT_HMONTH_NAME, t))}</small></span>
+        ${sw('data-set="ramadanAuto" aria-label="وضع رمضان تلقائياً"', st.ramadanAuto)}</label>
+    </div>
+  </div>
+
+  <p class="footnote">رفيق — نموذج أولي للمرحلة الأولى (محاسبة النفس).</p>`;
+}
+
+/* ============================================================
+ * التفاعل
+ * ============================================================ */
+function toast(msg, ms) {
+  const el = $('#toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(toast._t);
+  toast._t = setTimeout(() => el.classList.remove('show'), ms || Math.max(2200, msg.length * 55));
+}
+
+function applyTheme() {
+  const root = document.documentElement;
+  const t = S.settings.theme;
+  if (t === 'light' || t === 'dark') root.dataset.theme = t;
+  else delete root.dataset.theme;
+  const pal = PALETTES.find(p => p[0] === S.settings.palette) || PALETTES[0];
+  root.dataset.palette = pal[0];
+  syncThemeColor();
+  setTimeout(syncThemeColor, 320);   // بعد انتهاء انتقال لون الخلفية
+}
+
+// شريط الحالة/المتصفح أعلى الشاشة بنفس لون خلفية الصفحة — بلا شريط ملوّن مختلف
+function syncThemeColor() {
+  // نقرأ لون الخلفية من عنصر مخفي بلا انتقال (فلا نلتقط لوناً في منتصف التحوّل)،
+  // ونترك المتصفح يحوّله إلى #RRGGBB عبر canvas مهما كانت صيغته (rgb / oklab / color()).
+  let probe = document.getElementById('bgProbe');
+  if (!probe) {
+    probe = document.createElement('i');
+    probe.id = 'bgProbe';
+    probe.style.cssText = 'position:absolute;width:0;height:0;overflow:hidden;background:var(--bg);transition:none';
+    document.body.appendChild(probe);
+  }
+  const raw = getComputedStyle(probe).backgroundColor;
+  let bg = raw;
+  try {
+    const cx = (syncThemeColor._cx ||= document.createElement('canvas').getContext('2d'));
+    cx.fillStyle = '#000'; cx.fillStyle = raw;
+    cx.fillRect(0, 0, 1, 1);
+    const [r, g, b] = cx.getImageData(0, 0, 1, 1).data;
+    bg = '#' + [r, g, b].map(v => v.toString(16).padStart(2, '0')).join('');
+  } catch (e) { /* نُبقي الصيغة الأصلية */ }
+  document.querySelectorAll('meta[name="theme-color"]').forEach(m => { m.removeAttribute('media'); m.content = bg; });
+}
+try { window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => setTimeout(syncThemeColor, 50)); } catch (e) { /* متصفحات قديمة */ }
+
+document.addEventListener('click', e => {
+  if (e.target.id === 'jump' && e.target.showPicker) { try { e.target.showPicker(); } catch (err) { /* يفتح افتراضياً */ } }
+  const el = e.target.closest('[data-act]');
+  if (!el || el.disabled) return;
+  const act = el.dataset.act;
+  const id = el.dataset.id;
+  const it = id ? BY_ID[id] : null;
+  const k = cur;
+  if (['check', 'prayer', 'step', 'counter', 'bulk-after', 'mode'].includes(act)) haptic();
+
+  switch (act) {
+    case 'tab':
+      view = el.dataset.view;
+      if (view === 'profile') { profileFrom = 'tab'; Object.assign(profileState, { open: '', error: '', notice: '', gender: null }); }
+      if (view === 'stats') wk = weekStart(cur);
+      render();
+      window.scrollTo(0, 0);
+      return;
+    case 'day': goDay(+el.dataset.delta); return;
+    case 'cal-open': openCalendar(); return;
+    case 'locate-me': locateMe(); return;
+    case 'loc-step-gps': locateMe(); return;
+    case 'loc-step-city':
+      if (setCity(($('#locCity') || {}).value)) { render(); window.scrollTo(0, 0); toast(`المواقيت حسب ${userLocation().label}`); }
+      return;
+    case 'cal-close': closeCalendar(); return;
+    case 'cal-month': {
+      const next = addMonths(calState.month, +el.dataset.delta);
+      if (next <= monthStart(todayKey())) { calState.month = next; drawCalendar(); }
+      return;
+    }
+    case 'cal-pick': haptic(); pickDate(el.dataset.k); return;
+    case 'cal-today': pickDate(todayKey()); return;
+    case 'jump-card': {
+      const card = document.getElementById('card-' + id);
+      if (card) { card.scrollIntoView({ behavior: 'smooth', block: 'center' }); card.classList.add('flash'); setTimeout(() => card.classList.remove('flash'), 1200); }
+      return;
+    }
+    case 'go-today': cur = todayKey(); render(); swapAnim('next'); window.scrollTo(0, 0); return;
+    case 'week': goWeek(+el.dataset.delta); return;
+    case 'check':
+      setVal(k, id, getDay(k).v[id] ? null : 1);
+      break;
+    case 'prayer': {
+      const v = el.dataset.val;
+      setVal(k, id, getDay(k).v[id] === v ? null : v);
+      break;
+    }
+    case 'step': {
+      const n = getDay(k).v[id] || 0;
+      setVal(k, id, stepValue(it, n, +el.dataset.delta));
+      break;
+    }
+    case 'counter': {
+      const v = getDay(k).v[id];
+      setVal(k, id, v && v.d ? null : { d: 1, ...(v && v.n ? { n: v.n } : {}) });
+      break;
+    }
+    case 'mode': {
+      const m = el.dataset.mode;
+      const day = editDay(k);
+      day[m] = !day[m];
+      if (!day[m]) delete day[m];
+      if (m === 'excuse' && day.excuse) delete day.travel;
+      if (m === 'travel' && day.travel) delete day.excuse;
+      markDirty(k);
+      cleanup(k);
+      save();
+      break;
+    }
+    case 'bulk-after': {
+      const day = getDay(k);
+      const list = DAILY.filter(i => i.after && visibleOn(i, k) && applicable(i, day));
+      const all = list.every(i => day.v[i.id]);
+      list.forEach(i => setVal(k, i.id, all ? null : 1));
+      break;
+    }
+    case 'palette':
+      S.settings.palette = el.dataset.val;
+      save();
+      applyTheme();
+      break;
+    case 'gender': {
+      if ($('#welcomeFirst')) {
+        const nm = readName('welcome');
+        if (nm.error) { toast(nm.error); $('#' + nm.focus).focus(); return; }
+        if (S.session) Object.assign(S.session.user, { firstName: nm.first, lastName: nm.last, name: nm.first + ' ' + nm.last });
+      }
+      S.settings.gender = el.dataset.val === 'female' ? 'female' : 'male';
+      save();
+      if (S.session) Auth.saveProfile({ firstName: S.session.user.firstName, lastName: S.session.user.lastName, gender: S.settings.gender }).catch(() => {});
+      break;
+    }
+    case 'auth-provider': {
+      if (authState.busy) return;
+      const prov = el.dataset.val;
+      if (!Auth.enabled[prov]) { authFail(`تسجيل الدخول عبر ${PROVIDER_NAMES[prov]} غير مفعّل بعد. استخدم البريد الإلكتروني حالياً.`); return; }
+      runAuth(prov, async () => {
+        const user = await Auth.signInWithProvider(prov);
+        if (user) signedIn(user);
+      });
+      return;
+    }
+    case 'intro-next':
+      introState.dir = 'next';
+      introState.step = Math.min(INTRO_SLIDES.length - 1, introState.step + 1);
+      break;
+    case 'intro-go': {
+      const to = +el.dataset.i;
+      if (to === introState.step) return;
+      introState.dir = to > introState.step ? 'next' : 'prev';
+      introState.step = to;
+      break;
+    }
+    case 'intro-skip':
+    case 'intro-signin':
+      finishIntro('signin');
+      return;
+    case 'intro-start':
+      finishIntro('signup');
+      return;
+    case 'open-profile':
+      Object.assign(profileState, { open: '', error: '', notice: '', gender: null });
+      profileFrom = 'settings'; view = 'profile'; render(); window.scrollTo(0, 0);
+      return;
+    case 'profile-back':
+      view = 'settings'; render(); window.scrollTo(0, 0);
+      return;
+    case 'profile-open':
+      Object.assign(profileState, { open: el.dataset.val, error: '', notice: '' });
+      render();
+      { const f = $('#profPass'); if (f) f.focus(); }
+      return;
+    case 'profile-gender':
+      // بدون إعادة رسم حتى لا تضيع التعديلات المكتوبة في الحقول
+      profileState.gender = el.dataset.val === 'female' ? 'female' : 'male';
+      el.parentElement.querySelectorAll('button').forEach(btn => {
+        const on = btn === el;
+        btn.setAttribute('aria-pressed', on); btn.setAttribute('aria-checked', on);
+      });
+      haptic();
+      return;
+    case 'profile-close':
+      Object.assign(profileState, { open: '', error: '' });
+      break;
+    case 'signup-gender':
+      authState.signupGender = el.dataset.val === 'female' ? 'female' : 'male';
+      el.parentElement.querySelectorAll('button').forEach(b => {
+        const on = b === el;
+        b.setAttribute('aria-pressed', on); b.setAttribute('aria-checked', on);
+      });
+      haptic();
+      return;
+    case 'auth-tab':
+      Object.assign(authState, { tab: el.dataset.val, error: '' });
+      break;
+    case 'auth-mode': {
+      const em = $('#authEmail');
+      if (em) authState.email = em.value.trim();
+      Object.assign(authState, { mode: el.dataset.val, error: '' });
+      break;
+    }
+    case 'auth-forgot': {
+      const email = ($('#authEmail').value || '').trim();
+      authState.email = email;
+      if (!EMAIL_RE.test(email)) { authFail('اكتب بريدك الإلكتروني أولاً، ثم اضغط «نسيت كلمة المرور».'); return; }
+      runAuth('email', async () => {
+        await Auth.resetPassword(email);
+        authState.busy = '';
+        render();
+        toast('أرسلنا رابط إعادة تعيين كلمة المرور إلى بريدك');
+      });
+      return;
+    }
+    case 'confirm-resend':
+      runAuth('resend', async () => {
+        await Auth.resendConfirmation(authState.email);
+        authState.busy = '';
+        render();
+        toast('أعدنا إرسال رابط التأكيد');
+      });
+      return;
+    case 'otp-back':
+      Object.assign(authState, { step: 'form', error: '' });
+      break;
+    case 'otp-resend':
+      runAuth('resend', async () => {
+        await Auth.sendPhoneOtp(authState.cc + authState.phone);
+        Object.assign(authState, { busy: '', resendAt: Date.now() + 30000 });
+        render();
+        toast('أعدنا إرسال الرمز');
+      });
+      return;
+    case 'signout':
+      if (!confirm('تسجيل الخروج من هذا الجهاز؟ سجلاتك محفوظة في حسابك.')) return;
+      (async () => {
+        await Sync.flush();
+        Sync.stop();
+        await Auth.signOut().catch(() => {});
+        switchToAnon();
+        applyTheme();
+        Object.assign(authState, { step: 'form', error: '', busy: '' });
+        render();
+        window.scrollTo(0, 0);
+      })();
+      return;
+    case 'sync-now':
+      Sync.now();
+      return;
+    case 'theme':
+      S.settings.theme = el.dataset.val;
+      save();
+      applyTheme();
+      break;
+    case 'export': exportData(); return;
+    case 'import': $('#importFile').click(); return;
+    case 'reset': {
+      const signed = !!S.session;
+      const msg = signed
+        ? 'سيتم مسح كل تسجيلاتك وإعداداتك من هذا الجهاز ومن حسابك نهائياً، ولا يمكن التراجع. هل أنت متأكد؟'
+        : 'سيتم مسح كل تسجيلاتك وإعداداتك من هذا الجهاز نهائياً. هل أنت متأكد؟';
+      if (!confirm(msg)) return;
+      if (signed) {
+        (async () => {
+          try { await Sync.wipeRemote(); }
+          catch (err) { toast('تعذّر المسح من حسابك. تحقق من الاتصال وحاول مرة أخرى.'); return; }
+          S = normalize({ session: S.session });
+          save();
+          cur = todayKey();
+          applyTheme();
+          render();
+          toast('تم مسح البيانات');
+        })();
+        return;
+      }
+      try { localStorage.removeItem(ANON_KEY); } catch (err) { /* ignore */ }
+      S = normalize(null);
+      cur = todayKey();
+      applyTheme();
+      toast('تم مسح البيانات');
+      break;
+    }
+    default: return;
+  }
+  render();
+});
+
+document.addEventListener('change', e => {
+  const el = e.target;
+  if (el.id === 'jump') {
+    if (el.value && el.value <= todayKey()) { cur = el.value; render(); }
+    return;
+  }
+  if (el.dataset.act === 'counter-n') {
+    const n = Math.max(0, parseInt(el.value, 10) || 0);
+    setVal(cur, el.dataset.id, n ? { d: 1, n } : null);
+    render();
+    return;
+  }
+  if (el.dataset.target) {
+    S.settings.targets[el.dataset.target] = el.checked;
+    save();
+    return;
+  }
+  if (el.dataset.set) {
+    const key = el.dataset.set;
+    let val;
+    if (el.type === 'checkbox') val = el.checked;
+    else if (el.type === 'number') val = Math.max(1, Math.min(+el.max || 999, parseInt(el.value, 10) || 1));
+    else val = el.value;
+    S.settings[key] = val;
+    save();
+    applyTheme();
+    render();
+    return;
+  }
+  if (el.id === 'importFile' && el.files && el.files[0]) {
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const data = JSON.parse(reader.result);
+        if (!data || typeof data.days !== 'object') throw new Error('bad');
+        if (!confirm('سيتم استبدال بياناتك الحالية بالنسخة المستوردة. متابعة؟')) return;
+        data.session = S.session;
+        delete data.pending; delete data._sh;
+        S = normalize(data);
+        if (S.session) {
+          const now = Date.now();
+          for (const k of Object.keys(S.days)) { S.days[k].u = now; S.pending[k] = 1; }
+          S.settingsU = now;
+          S.pendingSettings = true;
+        }
+        save();
+        applyTheme();
+        render();
+        toast('تم الاستيراد');
+      } catch (err) {
+        toast('الملف غير صالح');
+      }
+    };
+    reader.readAsText(el.files[0]);
+    el.value = '';
+  }
+});
+
+function exportData() {
+  const blob = new Blob([JSON.stringify({ ...S, session: undefined, pending: undefined, pendingSettings: undefined, settingsU: undefined, _sh: undefined }, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `rafiq-backup-${todayKey()}.json`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+// تحديث «اليوم» إذا بقي التطبيق مفتوحاً بعد منتصف الليل
+let lastToday = todayKey();
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'visible') return;
+  const t = todayKey();
+  if (t !== lastToday) {
+    if (cur === lastToday) cur = t;
+    lastToday = t;
+    render();
+  }
+});
+
+
+/* ============================================================
+ * اللمس: اهتزاز خفيف، والسحب بين الأيام والأسابيع، واسحب للأسفل للمزامنة
+ * ============================================================ */
+// اهتزاز خفيف عند التأشير (أندرويد؛ متصفح iOS لا يدعمه)
+function haptic(ms = 8) {
+  try { if (navigator.vibrate) navigator.vibrate(ms); } catch (e) { /* غير مدعوم */ }
+}
+
+// حركة تبديل اليوم/الأسبوع: «التالي» يدخل من اليسار في العربية
+function swapAnim(dir) {
+  const main = $('#main');
+  main.classList.remove('swap-next', 'swap-prev');
+  void main.offsetWidth;
+  main.classList.add(dir === 'next' ? 'swap-next' : 'swap-prev');
+}
+
+function goDay(delta) {
+  const next = addDays(cur, delta);
+  if (next > todayKey()) return false;
+  cur = next;
+  render();
+  swapAnim(delta > 0 ? 'next' : 'prev');
+  return true;
+}
+function goWeek(delta) {
+  const next = addDays(wk, 7 * delta);
+  if (next > todayKey()) return false;
+  wk = next;
+  render();
+  swapAnim(delta > 0 ? 'next' : 'prev');
+  return true;
+}
+
+(() => {
+  // عناصر لها حركتها الأفقية الخاصة أو تُكتب فيها — لا نعتبر السحب عليها تنقلاً
+  const IGNORE = '.seg, .stepper, input, select, textarea, .intro';
+  let sx = null, sy = null, st = 0, pulling = false, pull = 0;
+  const ptr = document.createElement('div');
+  ptr.className = 'ptr';
+  ptr.innerHTML = '<span class="ptr-dot"></span><span class="ptr-text">اسحب للمزامنة</span>';
+  document.body.appendChild(ptr);
+
+  const canPull = () => S.session && typeof Sync !== 'undefined' && !document.body.classList.contains('onboarding');
+
+  document.addEventListener('touchstart', e => {
+    if (e.touches.length !== 1) { sx = null; return; }
+    sx = e.touches[0].clientX; sy = e.touches[0].clientY; st = Date.now();
+    pulling = window.scrollY <= 0 && canPull() && !e.target.closest(IGNORE);
+    pull = 0;
+  }, { passive: true });
+
+  document.addEventListener('touchmove', e => {
+    if (sx === null || !pulling) return;
+    const dy = e.touches[0].clientY - sy, dx = e.touches[0].clientX - sx;
+    if (dy <= 0 || Math.abs(dx) > dy) { pull = 0; ptr.style.transform = ''; ptr.classList.remove('show', 'ready'); return; }
+    pull = Math.min(110, dy * 0.55);
+    ptr.classList.add('show');
+    ptr.classList.toggle('ready', pull > 64);
+    ptr.querySelector('.ptr-text').textContent = pull > 64 ? 'أفلت للمزامنة' : 'اسحب للمزامنة';
+    ptr.style.transform = `translate(-50%, ${pull}px)`;
+  }, { passive: true });
+
+  document.addEventListener('touchend', e => {
+    if (sx === null) return;
+    const dx = e.changedTouches[0].clientX - sx, dy = e.changedTouches[0].clientY - sy;
+    const fromIgnored = e.target.closest(IGNORE);
+    sx = null;
+
+    // اسحب للأسفل للمزامنة
+    if (pulling && pull > 64) {
+      ptr.classList.add('busy');
+      ptr.querySelector('.ptr-text').textContent = 'جارٍ المزامنة…';
+      haptic(12);
+      Promise.resolve(Sync.now()).finally(() => {
+        ptr.classList.remove('show', 'ready', 'busy');
+        ptr.style.transform = '';
+        toast(Sync.statusText());
+      });
+      pulling = false;
+      return;
+    }
+    ptr.classList.remove('show', 'ready');
+    ptr.style.transform = '';
+    pulling = false;
+
+    // السحب الأفقي: في العربية السحب يميناً = التالي (الأحدث)، ويساراً = السابق
+    if (fromIgnored || !S.session || document.body.classList.contains('onboarding')) return;
+    if (Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy) * 1.6 || Date.now() - st > 700) return;
+    const delta = dx > 0 ? 1 : -1;
+    const moved = view === 'today' ? goDay(delta) : view === 'stats' ? goWeek(delta) : false;
+    if (moved) haptic(6);
+  }, { passive: true });
+})();
+
+// تثبيت التطبيق على الموبايل والعمل بلا إنترنت
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
+  // نسجّل فوراً إن كانت الصفحة حُمّلت بالفعل، وإلا عند اكتمال التحميل
+  // مع إعادة المحاولة: الاتصال البطيء قد يُفشل المحاولة الأولى
+  const registerSW = (tries = 0) => navigator.serviceWorker.register('sw.js').catch(err => {
+    console.warn('SW:', err);
+    if (tries < 4) setTimeout(() => registerSW(tries + 1), 4000 * (tries + 1));
+  });
+  if (document.readyState === 'complete') registerSW();
+  else window.addEventListener('load', () => registerSW(), { once: true });
+}
+
+/* ============================================================
+ * تقويم رفيق — لوحة تصعد من الأسفل بدل تقويم المتصفح
+ * عربي، يبدأ بالسبت (كأسبوع المؤشرات)، الهجري تحت الميلادي،
+ * ونقطة تحت كل يوم فيه تسجيل.
+ * ============================================================ */
+const FMT_HDAY = makeFmt('en-u-ca-islamic-umalqura', { day: 'numeric' });
+const FMT_MONTH_AR = makeFmt('ar-EG-u-nu-latn', { month: 'long', year: 'numeric' });
+const CAL_WEEKDAYS = ['سبت', 'أحد', 'اثنين', 'ثلاثاء', 'أربعاء', 'خميس', 'جمعة'];
+const calState = { open: false, month: null };   // month = مفتاح أول يوم في الشهر المعروض
+
+const monthStart = k => k.slice(0, 8) + '01';
+function addMonths(mk, n) {
+  const d = dateOf(mk); d.setDate(1); d.setMonth(d.getMonth() + n);
+  return keyOf(d);
+}
+
+function renderCalendar() {
+  const t = todayKey(), mk = calState.month, first = dateOf(mk);
+  const lastDay = new Date(first.getFullYear(), first.getMonth() + 1, 0);
+  const lastKey = keyOf(lastDay);
+  const lead = (first.getDay() + 1) % 7;               // خانات فارغة قبل اليوم الأول (الأسبوع يبدأ بالسبت)
+  const hStart = fmt(FMT_HMONTH_NAME, mk), hEnd = fmt(FMT_HMONTH_NAME, lastKey);
+  const hijriLabel = hStart === hEnd ? hStart : `${hStart.replace(/\s*\d+.*$/, '')} – ${hEnd}`;
+  const canNext = addMonths(mk, 1) <= monthStart(t);
+
+  let cells = '';
+  for (let i = 0; i < lead; i++) cells += '<span class="cal-empty"></span>';
+  for (let d = 1; d <= lastDay.getDate(); d++) {
+    const k = `${mk.slice(0, 8)}${pad(d)}`;
+    const future = k > t;
+    const p = !future && S.days[k] ? dayProgress(k) : null;
+    const r = p && p.total ? p.done / p.total : 0;
+    const mark = r >= 1 ? 'full' : r > 0 ? 'part' : '';
+    const cls = ['cal-day', k === cur ? 'sel' : '', k === t ? 'today' : '', mark].filter(Boolean).join(' ');
+    const hd = FMT_HDAY ? FMT_HDAY.format(dateOf(k)) : '';
+    const label = `${fmt(FMT_DAY, k)}${mark === 'full' ? '، يوم مكتمل' : mark === 'part' ? '، فيه تسجيل' : ''}`;
+    cells += `<button class="${cls}" data-act="cal-pick" data-k="${k}" ${future ? 'disabled' : ''} aria-label="${esc(label)}" ${k === cur ? 'aria-current="date"' : ''}>
+      <b>${d}</b><small>${hd}</small><i></i></button>`;
+  }
+
+  return `
+  <div class="cal-backdrop" data-act="cal-close"></div>
+  <div class="cal-sheet" role="dialog" aria-modal="true" aria-label="اختيار التاريخ">
+    <div class="cal-grip" aria-hidden="true"></div>
+    <div class="cal-head">
+      <button class="circle-btn" data-act="cal-month" data-delta="-1" aria-label="الشهر السابق">›</button>
+      <div class="cal-title"><strong>${esc(fmt(FMT_MONTH_AR, mk))}</strong><span>${esc(hijriLabel)}</span></div>
+      <button class="circle-btn" data-act="cal-month" data-delta="1" aria-label="الشهر التالي" ${canNext ? '' : 'disabled'}>‹</button>
+    </div>
+    <div class="cal-week">${CAL_WEEKDAYS.map(w => `<span>${w}</span>`).join('')}</div>
+    <div class="cal-grid">${cells}</div>
+    <div class="cal-foot">
+      <span class="cal-legend"><i class="full"></i>يوم مكتمل <i class="part"></i>فيه تسجيل</span>
+      <button class="link-btn" data-act="cal-today">اليوم</button>
+    </div>
+  </div>`;
+}
+
+function drawCalendar() {
+  let host = document.getElementById('calHost');
+  if (!calState.open) { if (host) host.remove(); document.body.classList.remove('cal-open'); return; }
+  if (!host) { host = document.createElement('div'); host.id = 'calHost'; document.body.appendChild(host); }
+  host.innerHTML = renderCalendar();
+  document.body.classList.add('cal-open');
+}
+
+function openCalendar() {
+  calState.open = true;
+  calState.month = monthStart(cur);
+  drawCalendar();
+  const sel = document.querySelector('.cal-day.sel') || document.querySelector('.cal-day.today');
+  if (sel) sel.focus({ preventScroll: true });
+}
+function closeCalendar() {
+  const host = document.getElementById('calHost');
+  if (!host) { calState.open = false; return; }
+  host.classList.add('closing');
+  setTimeout(() => { calState.open = false; drawCalendar(); }, 180);
+}
+function pickDate(k) {
+  if (!k || k > todayKey()) return;
+  const dir = k > cur ? 'next' : 'prev';
+  const changed = k !== cur;
+  cur = k;
+  closeCalendar();
+  render();
+  if (changed) swapAnim(dir);
+  window.scrollTo(0, 0);
+}
+
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && calState.open) closeCalendar();
+});
+
+/* ============================================================
+ * مواقيت الصلاة وخط الصلوات
+ * المواقيت بمكتبة Adhan (رخصة MIT) — الطريقة الافتراضية: الهيئة المصرية العامة للمساحة.
+ * الموقع: ما يحدده المستخدم، وإلا القاهرة.
+ * ============================================================ */
+// افتراضي ذكي من منطقة الجهاز الزمنية: المدينة وطريقة الحساب المعتمدة في البلد
+const TZ_DEFAULTS = {
+  'Africa/Cairo': { lat: 30.0444, lng: 31.2357, label: 'القاهرة', method: 'Egyptian' },
+  'Asia/Riyadh': { lat: 24.7136, lng: 46.6753, label: 'الرياض', method: 'UmmAlQura' },
+  'Asia/Dubai': { lat: 25.2048, lng: 55.2708, label: 'دبي', method: 'Dubai' },
+  'Asia/Kuwait': { lat: 29.3759, lng: 47.9774, label: 'الكويت', method: 'Kuwait' },
+  'Asia/Qatar': { lat: 25.2854, lng: 51.531, label: 'الدوحة', method: 'Qatar' },
+  'Asia/Bahrain': { lat: 26.2235, lng: 50.5876, label: 'المنامة', method: 'UmmAlQura' },
+  'Asia/Muscat': { lat: 23.588, lng: 58.3829, label: 'مسقط', method: 'Gulf' },
+  'Asia/Amman': { lat: 31.9539, lng: 35.9106, label: 'عمّان', method: 'Jordan' },
+  'Asia/Baghdad': { lat: 33.3152, lng: 44.3661, label: 'بغداد', method: 'MuslimWorldLeague' },
+  'Africa/Casablanca': { lat: 33.5731, lng: -7.5898, label: 'الدار البيضاء', method: 'Morocco' },
+  'Africa/Algiers': { lat: 36.7538, lng: 3.0588, label: 'الجزائر', method: 'Algeria' },
+  'Africa/Tunis': { lat: 36.8065, lng: 10.1815, label: 'تونس', method: 'Tunisia' },
+  'Europe/Istanbul': { lat: 41.0082, lng: 28.9784, label: 'إسطنبول', method: 'Turkey' },
+};
+const DEVICE_TZ = (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone; } catch (e) { return ''; } })();
+const DEFAULT_LOCATION = TZ_DEFAULTS[DEVICE_TZ] || TZ_DEFAULTS['Africa/Cairo'];
+const prayerMethod = () => S.settings.prayerMethod || DEFAULT_LOCATION.method;
+const FMT_TIME = makeFmt('ar-EG-u-nu-latn', { hour: 'numeric', minute: '2-digit' });
+
+// أيقونات الصلوات (رسم خاص برفيق): الشمس تتحرك في السماء من الفجر إلى العشاء
+const PRAYER_ICONS = {
+  fajr: '<path d="M3 17h18"/><path d="M8 17a4 4 0 0 1 8 0"/><path d="M12 7v3M8.5 11.5 7 10M15.5 11.5 17 10"/><circle cx="18.5" cy="5.5" r=".6" fill="currentColor"/>',
+  dhuhr: '<circle cx="12" cy="12" r="3.6"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M5.6 18.4 7 17M17 7l1.4-1.4"/>',
+  asr: '<path d="M3 19h18"/><circle cx="15" cy="10" r="3.2"/><path d="M15 4v1.5M20.5 10H19M18.9 6.1l-1 1M11.1 6.1l1 1M9.5 10H11"/>',
+  maghrib: '<path d="M3 16h18"/><path d="M7.5 16a4.5 4.5 0 0 1 9 0"/><path d="M12 6v4M10 8.5l2 2 2-2"/><path d="M6 20h12"/>',
+  isha: '<path d="M15.5 4.5a7.5 7.5 0 1 0 4 12.8A6 6 0 0 1 15.5 4.5Z"/><path d="M18.5 4v2.4M17.3 5.2h2.4"/>',
+};
+const prayerIcon = pid => `<svg viewBox="0 0 24 24" aria-hidden="true">${PRAYER_ICONS[pid]}</svg>`;
+
+const userLocation = () => (S.settings.location && typeof S.settings.location.lat === 'number') ? S.settings.location : DEFAULT_LOCATION;
+
+// مواقيت يوم معيّن (أو null إن لم تتوفر المكتبة)
+/*
+ * المصدر الأساسي: Aladhan API (api.aladhan.com) — نطلب الشهر كاملاً مرة واحدة ونحفظه على الجهاز،
+ * فيعمل التطبيق بلا إنترنت طوال الشهر. وعند تعذّر الوصول نحسب محلياً بمكتبة Adhan.
+ */
+const ALADHAN_METHOD = { Egyptian: 5, UmmAlQura: 4, MuslimWorldLeague: 3, Dubai: 16, Kuwait: 9, Qatar: 10, Morocco: 21,
+  Turkey: 13, Karachi: 1, NorthAmerica: 2, Jordan: 23, Tunisia: 18, Algeria: 19, Gulf: 8 };
+// طرق غير موجودة في مكتبة الحساب المحلي ← أقرب طريقة لها
+const LOCAL_FALLBACK = { Jordan: 'MuslimWorldLeague', Tunisia: 'MuslimWorldLeague', Algeria: 'MuslimWorldLeague', Gulf: 'UmmAlQura' };
+const TIMES_KEY = 'rafiq.times';
+const timesPending = {};
+
+function timesCache() { try { return JSON.parse(localStorage.getItem(TIMES_KEY)) || {}; } catch (e) { return {}; } }
+function timesCacheKey(k) {
+  const loc = userLocation();
+  return `${loc.lat.toFixed(3)},${loc.lng.toFixed(3)}|${ALADHAN_METHOD[prayerMethod()] || 5}|${k.slice(0, 7)}`;
+}
+const timesInfo = { source: '', fetchedAt: 0 };
+
+// يجلب شهراً من Aladhan ويحفظه (مرة واحدة لكل مفتاح، ولا يكرر الطلب أثناء انتظاره)
+function fetchMonthTimes(k) {
+  const key = timesCacheKey(k);
+  if (timesPending[key] || !navigator.onLine) return;
+  const loc = userLocation(), [y, m] = k.split('-');
+  const url = `https://api.aladhan.com/v1/calendar/${y}/${+m}?latitude=${loc.lat}&longitude=${loc.lng}&method=${ALADHAN_METHOD[prayerMethod()] || 5}&iso8601=true`;
+  timesPending[key] = fetch(url).then(r => r.ok ? r.json() : Promise.reject(r.status)).then(json => {
+    if (json.code !== 200 || !Array.isArray(json.data)) throw new Error('bad');
+    const days = {};
+    for (const d of json.data) {
+      const g = d.date.gregorian, dk = `${g.year}-${pad(g.month.number)}-${pad(+g.day)}`, tt = d.timings;
+      days[dk] = { fajr: tt.Fajr, sunrise: tt.Sunrise, dhuhr: tt.Dhuhr, asr: tt.Asr, maghrib: tt.Maghrib, isha: tt.Isha };
+    }
+    const cache = timesCache();
+    cache[key] = { at: Date.now(), days };
+    const keys = Object.keys(cache).sort((a, b) => cache[b].at - cache[a].at);   // نحتفظ بآخر 6 أشهر فقط
+    for (const old of keys.slice(6)) delete cache[old];
+    try { localStorage.setItem(TIMES_KEY, JSON.stringify(cache)); } catch (e) { /* المساحة ممتلئة */ }
+    if (S.session && view === 'today') render();
+  }).catch(() => { /* نبقى على الحساب المحلي */ }).finally(() => { delete timesPending[key]; });
+}
+
+// مواقيت يوم معيّن: من ذاكرة Aladhan، وإلا محلياً (وتبدأ جلب الشهر في الخلفية)
+function prayerTimesFor(k) {
+  const hit = timesCache()[timesCacheKey(k)];
+  const day = hit && hit.days[k];
+  if (day) {
+    Object.assign(timesInfo, { source: 'aladhan', fetchedAt: hit.at });
+    const o = {};
+    for (const f of ['fajr', 'sunrise', 'dhuhr', 'asr', 'maghrib', 'isha']) o[f] = new Date(day[f]);
+    return o;
+  }
+  fetchMonthTimes(k);
+  const A = window.adhan;
+  if (!A) return null;
+  try {
+    const loc = userLocation(), mname = LOCAL_FALLBACK[prayerMethod()] || prayerMethod();
+    const params = (A.CalculationMethod[mname] || A.CalculationMethod.Egyptian)();
+    const pt = new A.PrayerTimes(new A.Coordinates(loc.lat, loc.lng), dateOf(k), params);
+    Object.assign(timesInfo, { source: 'local', fetchedAt: 0 });
+    return { fajr: pt.fajr, sunrise: pt.sunrise, dhuhr: pt.dhuhr, asr: pt.asr, maghrib: pt.maghrib, isha: pt.isha };
+  } catch (e) { return null; }
+}
+
+// حالة كل صلاة زمنياً: past | now | up (للأيام الماضية كلها past)
+function prayerTimeline(k) {
+  const t = todayKey();
+  const pt = prayerTimesFor(k);
+  const times = {};
+  if (pt) for (const pid of PRAYERS) times[pid] = pt[pid];
+  if (k < t || !pt) return { times, state: Object.fromEntries(PRAYERS.map(pid => [pid, k < t ? 'past' : 'none'])), current: null };
+  const now = new Date();
+  let current = null;
+  for (const pid of PRAYERS) if (times[pid] <= now) current = pid;       // آخر صلاة دخل وقتها
+  // بعد الشروق وقبل الظهر خرج وقت الفجر، فلا صلاة «عليها الدور»
+  if (current === 'fajr' && pt.sunrise <= now) current = null;
+  const state = {};
+  let passedCurrent = false;
+  for (const pid of PRAYERS) {
+    if (pid === current) { state[pid] = 'now'; passedCurrent = true; }
+    else if (times[pid] <= now) state[pid] = 'past';
+    else state[pid] = 'up';
+  }
+  return { times, state, current };
+}
+
+// تحديث الشاشة حين يدخل وقت صلاة جديدة
+let lastCurrentPrayer = null;
+// نسبة امتلاء كل مقطع (٤ مقاطع بين ٥ صلوات): من وقت الصلاة إلى وقت التي تليها
+function segmentFills(k, tl) {
+  const t = todayKey();
+  if (k < t) return [1, 1, 1, 1];
+  if (k > t) return [0, 0, 0, 0];
+  const now = Date.now();
+  return PRAYERS.slice(0, -1).map((pid, i) => {
+    const a = tl.times[pid], b = tl.times[PRAYERS[i + 1]];
+    if (!a || !b) return tl.state[PRAYERS[i + 1]] === 'past' || tl.state[PRAYERS[i + 1]] === 'now' ? 1 : 0;
+    return Math.max(0, Math.min(1, (now - a) / (b - a)));
+  });
+}
+
+setInterval(() => {
+  if (view !== 'today' || cur !== todayKey() || !S.session) return;
+  const tlNow = prayerTimeline(cur);
+  const fills = segmentFills(cur, tlNow);
+  document.querySelectorAll('.hp-seg > i').forEach((el, i) => { el.style.width = `${(fills[i] * 100).toFixed(1)}%`; });
+  const c = tlNow.current;
+  if (c !== lastCurrentPrayer) {
+    lastCurrentPrayer = c;
+    const typing = document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName);
+    if (!typing) render();
+  }
+}, 60000);
+
+// تحديد موقع المستخدم لمواقيت دقيقة (يُستخدم في خطوة التسجيل وفي الإعدادات)
+// تحديد الموقع لا يعمل إلا على رابط آمن (HTTPS أو localhost) — قيد من المتصفحات نفسها
+const GEO_OK = !!navigator.geolocation && window.isSecureContext;
+const GEO_ERRORS = {
+  1: 'رفضتَ إذن الموقع. اسمح به من إعدادات المتصفح للموقع، أو اختر مدينتك من القائمة.',
+  2: 'تعذّر الوصول لموقعك. تأكد أن خدمة الموقع (GPS) مفعّلة في الموبايل، أو اختر مدينتك.',
+  3: 'استغرق تحديد الموقع وقتاً طويلاً. حاول مرة أخرى في مكان مكشوف، أو اختر مدينتك.',
+};
+
+function locateMe(onDone) {
+  if (!navigator.geolocation) { toast('المتصفح لا يدعم تحديد الموقع — اختر مدينتك من القائمة'); return; }
+  if (!window.isSecureContext) { toast('تحديد الموقع يحتاج رابطاً آمناً (HTTPS) — اختر مدينتك من القائمة'); return; }
+  toast('جارٍ تحديد موقعك…');
+  navigator.geolocation.getCurrentPosition(pos => {
+    S.settings.location = { lat: +pos.coords.latitude.toFixed(4), lng: +pos.coords.longitude.toFixed(4), label: 'موقعك الحالي' };
+    if (!S.settings.prayerMethod) S.settings.prayerMethod = DEFAULT_LOCATION.method;
+    S.settings.locationSet = true;
+    save();
+    render();
+    toast('تم ضبط المواقيت على موقعك');
+    if (onDone) onDone();
+  }, err => toast(GEO_ERRORS[err && err.code] || 'لم نتمكن من تحديد موقعك — اختر مدينتك من القائمة', 5000),
+  { enableHighAccuracy: false, timeout: 15000, maximumAge: 3600000 });
+}
+
+// المدن المتاحة للاختيار اليدوي، مع طريقة الحساب المعتمدة في كل بلد
+const PRAYER_CITIES = [
+  ['cairo', 'القاهرة', 30.0444, 31.2357, 'Egyptian'],
+  ['alexandria', 'الإسكندرية', 31.2001, 29.9187, 'Egyptian'],
+  ['makkah', 'مكة المكرمة', 21.3891, 39.8579, 'UmmAlQura'],
+  ['madinah', 'المدينة المنورة', 24.5247, 39.5692, 'UmmAlQura'],
+  ['riyadh', 'الرياض', 24.7136, 46.6753, 'UmmAlQura'],
+  ['jeddah', 'جدة', 21.4858, 39.1925, 'UmmAlQura'],
+  ['dammam', 'الدمام', 26.4207, 50.0888, 'UmmAlQura'],
+  ['dubai', 'دبي', 25.2048, 55.2708, 'Dubai'],
+  ['abudhabi', 'أبوظبي', 24.4539, 54.3773, 'Dubai'],
+  ['kuwait', 'الكويت', 29.3759, 47.9774, 'Kuwait'],
+  ['doha', 'الدوحة', 25.2854, 51.531, 'Qatar'],
+  ['manama', 'المنامة', 26.2235, 50.5876, 'UmmAlQura'],
+  ['muscat', 'مسقط', 23.588, 58.3829, 'Gulf'],
+  ['amman', 'عمّان', 31.9539, 35.9106, 'Jordan'],
+  ['baghdad', 'بغداد', 33.3152, 44.3661, 'MuslimWorldLeague'],
+  ['casablanca', 'الدار البيضاء', 33.5731, -7.5898, 'Morocco'],
+  ['algiers', 'الجزائر', 36.7538, 3.0588, 'Algeria'],
+  ['tunis', 'تونس', 36.8065, 10.1815, 'Tunisia'],
+  ['istanbul', 'إسطنبول', 41.0082, 28.9784, 'Turkey'],
+];
+const PRAYER_METHODS = [
+  ['Egyptian', 'الهيئة المصرية العامة للمساحة'],
+  ['UmmAlQura', 'أم القرى (مكة المكرمة)'],
+  ['MuslimWorldLeague', 'رابطة العالم الإسلامي'],
+  ['Dubai', 'دبي'],
+  ['Kuwait', 'الكويت'],
+  ['Qatar', 'قطر'],
+  ['Morocco', 'المغرب'],
+  ['Turkey', 'تركيا (ديانت)'],
+  ['Jordan', 'وزارة الأوقاف الأردنية'],
+  ['Tunisia', 'تونس'],
+  ['Algeria', 'الجزائر'],
+  ['Gulf', 'منطقة الخليج'],
+  ['Karachi', 'جامعة العلوم الإسلامية بكراتشي'],
+  ['NorthAmerica', 'أمريكا الشمالية (ISNA)'],
+];
+
+function setCity(id) {
+  const c = PRAYER_CITIES.find(x => x[0] === id);
+  if (!c) return false;
+  S.settings.location = { lat: c[2], lng: c[3], label: c[1], city: c[0] };
+  S.settings.prayerMethod = c[4];
+  S.settings.locationSet = true;
+  save();
+  return true;
+}
+const defaultCityId = () => (PRAYER_CITIES.find(c => c[1] === DEFAULT_LOCATION.label) || PRAYER_CITIES[0])[0];
+const cityOptions = sel => PRAYER_CITIES.map(([id, name]) => `<option value="${id}" ${sel === id ? 'selected' : ''}>${name}</option>`).join('');
+
+// خطوة التسجيل: مواقيت الصلاة (مرة واحدة بعد أول دخول)
+function renderLocationStep() {
+  return `
+  <section class="welcome">
+    <div class="welcome-mark" aria-hidden="true">${BRAND_SYMBOL}</div>
+    <h1 class="large-title">مواقيت الصلاة</h1>
+    <p class="subtitle">نحسب المواقيت حسب مدينتك، ليظهر لك وقت كل صلاة وما عليه الدور.</p>
+    <div class="panel">
+      ${GEO_OK ? '' : '<p class="field-hint geo-note">تحديد الموقع التلقائي يعمل عند فتح التطبيق من رابط آمن (HTTPS). اختر مدينتك الآن، ويمكنك تحديد موقعك لاحقاً من الإعدادات.</p>'}
+      <button class="primary loc-primary" data-act="loc-step-gps" ${GEO_OK ? '' : 'disabled'}>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/><circle cx="12" cy="12" r="7"/></svg>
+        استخدام موقعي الحالي
+      </button>
+      <div class="divider"><span>أو اختر مدينتك</span></div>
+      <label class="field"><span>المدينة</span>
+        <select class="text-input" id="locCity">${cityOptions(defaultCityId())}</select></label>
+      <button class="btn-outline" data-act="loc-step-city">متابعة</button>
+      <p class="field-hint" style="margin-top:10px">يمكنك تغييرها لاحقاً من الإعدادات ← مواقيت الصلاة.</p>
+    </div>
+  </section>`;
+}
+
+// قسم الإعدادات: مواقيت الصلاة
+function prayerSettingsPanel() {
+  const loc = userLocation(), method = prayerMethod();
+  const cityId = S.settings.location && S.settings.location.city;
+  return `
+  <div class="panel"><h3>مواقيت الصلاة</h3>
+    <div class="set-group">
+      <div class="field-row"><span>الموقع<small>${esc(loc.label)}</small></span>
+        ${GEO_OK ? '<button class="link-btn" data-act="locate-me">تحديد موقعي</button>' : '<small class="geo-off">يحتاج رابطاً آمناً</small>'}</div>
+      <label class="field-row"><span>المدينة</span>
+        <select class="text-input select-sm" data-act-change="city">
+          ${cityId ? '' : `<option value="" selected>${esc(loc.label)}</option>`}${cityOptions(cityId)}
+        </select></label>
+      <label class="field-row"><span>طريقة الحساب</span>
+        <select class="text-input select-sm" data-act-change="method">
+          ${PRAYER_METHODS.map(([id, name]) => `<option value="${id}" ${method === id ? 'selected' : ''}>${name}</option>`).join('')}
+        </select></label>
+    </div>
+    <p class="note" style="margin-top:10px">${prayerTimesFor(todayKey()) && timesInfo.source === 'aladhan'
+      ? `المصدر: Aladhan · حُفظت مواقيت الشهر على جهازك (${esc(fmt(FMT_SHORT, keyOf(new Date(timesInfo.fetchedAt))))})`
+      : 'المصدر: حساب محلي على جهازك — ستُحدَّث من Aladhan عند الاتصال بالإنترنت'}.
+      لحساب المواقيت تُرسَل إحداثيات مدينتك أو موقعك إلى Aladhan فقط، ولا يُرسَل أي شيء آخر.</p>
+  </div>`;
+}
+
+document.addEventListener('change', e => {
+  const el = e.target.closest('[data-act-change]');
+  if (!el) return;
+  if (el.dataset.actChange === 'city' && el.value) { setCity(el.value); render(); toast(`المواقيت حسب ${userLocation().label}`); }
+  if (el.dataset.actChange === 'method') { S.settings.prayerMethod = el.value; save(); render(); toast('تم تغيير طريقة الحساب'); }
+});
+
+applyTheme();
+render();
+
+// استعادة جلسة Supabase ومتابعة تغيّراتها (دخول عبر رابط بريد، تحديث الرمز، خروج...)
+Auth.init((event, user) => {
+  if (event === 'PASSWORD_RECOVERY') {
+    Object.assign(authState, { step: 'recover', error: '', busy: '' });
+    if (user) {
+      if (storeKey !== userKey(user.id)) switchToUser(user);
+      S.session = { user: { ...user, name: user.name || (S.session && S.session.user.name) || '' }, at: Date.now() };
+      save();
+    }
+    render();
+    return;
+  }
+  if (event === 'SIGNED_IN' && user && (!S.session || S.session.user.id !== user.id)) { signedIn(user); return; }
+  if (event === 'USER_UPDATED' && user && S.session && S.session.user.id === user.id) {
+    S.session.user = { ...S.session.user, email: user.email, phone: user.phone, name: user.name || S.session.user.name, firstName: user.firstName, lastName: user.lastName, nickname: user.nickname, phoneNumber: user.phoneNumber };
+    save(); render(); return;
+  }
+  if (event === 'SIGNED_OUT' && S.session) { Sync.stop(); switchToAnon(); applyTheme(); render(); }
+}).then(user => {
+  if (user) {
+    if (!S.session || S.session.user.id !== user.id) signedIn(user);
+    else Sync.start();
+  } else if (S.session && authState.step !== 'recover') {
+    switchToAnon(); // انتهت الجلسة
+    applyTheme();
+  }
+  render();
+}).catch(() => render());

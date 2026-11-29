@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 330 120" role="img" aria-label="رفيق">
+  <g transform="translate(210 0)">
+  <circle cx="80" cy="52" r="10.5" fill="#F6F1E7"/>
+  <path d="M80 71 V110" stroke="#F6F1E7" stroke-width="15" stroke-linecap="round"/>
+  <path d="M87.5 76 C99 56 93 31 60 10" fill="none" stroke="#F6F1E7" stroke-width="7" stroke-linecap="round"/>
+  <circle cx="40" cy="60" r="9" fill="#C9A227"/>
+  <path d="M40 77 V110" stroke="#C9A227" stroke-width="13" stroke-linecap="round"/>
+  <path d="M33.5 81 C21 57 27 31 60 10" fill="none" stroke="#C9A227" stroke-width="7" stroke-linecap="round"/>
+  <circle cx="60" cy="10" r="6.5" fill="#C9A227"/></g>
+  <text x="190" y="86" text-anchor="start" direction="rtl" font-family="Alexandria, sans-serif" font-weight="700" font-size="82" fill="#F6F1E7">رفيق</text>
+  </svg>

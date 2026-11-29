@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rafiq hand-in-hand wordmark</title>
+<link href="https://fonts.googleapis.com/css2?family=Alexandria:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root { --ivory:#F6F1E7; --teal:#0F4C5C; --gold:#C9A227; --muted:#6E756F; }
+* { box-sizing: border-box; }
+body { margin:0; background:#ECE7DC; font-family:Alexandria, system-ui, sans-serif; color:var(--teal); padding:24px 16px; }
+.wrap { max-width:1000px; margin:0 auto; display:grid; gap:16px; }
+.panel { border-radius:22px; padding:28px; display:grid; place-items:center; gap:10px; }
+.ivory { background:var(--ivory); }
+.dark { background:var(--teal); }
+.row { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:16px; }
+.tile { aspect-ratio:1; border-radius:22%; background:var(--teal); display:grid; place-items:center; }
+.label { font-size:12px; color:var(--muted); justify-self:start; }
+.sizes { display:flex; align-items:flex-end; gap:14px; }
+svg { display:block; overflow:visible; }
+</style>
+</head>
+<body>
+<div class="wrap" id="wrap"><div class="panel ivory">جارٍ التحميل…</div></div>
+<script>
+/*
+ * «رفيق» كأن أحداً يأخذك من يدك:
+ * حروف «فيق» متصلة كأنها متشابكة الأيدي، أما «ر» فلا يتصل بما بعده في العربية — فنجعله يمدّ ذيله
+ * تحت الكلمة كذراع ممدودة، وفي طرفه يدٌ ذهبية: يدك في يد رفيقك.
+ * «فيق» من خط Alexandria بلا نقاط، والنقاط دوائر، و«ر» مرسومة يدوياً بسُمك الخط نفسه.
+ */
+const FONT = '700 200px Alexandria';
+const REST = 'ڡٮٯ', REST_DOTTED = 'فيق';
+const X0 = 450, BASE = 260;
+
+function findDots() {
+  const W = 900, H = 400, c = document.createElement('canvas');
+  c.width = W; c.height = H;
+  const g = c.getContext('2d', { willReadFrequently: true });
+  g.font = FONT; g.direction = 'rtl'; g.textAlign = 'center'; g.textBaseline = 'alphabetic';
+  const draw = t => { g.clearRect(0, 0, W, H); g.fillText(t, X0, BASE); return g.getImageData(0, 0, W, H).data; };
+  const a = draw(REST_DOTTED), b = draw(REST);
+  const m = new Uint8Array(W * H);
+  for (let i = 0; i < W * H; i++) if (a[i * 4 + 3] > 128 && b[i * 4 + 3] < 40) m[i] = 1;
+  const seen = new Uint8Array(W * H), comps = [];
+  for (let i = 0; i < W * H; i++) {
+    if (!m[i] || seen[i]) continue;
+    let n = 0, sx = 0, sy = 0; const st = [i]; seen[i] = 1;
+    while (st.length) {
+      const p = st.pop(), x = p % W, y = (p / W) | 0; n++; sx += x; sy += y;
+      for (const q of [p - 1, p + 1, p - W, p + W]) if (q >= 0 && q < W * H && m[q] && !seen[q]) { seen[q] = 1; st.push(q); }
+    }
+    if (n > 60) comps.push({ x: sx / n, y: sy / n });
+  }
+  const used = new Set();
+  for (const p of comps) for (const q of comps) {
+    if (p === q || used.has(p) || used.has(q)) continue;
+    if (Math.abs(p.y - q.y) < 4 && Math.abs(p.x - q.x) < 50) {
+      const cx = (p.x + q.x) / 2, [l, r] = p.x < q.x ? [p, q] : [q, p];
+      const below = p.y > 200, sp = below ? 19.5 : 23, cy = (p.y + q.y) / 2 + (below ? 9 : 0);
+      l.x = cx - sp; r.x = cx + sp; l.y = r.y = cy; used.add(p); used.add(q);
+    }
+  }
+  let minX = W, maxX = 0;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (b[(y * W + x) * 4 + 3] > 128) { if (x < minX) minX = x; if (x > maxX) maxX = x; }
+  return { comps, minX, maxX };
+}
+
+let D;
+// shape: 'reach' = ذيل الراء يمتد تحت الفاء وينتهي بيد ذهبية
+function wordmark(ink, gold, width) {
+  const { comps, minX, maxX } = D;
+  const rx = maxX + 14;           // بداية منطقة الراء (المسافة الطبيعية بين الراء والفاء)
+  const top = { x: rx + 44, y: 166 };
+  const ra = `M${top.x} ${top.y} C${top.x + 5} 226 ${top.x - 6} 278 ${rx + 4} 304`
+           + ` C${rx - 24} 323 ${rx - 60} 333 ${rx - 92} 324`;
+  const hand = { x: rx - 98, y: 321 };
+  const dots = comps.map(c => `<circle cx="${c.x.toFixed(1)}" cy="${c.y.toFixed(1)}" r="15.5" fill="${ink}"/>`).join('');
+  const vx = minX - 22, vy = 82, vw = top.x + 30 - vx, vh = 370 - vy;
+  return `<svg viewBox="${vx} ${vy} ${vw} ${vh}" width="${width}" height="${(width * vh / vw).toFixed(1)}" role="img" aria-label="رفيق">
+    <text x="${X0}" y="${BASE}" text-anchor="middle" direction="rtl" font-family="Alexandria" font-weight="700" font-size="200" fill="${ink}">${REST}</text>
+    ${dots}
+    <path d="${ra}" fill="none" stroke="${ink}" stroke-width="29" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="${hand.x}" cy="${hand.y}" r="20" fill="${gold}"/>
+  </svg>`;
+}
+
+// الأيقونة: «ر» وحدها بذراعها الممدودة ويدك الذهبية في طرفها
+function mark(ink, gold, size) {
+  const { maxX } = D, rx = maxX + 14, top = { x: rx + 44, y: 166 };
+  const ra = `M${top.x} ${top.y} C${top.x + 5} 226 ${top.x - 6} 278 ${rx + 4} 304 C${rx - 24} 323 ${rx - 60} 333 ${rx - 92} 324`;
+  const cx = (rx - 118 + top.x + 15) / 2, cy = (146 + 343) / 2, half = 118;
+  return `<svg viewBox="${cx - half} ${cy - half} ${half * 2} ${half * 2}" width="${size}" height="${size}" aria-hidden="true">
+    <path d="${ra}" fill="none" stroke="${ink}" stroke-width="31" stroke-linecap="round"/>
+    <circle cx="${rx - 98}" cy="321" r="23" fill="${gold}"/></svg>`;
+}
+
+Promise.all([document.fonts.load(FONT, REST + REST_DOTTED), document.fonts.ready]).then(() => document.fonts.load(FONT, REST)).then(() => {
+  D = findDots();
+  const tile = s => `<div style="width:${s}px;height:${s}px;border-radius:${s * .22}px;background:#0F4C5C;display:grid;place-items:center">${mark('#F6F1E7', '#C9A227', s * .72)}</div>`;
+  document.getElementById('wrap').innerHTML = `
+    <div class="panel ivory"><div class="label">الشعار الأساسي</div>${wordmark('#0F4C5C', '#C9A227', 520)}</div>
+    <div class="row">
+      <div class="panel dark"><div class="label" style="color:#9fb8bd">على الداكن</div>${wordmark('#F6F1E7', '#C9A227', 300)}</div>
+      <div class="panel ivory"><div class="label">لون واحد</div>${wordmark('#1E2A2C', '#1E2A2C', 300)}</div>
+    </div>
+    <div class="row">
+      <div class="tile">${mark('#F6F1E7', '#C9A227', 230)}</div>
+      <div class="tile" style="background:#F6F1E7">${mark('#0F4C5C', '#C9A227', 230)}</div>
+      <div class="panel ivory"><div class="label">أحجام الأيقونة</div><div class="sizes">${[96, 64, 40, 24, 16].map(tile).join('')}</div></div>
+    </div>`;
+  window.__D = D;
+});
+</script>
+</body>
+</html>

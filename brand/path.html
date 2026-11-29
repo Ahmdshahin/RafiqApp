@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rafiq path wordmark</title>
+<link href="https://fonts.googleapis.com/css2?family=Alexandria:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root { --ivory:#F6F1E7; --teal:#0F4C5C; --gold:#C9A227; --muted:#6E756F; }
+* { box-sizing: border-box; }
+body { margin:0; background:#ECE7DC; font-family:Alexandria, system-ui, sans-serif; color:var(--teal); padding:24px 16px; }
+.wrap { max-width:1000px; margin:0 auto; display:grid; gap:16px; }
+.panel { border-radius:22px; padding:28px; display:grid; place-items:center; gap:10px; }
+.ivory { background:var(--ivory); }
+.dark { background:var(--teal); }
+.row { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:16px; }
+.label { font-size:12px; color:var(--muted); justify-self:start; }
+.sizes { display:flex; align-items:flex-end; gap:14px; flex-wrap:wrap; }
+svg { display:block; overflow:visible; }
+</style>
+</head>
+<body>
+<div class="wrap" id="wrap"><div class="panel ivory">جارٍ التحميل…</div></div>
+<script>
+/*
+ * «رفيقي في الدرب»: الكشيدة (التطويل) في كلمة «رفيق» هي الدرب،
+ * ونقطتا الياء تحت الدرب رفيقان يمشيان جنباً إلى جنب — الذهبية هي رفيقك.
+ * الحروف من خط Alexandria بلا نقاط، والنقاط دوائر في أماكنها الأصلية.
+ */
+const FONT = '700 200px Alexandria';
+const X0 = 600, BASE = 260, CW = 1200, CH = 420;
+const TAT = n => 'ـ'.repeat(n);
+const VARIANTS = {
+  // التطويل بين الفاء والياء: الدرب يقود إلى الرفيقين
+  fy: { dotted: 'رف' + TAT(4) + 'يق', dotless: 'رڡ' + TAT(4) + 'ٮٯ' },
+  // التطويل بين الياء والقاف: الرفيقان في أول الدرب
+  yq: { dotted: 'رفي' + TAT(4) + 'ق', dotless: 'رڡٮ' + TAT(4) + 'ٯ' },
+};
+
+function analyse(v) {
+  const c = document.createElement('canvas'); c.width = CW; c.height = CH;
+  const g = c.getContext('2d', { willReadFrequently: true });
+  g.font = FONT; g.direction = 'rtl'; g.textAlign = 'center'; g.textBaseline = 'alphabetic';
+  const draw = t => { g.clearRect(0, 0, CW, CH); g.fillText(t, X0, BASE); return g.getImageData(0, 0, CW, CH).data; };
+  const a = draw(v.dotted), b = draw(v.dotless);
+  const m = new Uint8Array(CW * CH);
+  for (let i = 0; i < CW * CH; i++) if (a[i * 4 + 3] > 128 && b[i * 4 + 3] < 40) m[i] = 1;
+  const seen = new Uint8Array(CW * CH), comps = [];
+  for (let i = 0; i < CW * CH; i++) {
+    if (!m[i] || seen[i]) continue;
+    let n = 0, sx = 0, sy = 0; const st = [i]; seen[i] = 1;
+    while (st.length) {
+      const p = st.pop(), x = p % CW, y = (p / CW) | 0; n++; sx += x; sy += y;
+      for (const q of [p - 1, p + 1, p - CW, p + CW]) if (q >= 0 && q < CW * CH && m[q] && !seen[q]) { seen[q] = 1; st.push(q); }
+    }
+    if (n > 60) comps.push({ x: sx / n, y: sy / n });
+  }
+  const used = new Set();
+  for (const p of comps) for (const q of comps) {
+    if (p === q || used.has(p) || used.has(q)) continue;
+    if (Math.abs(p.y - q.y) < 4 && Math.abs(p.x - q.x) < 50) {
+      const cx = (p.x + q.x) / 2, [l, r] = p.x < q.x ? [p, q] : [q, p];
+      const below = p.y > 200, sp = below ? 21 : 23, cy = (p.y + q.y) / 2 + (below ? 10 : 0);
+      l.x = cx - sp; r.x = cx + sp; l.y = r.y = cy; l.left = true; l.below = r.below = below; used.add(p); used.add(q);
+    }
+  }
+  let minX = CW, maxX = 0, minY = CH, maxY = 0;
+  for (let y = 0; y < CH; y++) for (let x = 0; x < CW; x++) if (b[(y * CW + x) * 4 + 3] > 128) {
+    if (x < minX) minX = x; if (x > maxX) maxX = x; if (y < minY) minY = y; if (y > maxY) maxY = y;
+  }
+  return { ...v, comps, minX, maxX, minY, maxY };
+}
+
+function wordmark(A, ink, gold, width) {
+  const pad = 26;
+  const top = Math.min(A.minY, ...A.comps.map(c => c.y - 16)) - pad, bot = Math.max(A.maxY, ...A.comps.map(c => c.y + 16)) + pad;
+  const vx = A.minX - pad, vw = A.maxX - A.minX + pad * 2, vh = bot - top;
+  const dots = A.comps.map(c => `<circle cx="${c.x.toFixed(1)}" cy="${c.y.toFixed(1)}" r="15.5" fill="${c.below && c.left ? gold : ink}"/>`).join('');
+  return `<svg viewBox="${vx} ${top.toFixed(1)} ${vw} ${vh.toFixed(1)}" width="${width}" height="${(width * vh / vw).toFixed(1)}" role="img" aria-label="رفيق">
+    <text x="${X0}" y="${BASE}" text-anchor="middle" direction="rtl" font-family="Alexandria" font-weight="700" font-size="200" fill="${ink}">${A.dotless}</text>${dots}</svg>`;
+}
+
+const all = Object.values(VARIANTS).map(v => v.dotted + v.dotless).join('');
+Promise.all([document.fonts.load(FONT, all), document.fonts.ready]).then(() => document.fonts.load(FONT, all)).then(() => {
+  const R = Object.fromEntries(Object.entries(VARIANTS).map(([k, v]) => [k, analyse(v)]));
+  window.__R = R;
+  document.getElementById('wrap').innerHTML = Object.entries(R).map(([k, A]) => `
+    <div class="panel ivory"><div class="label">${k}</div>${wordmark(A, '#0F4C5C', '#C9A227', 560)}</div>
+    <div class="row">
+      <div class="panel dark">${wordmark(A, '#F6F1E7', '#C9A227', 320)}</div>
+      <div class="panel ivory">${wordmark(A, '#1E2A2C', '#1E2A2C', 320)}</div>
+    </div>`).join('');
+});
+</script>
+</body>
+</html>

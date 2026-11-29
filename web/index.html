@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>رفيق</title>
+  <meta name="description" content="رفيق لمحاسبة النفس — نموذج أولي">
+  <meta name="theme-color" content="#F6F1E7" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0F1517" media="(prefers-color-scheme: dark)">
+  <link rel="icon" type="image/svg+xml" href="icons/rafiq-symbol.svg">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="رفيق">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Alexandria:wght@500;700&family=Amiri:wght@400;700&family=Amiri+Quran&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css?v=54">
+</head>
+<body>
+  <div class="app">
+    <main id="main" tabindex="-1"></main>
+  </div>
+
+  <nav class="tabbar" aria-label="التنقل الرئيسي">
+    <button class="tab" data-act="tab" data-view="today" aria-label="اليوم" title="اليوم">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="3"/><path d="M8 3v4M16 3v4M4 10h16M9 15l2 2 4-4"/></svg>
+      <span>اليوم</span>
+    </button>
+    <button class="tab" data-act="tab" data-view="stats" aria-label="المؤشرات" title="المؤشرات">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20V11M12 20V5M19 20v-6"/></svg>
+      <span>المؤشرات</span>
+    </button>
+    <button class="tab" data-act="tab" data-view="settings" aria-label="الإعدادات" title="الإعدادات">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1 7 17M17 7l2.1-2.1"/></svg>
+      <span>الإعدادات</span>
+    </button>
+    <button class="tab" data-act="tab" data-view="profile" aria-label="حسابي" title="حسابي">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.5" r="3.8"/><path d="M4.5 20a7.5 7.5 0 0 1 15 0"/></svg>
+      <span>حسابي</span>
+    </button>
+  </nav>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <input type="file" id="importFile" accept="application/json,.json" hidden>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.50.0/dist/umd/supabase.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/adhan@4.4.3/lib/bundles/adhan.umd.min.js"></script>
+  <script src="auth.js?v=36"></script>
+  <script src="sync.js?v=8"></script>
+  <script src="app.js?v=52"></script>
+</body>
+</html>

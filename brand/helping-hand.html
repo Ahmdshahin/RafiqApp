@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rafiq helping hand</title>
+<link href="https://fonts.googleapis.com/css2?family=Alexandria:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root { --ivory:#F6F1E7; --teal:#0F4C5C; --gold:#C9A227; --muted:#6E756F; }
+* { box-sizing: border-box; }
+body { margin:0; background:#ECE7DC; font-family:Alexandria, system-ui, sans-serif; color:var(--teal); padding:24px 16px; }
+.grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(300px,1fr)); gap:16px; max-width:1100px; margin:0 auto; }
+.card { background:var(--ivory); border-radius:20px; padding:18px; display:flex; flex-direction:column; gap:14px; min-width:0; }
+.tag { font-size:12px; color:var(--muted); }
+h2 { margin:0; font-size:19px; font-weight:700; }
+.hero { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+.hero > * { min-width:0; }
+.tile { aspect-ratio:1; border-radius:22%; display:grid; place-items:center; overflow:hidden; }
+.tile svg { width:70%; height:auto; }
+.wide { background:#fff; border-radius:16px; display:grid; place-items:center; padding:20px; }
+.sizes { display:flex; align-items:flex-end; gap:12px; }
+p { margin:0; font-size:14px; line-height:1.75; color:#3c4446; }
+svg { display:block; overflow:visible; }
+</style>
+</head>
+<body>
+<div class="grid" id="g"><div class="card">جارٍ التحميل…</div></div>
+<script>
+/* ============================================================
+ * ١) الرمز: شخصان يمسك أحدهما يد الآخر.
+ *    الرفيق (تيل، يمين) يمدّ ذراعه نحوك، وجسده وذراعه معاً يرسمان حرف «ر».
+ *    أنت (ذهبي، يسار) تمدّ يدك، وتلتقي اليدان في نقطة واحدة.
+ * ============================================================ */
+function figures(ink, gold, size) {
+  // الرفيق (تيل، أطول) وأنت (ذهبي)، واليدان تلتقيان في المنتصف بقوس واحد ناعم
+  return `<svg viewBox="0 0 120 120" ${size ? `width="${size}" height="${size}"` : ''} aria-hidden="true">
+    <circle cx="80" cy="25" r="12" fill="${ink}"/>
+    <path d="M80 47 V98" stroke="${ink}" stroke-width="18" stroke-linecap="round"/>
+    <circle cx="38" cy="41" r="10" fill="${gold}"/>
+    <path d="M38 60 V98" stroke="${gold}" stroke-width="15" stroke-linecap="round"/>
+    <path d="M74 56 C70 70 64 76 59 78" fill="none" stroke="${ink}" stroke-width="8" stroke-linecap="round"/>
+    <path d="M44 66 C48 73 53 77 59 78" fill="none" stroke="${gold}" stroke-width="7" stroke-linecap="round"/>
+  </svg>`;
+}
+
+/* ============================================================
+ * ٢) الكلمة: «ر» لا تتصل بما بعدها في العربية — فنجعلها تشبك يدها بيد «ف»:
+ *    ذيل الراء ينعطف كخطّاف، ومن الفاء يخرج خطّاف ذهبي، فيتشابكان كإصبعين.
+ * ============================================================ */
+const FONT = '700 200px Alexandria', REST = 'ڡٮٯ', REST_DOTTED = 'فيق', X0 = 450, BASE = 260;
+let D;
+function findDots() {
+  const W = 900, H = 400, c = document.createElement('canvas'); c.width = W; c.height = H;
+  const g = c.getContext('2d', { willReadFrequently: true });
+  g.font = FONT; g.direction = 'rtl'; g.textAlign = 'center'; g.textBaseline = 'alphabetic';
+  const draw = t => { g.clearRect(0, 0, W, H); g.fillText(t, X0, BASE); return g.getImageData(0, 0, W, H).data; };
+  const a = draw(REST_DOTTED), b = draw(REST), m = new Uint8Array(W * H);
+  for (let i = 0; i < W * H; i++) if (a[i * 4 + 3] > 128 && b[i * 4 + 3] < 40) m[i] = 1;
+  const seen = new Uint8Array(W * H), comps = [];
+  for (let i = 0; i < W * H; i++) {
+    if (!m[i] || seen[i]) continue;
+    let n = 0, sx = 0, sy = 0; const st = [i]; seen[i] = 1;
+    while (st.length) { const p = st.pop(), x = p % W, y = (p / W) | 0; n++; sx += x; sy += y;
+      for (const q of [p - 1, p + 1, p - W, p + W]) if (q >= 0 && q < W * H && m[q] && !seen[q]) { seen[q] = 1; st.push(q); } }
+    if (n > 60) comps.push({ x: sx / n, y: sy / n });
+  }
+  const used = new Set();
+  for (const p of comps) for (const q of comps) {
+    if (p === q || used.has(p) || used.has(q)) continue;
+    if (Math.abs(p.y - q.y) < 4 && Math.abs(p.x - q.x) < 50) {
+      const cx = (p.x + q.x) / 2, [l, r] = p.x < q.x ? [p, q] : [q, p], below = p.y > 200;
+      const sp = below ? 19.5 : 23, cy = (p.y + q.y) / 2 + (below ? 9 : 0);
+      l.x = cx - sp; r.x = cx + sp; l.y = r.y = cy; used.add(p); used.add(q);
+    }
+  }
+  let minX = W, maxX = 0;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (b[(y * W + x) * 4 + 3] > 128) { if (x < minX) minX = x; if (x > maxX) maxX = x; }
+  return { comps, minX, maxX };
+}
+function clasp(ink, gold, width) {
+  const { comps, minX, maxX } = D;
+  const rx = maxX + 18;                       // منطقة الراء
+  // الراء: تنحدر ثم يمتد ذيلها يساراً تحت الفاء
+  const meet = { x: maxX - 30, y: 316 };
+  const ra = `M${rx + 46} 166 C${rx + 51} 226 ${rx + 40} 280 ${rx + 6} 302 C${rx - 14} 314 ${meet.x + 26} 318 ${meet.x} ${meet.y}`;
+  // يد الفاء الذهبية: تنزل من بداية الفاء لتلاقي ذيل الراء
+  const hook = `M${maxX - 26} 262 C${maxX - 28} 282 ${meet.x - 2} 300 ${meet.x} ${meet.y}`;
+  const dots = comps.map(c => `<circle cx="${c.x.toFixed(1)}" cy="${c.y.toFixed(1)}" r="15.5" fill="${ink}"/>`).join('');
+  const vx = minX - 22, vy = 82, vw = rx + 82 - vx, vh = 360 - vy;
+  return `<svg viewBox="${vx} ${vy} ${vw} ${vh}" width="${width}" height="${(width * vh / vw).toFixed(1)}" role="img" aria-label="رفيق">
+    <text x="${X0}" y="${BASE}" text-anchor="middle" direction="rtl" font-family="Alexandria" font-weight="700" font-size="200" fill="${ink}">${REST}</text>
+    ${dots}
+    <path d="${ra}" fill="none" stroke="${ink}" stroke-width="29" stroke-linecap="round"/>
+    <path d="${hook}" fill="none" stroke="${gold}" stroke-width="22" stroke-linecap="round"/>
+    <circle cx="${meet.x}" cy="${meet.y}" r="19" fill="${gold}"/>
+  </svg>`;
+}
+
+Promise.all([document.fonts.load(FONT, REST + REST_DOTTED), document.fonts.ready]).then(() => document.fonts.load(FONT, REST)).then(() => {
+  D = findDots();
+  const tile = (s, inner) => `<div style="width:${s}px;height:${s}px;border-radius:${s * .22}px;background:#0F4C5C;display:grid;place-items:center">${inner}</div>`;
+  document.getElementById('g').innerHTML = `
+    <section class="card">
+      <div class="tag">الرمز · Monogram + meaning</div>
+      <h2>يأخذ بيدك</h2>
+      <div class="hero">
+        <div class="tile" style="background:#0F4C5C">${figures('#F6F1E7', '#C9A227')}</div>
+        <div class="tile" style="background:#fff">${figures('#0F4C5C', '#C9A227')}</div>
+      </div>
+      <div class="sizes">${[72, 48, 32, 20].map(s => tile(s, figures('#F6F1E7', '#C9A227', s * .78))).join('')}</div>
+      <p>شخصان واقفان جنباً إلى جنب: الرفيق بالتيل أطول قليلاً، وأنت بالذهبي، ويداكما تلتقيان في المنتصف. صورة يفهمها أي أحد من أول نظرة: أحدٌ يأخذ بيدك.</p>
+    </section>
+    <section class="card">
+      <div class="tag">الكلمة · Wordmark</div>
+      <h2>يدٌ في يد</h2>
+      <div class="wide">${clasp('#0F4C5C', '#C9A227', 420)}</div>
+      <div class="wide" style="background:#0F4C5C">${clasp('#F6F1E7', '#C9A227', 300)}</div>
+      <p>«ر» في العربية لا تتصل بما بعدها، فجعلنا ذيلها يمتد تحت الكلمة كذراع، ومن «ف» تنزل يدٌ ذهبية لتلاقيه: يدك في يد رفيقك.</p>
+    </section>`;
+});
+</script>
+</body>
+</html>

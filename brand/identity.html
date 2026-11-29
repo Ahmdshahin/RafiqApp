@@ -1,0 +1,368 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rafiq brand identity</title>
+<link href="https://fonts.googleapis.com/css2?family=Alexandria:wght@400;500;700&family=IBM+Plex+Sans+Arabic:wght@400;500;600&family=Amiri:wght@400;700&family=Amiri+Quran&display=swap" rel="stylesheet">
+<style>
+:root {
+  --ivory:#F6F1E7; --teal:#0F4C5C; --gold:#C9A227; --ink:#1E2A2C; --muted:#6E756F; --night:#0B1D22;
+  --paper:#ECE7DC; --line:rgba(15,76,92,.14);
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin:0; background:var(--paper); color:var(--ink); font-family:"IBM Plex Sans Arabic", system-ui, sans-serif; font-size:15px; line-height:1.75; }
+.page { max-width:1080px; margin:0 auto; padding:28px 16px 64px; display:grid; gap:18px; }
+section { background:var(--ivory); border-radius:24px; padding:28px; }
+section.dark { background:var(--teal); color:var(--ivory); }
+.eyebrow { font-family:Alexandria, sans-serif; font-size:12px; letter-spacing:1px; color:var(--muted); margin:0 0 6px; }
+.dark .eyebrow { color:#9fbcc2; }
+h1, h2, h3 { font-family:Alexandria, sans-serif; margin:0; line-height:1.25; }
+h2 { font-size:26px; font-weight:700; margin-bottom:14px; color:var(--teal); }
+.dark h2 { color:var(--ivory); }
+h3 { font-size:15px; font-weight:600; margin-bottom:6px; }
+p { margin:0 0 10px; max-width:68ch; }
+.muted { color:var(--muted); }
+.grid { display:grid; gap:14px; }
+.g2 { grid-template-columns:repeat(auto-fit,minmax(260px,1fr)); }
+.g3 { grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); }
+.g4 { grid-template-columns:repeat(auto-fit,minmax(160px,1fr)); }
+.box { border-radius:16px; padding:22px; display:grid; place-items:center; min-height:160px; min-width:0; }
+.box > svg { max-width:100%; height:auto; }
+.cap { font-size:12.5px; color:var(--muted); margin-top:8px; }
+.dark .cap { color:#9fbcc2; }
+svg { display:block; }
+
+/* الغلاف */
+.cover { display:grid; place-items:center; gap:18px; padding:64px 28px; text-align:center; }
+.cover p { margin:0 auto; color:var(--muted); }
+
+/* القصة */
+.story { display:grid; grid-template-columns:minmax(0,260px) minmax(0,1fr); gap:28px; align-items:center; }
+.legend { display:grid; gap:12px; }
+.legend div { display:flex; gap:12px; align-items:flex-start; }
+.legend i { width:14px; height:14px; border-radius:50%; flex:none; margin-top:6px; }
+
+/* الألوان */
+.bar { display:flex; height:56px; border-radius:14px; overflow:hidden; margin-bottom:14px; font-family:Alexandria, sans-serif; font-size:13px; }
+.bar span { display:flex; align-items:center; justify-content:center; }
+.sw { border-radius:16px; overflow:hidden; background:#fff; }
+.sw .chip { height:96px; }
+.sw .meta { padding:12px 14px; font-size:13px; line-height:1.6; }
+.sw .meta b { font-family:Alexandria, sans-serif; font-size:15px; display:block; }
+.sw code { font-family:ui-monospace, Consolas, monospace; font-size:12.5px; color:var(--muted); direction:ltr; display:inline-block; }
+
+/* الخطوط */
+.spec { background:#fff; border-radius:16px; padding:22px; }
+.spec .big { font-family:Alexandria, sans-serif; font-weight:700; font-size:54px; color:var(--teal); line-height:1.15; }
+.spec .mid { font-family:Alexandria, sans-serif; font-weight:500; font-size:22px; }
+.spec .body { font-family:"IBM Plex Sans Arabic", sans-serif; font-size:16px; }
+.scale div { display:flex; justify-content:space-between; align-items:baseline; border-bottom:1px solid var(--line); padding:8px 0; gap:12px; }
+.scale small { color:var(--muted); font-size:12px; white-space:nowrap; direction:ltr; }
+
+/* التطبيقات */
+.phone { width:230px; height:470px; border-radius:38px; padding:10px; background:#111; margin:0 auto; }
+.screen { width:100%; height:100%; border-radius:30px; overflow:hidden; position:relative; }
+.screen > * { flex:none; }
+.post { aspect-ratio:1; border-radius:16px; overflow:hidden; display:grid; place-items:center; text-align:center; padding:26px; position:relative; }
+.post > div, .screen > div { position:relative; }
+.layer { position:absolute !important; inset:0; }
+.layer svg { width:100%; height:100%; display:block; }
+.pat { border-radius:16px; overflow:hidden; height:220px; }
+.pat svg { width:100%; height:100%; display:block; }
+.rules { display:grid; grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); gap:14px; margin-top:16px; }
+.rules ul { margin:0; padding-inline-start:18px; font-size:14px; }
+
+/* الصوت */
+.voice { display:grid; grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); gap:14px; }
+.say { background:#fff; border-radius:16px; padding:16px 18px; }
+.say .yes { color:#23824a; font-weight:600; font-size:13px; }
+.say .no { color:#b0532a; font-weight:600; font-size:13px; }
+.say q { display:block; font-family:Alexandria, sans-serif; font-size:16px; margin:4px 0 10px; quotes:"«" "»"; }
+
+/* الاستخدام الخاطئ */
+.dont { position:relative; }
+.dont::after { content:""; position:absolute; inset:10px; border-radius:12px; border:2px solid #b0532a; pointer-events:none; }
+
+@media (max-width:640px) {
+  section { padding:20px; border-radius:20px; }
+  .story { grid-template-columns:1fr; }
+  .spec .big { font-size:42px; }
+}
+</style>
+</head>
+<body>
+<div class="page" id="page"></div>
+<script src="rafiq-mark.js?v=3"></script>
+<script>
+const C = RAFIQ.colors;
+const S = (ink, gold, size) => RAFIQ.symbolSvg(ink, gold, size);
+const L = (ink, gold, text, opts) => RAFIQ.lockupSvg(ink, gold, text, opts);
+const ST = (ink, gold, text, w) => RAFIQ.stackedSvg(ink, gold, text, w);
+const ICON = (bg, ink, gold, s) => RAFIQ.appIconSvg(bg, ink, gold, s);
+const PAT = (n, cols, opts, w = 600, h = 600) => RAFIQ.patternSvg(n, cols, w, h, opts);
+const LAYER = (n, cols, op, scale) => `<div class="layer">${PAT(n, cols, { opacity: op, scale })}</div>`;
+
+// مخطط المسافة الآمنة: x = قطر رأس الرفيق
+function clearSpace() {
+  const x = 21;
+  return `<svg viewBox="-40 -40 200 200" width="260" height="260">
+    <rect x="${-x}" y="${-x}" width="${120 + 2 * x}" height="${120 + 2 * x}" fill="none" stroke="${C.gold}" stroke-width="1" stroke-dasharray="4 4"/>
+    <rect x="0" y="0" width="120" height="120" fill="none" stroke="${C.teal}" stroke-opacity=".25" stroke-width="1"/>
+    ${RAFIQ.symbol(C.teal, C.gold)}
+    <g font-family="Alexandria" font-size="11" fill="${C.muted}" text-anchor="middle">
+      <text x="60" y="${-x / 2 + 4}">x</text><text x="60" y="${120 + x / 2 + 4}">x</text>
+      <text x="${-x / 2}" y="64">x</text><text x="${120 + x / 2}" y="64">x</text>
+    </g>
+    <circle cx="80" cy="52" r="10.5" fill="none" stroke="${C.gold}" stroke-width="1.2"/>
+  </svg>`;
+}
+
+// شاشة البداية
+const splash = `<div class="screen" style="background:${C.teal};display:grid;place-items:center;align-content:center;gap:14px">
+  ${LAYER('arches', [C.ivory, C.gold], .14, .9)}
+  ${S(C.ivory, C.gold, 96)}
+  <div style="font-family:Alexandria;font-weight:700;font-size:40px;color:${C.ivory};line-height:1">رفيق</div>
+  <div style="font-family:Alexandria;font-size:12px;color:${C.ivory};opacity:.75">${RAFIQ.tagline}</div>
+</div>`;
+
+// شاشة الدخول
+const signin = `<div class="screen" style="background:${C.ivory};padding:34px 16px 16px;display:flex;flex-direction:column;gap:8px;font-family:Alexandria">
+  ${ICON(C.teal, C.ivory, C.gold, 44)}
+  <div style="font-weight:700;font-size:18px;color:${C.ink};margin-top:4px">أهلاً بك في رفيق</div>
+  <div style="font-size:10.5px;color:${C.muted};margin-bottom:6px">رفيقك في محاسبة النفس كل يوم.</div>
+  <div style="background:#000;color:#fff;border-radius:10px;padding:9px;font-size:11px;text-align:center">المتابعة باستخدام Apple</div>
+  <div style="background:#fff;border-radius:10px;padding:9px;font-size:11px;text-align:center;border:1px solid #e5e5ea">المتابعة باستخدام Google</div>
+  <div style="background:#fff;border-radius:10px;padding:9px;font-size:11px;text-align:center;border:1px solid #e5e5ea">المتابعة باستخدام Microsoft</div>
+  <div style="text-align:center;color:${C.muted};font-size:10px;margin:2px 0">أو</div>
+  <div style="background:#fff;border-radius:10px;padding:12px;display:grid;gap:7px">
+    <div style="background:#efefef;border-radius:8px;height:26px"></div>
+    <div style="background:#efefef;border-radius:8px;height:26px"></div>
+    <div style="background:${C.teal};color:${C.ivory};border-radius:9px;padding:7px;font-size:11px;text-align:center">تسجيل الدخول</div>
+  </div>
+</div>`;
+
+// شاشة اليوم (مختصرة)
+const today = `<div class="screen" style="background:${C.ivory};padding:40px 14px 0;font-family:Alexandria;display:flex;flex-direction:column;gap:8px">
+  <div style="font-weight:700;font-size:24px;color:${C.ink}">اليوم</div>
+  <div style="background:${C.teal};color:${C.ivory};border-radius:16px;padding:12px;display:flex;gap:10px;align-items:center">
+    <svg width="44" height="44" viewBox="0 0 44 44" style="transform:rotate(-90deg)"><circle cx="22" cy="22" r="17" fill="none" stroke="${C.ivory}" stroke-opacity=".2" stroke-width="5"/><circle cx="22" cy="22" r="17" fill="none" stroke="${C.gold}" stroke-width="5" stroke-linecap="round" stroke-dasharray="106.8" stroke-dashoffset="38"/></svg>
+    <div><div style="font-weight:700;font-size:13px">تقدم اليوم 64%</div><div style="font-size:10px;opacity:.75">أنجزت 16 من 25</div></div>
+  </div>
+  <div style="font-size:10px;color:${C.teal};font-weight:600;margin:6px 4px 0">الفجر</div>
+  <div style="background:#fff;border-radius:12px;font-size:11.5px">
+    ${['أذكار الاستيقاظ', 'سنة الفجر', 'صلاة الفجر', 'أذكار الصباح'].map((t, i) => `<div style="display:flex;justify-content:space-between;align-items:center;padding:9px 11px;${i ? 'border-top:1px solid #eee' : ''}"><span>${t}</span><span style="width:15px;height:15px;border-radius:50%;${i < 3 ? `background:${C.gold}` : 'border:1.5px solid #ccc'}"></span></div>`).join('')}
+  </div>
+</div>`;
+
+document.getElementById('page').innerHTML = `
+<!-- ١ الغلاف -->
+<section class="cover">
+  ${L(C.teal, C.gold, C.teal, { tagline: true, width: 520 })}
+  <p>دليل الهوية البصرية · الإصدار الأول</p>
+</section>
+
+<!-- ٢ الفكرة -->
+<section>
+  <div class="eyebrow">01 · الفكرة</div>
+  <h2>رفيقٌ يأخذ بيدك في طريق العبادة</h2>
+  <div class="story">
+    <div class="box" style="background:#fff;min-height:240px">${S(C.teal, C.gold, 210)}</div>
+    <div>
+      <p>«رفيق» هو من يأخذ بيدك ليساعدك على الاهتمام بعباداتك ومحاسبة نفسك. والرمز يرسم ذلك حرفياً: رفيقان يرفعان يديهما فتلتقيان فوق رأسيهما في قمة قوس مدبّب — صحبتهما نفسها هي التي ترسم المحراب.</p>
+      <div class="legend">
+        <div><i style="background:${C.teal}"></i><span><b>الرفيق</b> — بالتيل، أطول قليلاً لأنه يسند ويأخذ باليد.</span></div>
+        <div><i style="background:${C.gold}"></i><span><b>أنت</b> — بالذهبي، لون الإنجاز في التطبيق: كلما أنجزت، ظهر رفيقك بجانبك.</span></div>
+        <div><i style="background:${C.gold};width:10px;height:10px;margin-top:8px"></i><span><b>اليدان المتشابكتان</b> — النقطة في القمة، حيث يكتمل القوس.</span></div>
+        <div><i style="background:transparent;border:2px solid ${C.teal}"></i><span><b>المحراب</b> — الفراغ تحت القوس: مكان العبادة الذي يجمعكما.</span></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ٣ أشكال الشعار -->
+<section>
+  <div class="eyebrow">02 · الشعار</div>
+  <h2>أشكال الشعار</h2>
+  <div class="grid g2">
+    <div><div class="box" style="background:#fff">${L(C.teal, C.gold, C.teal, { tagline: true, width: 380 })}</div><div class="cap">الأساسي مع الشعار النصي — للغلاف، والمتجر، والمطبوعات</div></div>
+    <div><div class="box" style="background:#fff">${L(C.teal, C.gold, C.teal, { width: 300 })}</div><div class="cap">الأفقي — للترويسة وشريط التطبيق والموقع</div></div>
+    <div><div class="box" style="background:#fff">${ST(C.teal, C.gold, C.teal, 150)}</div><div class="cap">الرأسي — لشاشة البداية والمساحات المربعة</div></div>
+    <div><div class="box" style="background:#fff">${S(C.teal, C.gold, 130)}</div><div class="cap">الرمز وحده — للأيقونات والملف الشخصي والأحجام الصغيرة</div></div>
+  </div>
+  <h3 style="margin-top:22px">الألوان والخلفيات</h3>
+  <div class="grid g4">
+    <div><div class="box" style="background:${C.ivory};border:1px solid var(--line)">${L(C.teal, C.gold, C.teal, { width: 190 })}</div><div class="cap">على العاجي (الأساسي)</div></div>
+    <div><div class="box" style="background:${C.teal}">${L(C.ivory, C.gold, C.ivory, { width: 190 })}</div><div class="cap">على التيل</div></div>
+    <div><div class="box" style="background:${C.night}">${L(C.ivory, C.gold, C.ivory, { width: 190 })}</div><div class="cap">على الداكن</div></div>
+    <div><div class="box" style="background:#fff">${L(C.ink, C.ink, C.ink, { width: 190 })}</div><div class="cap">لون واحد — للختم والطباعة الأحادية</div></div>
+  </div>
+</section>
+
+<!-- ٤ المسافات والأحجام -->
+<section>
+  <div class="eyebrow">03 · القواعد</div>
+  <h2>المسافة الآمنة وأصغر حجم</h2>
+  <div class="grid g2">
+    <div class="box" style="background:#fff">${clearSpace()}</div>
+    <div>
+      <p><b>المسافة الآمنة = x</b>، وهي قطر رأس الرفيق. لا يدخل أي نص أو عنصر داخل هذه المسافة حول الشعار من كل الجهات.</p>
+      <p><b>أصغر حجم:</b> الرمز وحده 20 بكسل على الشاشة (8 مم في الطباعة)، والشعار الأفقي 96 بكسل عرضاً (25 مم).</p>
+      <div style="display:flex;gap:14px;align-items:flex-end;margin-top:14px">
+        ${[96, 64, 40, 28, 20].map(s => `<div style="text-align:center">${S(C.teal, C.gold, s)}<div class="cap" style="direction:ltr">${s}px</div></div>`).join('')}
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ٥ الألوان -->
+<section>
+  <div class="eyebrow">04 · الألوان</div>
+  <h2>لوحة «سكينة» — 60 / 30 / 10</h2>
+  <div class="bar"><span style="flex:60;background:${C.ivory};box-shadow:inset 0 0 0 1px var(--line)">60% عاجي</span><span style="flex:30;background:${C.teal};color:${C.ivory}">30% تيل</span><span style="flex:10;background:${C.gold};color:#2B2205">10%</span></div>
+  <div class="grid g3">
+    ${[
+      ['عاجي', C.ivory, 'الأساس 60% — الخلفيات والمساحات الهادئة', 'RGB 246 241 231'],
+      ['تيل', C.teal, 'الأساسي 30% — الرفيق، بطاقة التقدم، العناوين، الأزرار الرئيسية', 'RGB 15 76 92'],
+      ['ذهبي', C.gold, 'الإضافي 10% — أنت والإنجاز فقط: التأشير، الحلقة، التبويب النشط', 'RGB 201 162 39'],
+      ['حبر', C.ink, 'النصوص الأساسية', 'RGB 30 42 44'],
+      ['رمادي دافئ', C.muted, 'النصوص الثانوية والتلميحات', 'RGB 110 117 111'],
+      ['ليل', C.night, 'خلفية الوضع الداكن', 'RGB 11 29 34'],
+    ].map(([n, hex, role, rgb]) => `<div class="sw"><div class="chip" style="background:${hex};${hex === C.ivory ? 'border-bottom:1px solid var(--line)' : ''}"></div>
+      <div class="meta"><b>${n}</b><code>${hex} · ${rgb}</code><div class="muted">${role}</div></div></div>`).join('')}
+  </div>
+  <p class="cap" style="margin-top:12px">قاعدة الذهبي: لا يُستخدم للخلفيات الكبيرة ولا للنصوص الطويلة. يظهر فقط حيث «أنت» و«ما أنجزته».</p>
+</section>
+
+<!-- ٦ الخطوط -->
+<section>
+  <div class="eyebrow">05 · الخطوط</div>
+  <h2>الخطوط</h2>
+  <div class="grid g2">
+    <div class="spec">
+      <div class="cap" style="margin:0 0 6px">العناوين والشعار · Alexandria</div>
+      <div class="big">حاسِبوا أنفسكم</div>
+      <div class="mid" style="margin-top:6px">قبل أن تُحاسَبوا</div>
+      <div class="cap">عربي ولاتيني، أوزان 400 / 500 / 700 — رخصة OFL مجانية للاستخدام التجاري</div>
+    </div>
+    <div class="spec">
+      <div class="cap" style="margin:0 0 6px">النصوص والواجهة · IBM Plex Sans Arabic (وعلى أجهزة Apple: SF Arabic)</div>
+      <div class="body">هدف رفيق أن يعرف الإنسان نفسه: ماذا كان أسبوعه؟ وما الذي نزل؟ وعلى ماذا يركّز؟ — بلا لوم ولا تقريع، برفقٍ كما يليق بالاسم.</div>
+      <div class="scale" style="margin-top:12px">
+        <div><span style="font-family:Alexandria;font-weight:700;font-size:30px">عنوان كبير</span><small>34 / Bold</small></div>
+        <div><span style="font-family:Alexandria;font-weight:600;font-size:19px">عنوان قسم</span><small>19 / SemiBold</small></div>
+        <div><span style="font-size:16px">نص أساسي للقراءة</span><small>16 / Regular</small></div>
+        <div><span style="font-size:13px;color:${C.muted}">نص ثانوي وتلميح</span><small>13 / Regular</small></div>
+      </div>
+    </div>
+  </div>
+  <h3 style="margin-top:22px">النص الديني</h3>
+  <div class="grid g2">
+    <div class="spec">
+      <div class="cap" style="margin:0 0 6px">الأذكار والأحاديث · Amiri (نسخ) — مشكولة بالكامل، مسافة السطور 2.1، ولا تقل عن 20 بكسل</div>
+      <div style="font-family:Amiri, serif;font-size:24px;line-height:2.1;color:var(--ink)">سُبْحَانَ اللَّهِ وَبِحَمْدِهِ، سُبْحَانَ اللَّهِ الْعَظِيمِ</div>
+      <div style="font-family:Amiri, serif;font-size:18px;line-height:2;color:var(--muted)">قَالَ رَسُولُ اللَّهِ ﷺ: «أَحَبُّ الأَعْمَالِ إِلَى اللَّهِ أَدْوَمُهَا وَإِنْ قَلَّ»</div>
+    </div>
+    <div class="spec">
+      <div class="cap" style="margin:0 0 6px">الآيات · Amiri Quran (رسم عثماني) — من مصدر موثّق فقط، بلا مط ولا خطوط زخرفية، وأرقام الآيات بالأرقام العربية</div>
+      <div style="font-family:'Amiri Quran', Amiri, serif;font-size:26px;line-height:2.2;color:var(--teal);text-align:center">﴿وَفِى ذَٰلِكَ فَلْيَتَنَافَسِ ٱلْمُتَنَٰفِسُونَ﴾</div>
+      <div class="cap" style="text-align:center">سورة المطففين: ٢٦</div>
+    </div>
+  </div>
+  <p class="cap" style="margin-top:12px">القاعدة: الواجهة بـ IBM Plex، والعناوين والشعار بـ Alexandria، والأذكار بـ Amiri، والقرآن بـ Amiri Quran فقط. رمز ﷺ يُعرض دائماً بخط Amiri.</p>
+</section>
+
+<!-- ٦ النقوش -->
+<section>
+  <div class="eyebrow">06 · النقوش</div>
+  <h2>النقوش (Patterns)</h2>
+  <p>ثلاثة نقوش مشتقة من الرمز نفسه، فتبقى الهوية عائلة واحدة: قوس المحراب، والنقطة الذهبية (اليدان المتشابكتان)، والنقطتان المتجاورتان (أنت ورفيقك).</p>
+  <div class="grid g3">
+    <div><div class="pat">${PAT('arches', [C.teal, C.gold], { bg: C.ivory, opacity: .3 }, 480, 260)}</div>
+      <h3 style="margin-top:10px">أقواس المحراب</h3><div class="cap">صفوف متداخلة من المحاريب، وفي قمة كل منها نقطة ذهبية. للشاشات الافتتاحية والمطبوعات.</div></div>
+    <div><div class="pat">${PAT('lattice', [C.ivory, C.gold], { bg: C.teal, opacity: .22 }, 480, 260)}</div>
+      <h3 style="margin-top:10px">مشربية المحراب</h3><div class="cap">القوس ومقلوبه يكوّنان شبكة مشربية — هندسة إسلامية من شكلنا نحن. للخلفيات الداكنة والمناسبات (رمضان، العيد).</div></div>
+    <div><div class="pat">${PAT('pairs', [C.teal, C.gold], { bg: C.ivory, opacity: .35 }, 480, 260)}</div>
+      <h3 style="margin-top:10px">الرفيقان</h3><div class="cap">نقطتان متجاورتان في صفوف متبادلة. الأهدأ — للمساحات الكبيرة وخلف المحتوى.</div></div>
+  </div>
+  <div class="rules">
+    <div><h3>الشفافية</h3><ul>
+      <li>على العاجي: 20–30%</li><li>على التيل: 15–22%</li><li>على الداكن: 12–16%</li><li>داخل شاشات التطبيق: أخف — 8% فاتح و6% داكن</li></ul></div>
+    <div><h3>أين نستخدمها</h3><ul>
+      <li>شاشة البداية والترحيب</li><li>منشورات التواصل والمطبوعات</li><li>الحالات الفارغة وبطاقات المشاركة</li></ul></div>
+    <div><h3>أين لا نستخدمها</h3><ul>
+      <li>خلف الآيات والأذكار أبداً — احتراماً ووضوحاً</li><li>خلف النصوص الصغيرة وعناصر الواجهة</li><li>لا نجمع نقشين في مساحة واحدة</li></ul></div>
+  </div>
+</section>
+
+<!-- ٧ التطبيقات -->
+<section>
+  <div class="eyebrow">07 · التطبيقات</div>
+  <h2>الهوية في الاستخدام</h2>
+  <h3>أيقونة التطبيق</h3>
+  <div style="display:flex;gap:16px;align-items:flex-end;flex-wrap:wrap;margin-bottom:22px">
+    ${ICON(C.teal, C.ivory, C.gold, 120)}${ICON(C.ivory, C.teal, C.gold, 120)}${ICON(C.night, C.ivory, C.gold, 120)}
+    ${[76, 58, 40, 29].map(s => ICON(C.teal, C.ivory, C.gold, s)).join('')}
+  </div>
+  <div class="grid g3">
+    <div><div class="phone">${splash}</div><div class="cap" style="text-align:center">شاشة البداية</div></div>
+    <div><div class="phone">${signin}</div><div class="cap" style="text-align:center">شاشة الدخول</div></div>
+    <div><div class="phone">${today}</div><div class="cap" style="text-align:center">داخل التطبيق: الذهبي = ما أنجزته</div></div>
+  </div>
+  <h3 style="margin-top:22px">منشورات التواصل</h3>
+  <div class="grid g3">
+    <div class="post" style="background:${C.teal};color:${C.ivory}">
+      ${LAYER('lattice', [C.ivory, C.gold], .16, 1.2)}
+      <div style="display:grid;gap:14px;justify-items:center">
+        ${S(C.ivory, C.gold, 64)}
+        <div style="font-family:Alexandria;font-weight:700;font-size:22px;line-height:1.5">«حاسِبوا أنفسَكم<br>قبل أن تُحاسَبوا»</div>
+        <div style="font-size:12px;opacity:.75">عمر بن الخطاب رضي الله عنه</div>
+      </div>
+    </div>
+    <div class="post" style="background:${C.ivory};color:${C.teal};border:1px solid var(--line)">
+      ${LAYER('arches', [C.teal, C.gold], .14, 1)}
+      <div style="display:grid;gap:12px;justify-items:center">
+        <div style="font-family:Alexandria;font-size:13px;color:${C.muted}">اختر الرفيق قبل الطريق</div>
+        ${ST(C.teal, C.gold, C.teal, 130)}
+        <div style="font-family:Alexandria;font-size:13px">${RAFIQ.tagline}</div>
+      </div>
+    </div>
+    <div class="post" style="background:${C.night};color:${C.ivory}">
+      ${LAYER('pairs', [C.ivory, C.gold], .22, 1.1)}
+      <div style="display:grid;gap:12px;justify-items:center">
+        <div style="font-family:Alexandria;font-weight:700;font-size:44px;color:${C.gold};line-height:1">7 / 7</div>
+        <div style="font-family:Alexandria;font-size:16px">أسبوع ثابت — ثبّتك الله</div>
+        <div style="margin-top:6px">${L(C.ivory, C.gold, C.ivory, { width: 130 })}</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ٨ الصوت -->
+<section>
+  <div class="eyebrow">08 · الصوت</div>
+  <h2>كيف يتكلم رفيق</h2>
+  <p>رفيق من «الرِّفق»: صادق بلا قسوة، مشجّع بلا مبالغة، يذكّر ولا يلوم. يتكلم كصديق يمشي بجانبك، لا كمعلّم فوقك.</p>
+  <div class="voice">
+    <div class="say"><div class="yes">نقول</div><q>فاتك تسجيل يوم أمس، تحب تكمله؟</q><div class="no">لا نقول</div><q>لم تسجّل أمس! شريطك انقطع.</q></div>
+    <div class="say"><div class="yes">نقول</div><q>تعال نكمّل بعض: الفجر في المسجد؟</q><div class="no">لا نقول</div><q>أنت متأخر عن أصحابك في الترتيب.</q></div>
+    <div class="say"><div class="yes">نقول</div><q>لا تراجع هذا الأسبوع — ثبّتك الله وزادك.</q><div class="no">لا نقول</div><q>أداء ممتاز! أنت الأفضل!</q></div>
+  </div>
+</section>
+
+<!-- ٩ الاستخدام الخاطئ -->
+<section>
+  <div class="eyebrow">09 · تجنّب</div>
+  <h2>استخدامات خاطئة</h2>
+  <div class="grid g4">
+    <div><div class="box dont" style="background:#fff"><div style="transform:rotate(-18deg)">${S(C.teal, C.gold, 90)}</div></div><div class="cap">لا تُدِر الرمز</div></div>
+    <div><div class="box dont" style="background:#fff"><div style="transform:scaleX(1.5)">${S(C.teal, C.gold, 80)}</div></div><div class="cap">لا تمطّه ولا تضغطه</div></div>
+    <div><div class="box dont" style="background:#fff">${S('#7A3BD1', '#E8467C', 90)}</div><div class="cap">لا تغيّر ألوانه</div></div>
+    <div><div class="box dont" style="background:${C.gold}">${S(C.teal, C.gold, 90)}</div><div class="cap">لا تضعه على الذهبي</div></div>
+  </div>
+</section>
+`;
+</script>
+</body>
+</html>
