@@ -1,8 +1,8 @@
 'use strict';
 /*
  * رفيق — التذكيرات (المرحلة الأولى)
- * - تعمل والتطبيق مفتوح، أو في الخلفية على الكمبيوتر وأندرويد. التذكير والتطبيق مقفول تماماً
- *   يحتاج سيرفر (Web Push) وهو المرحلة الثانية.
+ * - تعمل والتطبيق مفتوح (بانر داخله، أو تنبيه نظام إن كان في الخلفية والإذن مفعّلاً).
+ *   التذكير والتطبيق مقفول يحتاج سيرفر (Web Push) وهو المرحلة الثانية.
  * - التفضيلات (المستوى، الأنواع، ساعات الهدوء، الحد اليومي) في S.settings.notify وتُزامَن مع الحساب.
  * - سجل ما أُرسل، وحالة «سألناك عن الإذن» تبقى على هذا الجهاز فقط (rafiq.notify.<id>) ولا تُرفع.
  * - المخطِّط dueReminders() دالة خالصة تقريباً: تأخذ الوقت والمواقيت والسجل وتُرجع ما حان،
@@ -153,11 +153,10 @@ function tickNotify() {
   // ننتظر أول مزامنة قبل التذكيرات المبنية على التسجيل (على جهاز جديد لم تصل البيانات بعد)
   const synced = Sync.state.at > 0 || ['offline', 'setup', 'error'].includes(Sync.state.status);
   let due = dueReminders(now, log, pt, synced);
-  const catchUp = now - notifyLastTick > 5 * MIN;   // أول فحص بعد فتح التطبيق أو غياب طويل
   notifyLastTick = now.getTime();
   if (!due.length) return;
-  // عند الفتح: تذكير واحد فقط (الأحدث)، والباقي يُعتبر فائتاً بهدوء
-  if (catchUp && due.length > 1) { due.slice(0, -1).forEach(r => { log[r.id] = 'skip'; }); due = due.slice(-1); }
+  // تذكير واحد في المرة (الأحدث)، والأقدم يُعتبر فائتاً بهدوء — لا سيل من التنبيهات عند الفتح أو العودة
+  if (due.length > 1) { due.slice(0, -1).forEach(r => { log[r.id] = 'skip'; }); due = due.slice(-1); }
   let sent = Object.values(log).filter(v => v !== 'skip').length;
   for (const r of due) {
     if (sent >= Number(nset.cap || 6)) { log[r.id] = 'skip'; continue; }
@@ -167,15 +166,19 @@ function tickNotify() {
 }
 
 // يُرجع true إن عُرض التذكير؛ false إن لم يمكن الآن (التطبيق في الخلفية بلا إذن) فينتظر
+// البانر فقط والتطبيق ظاهر وفي المقدّمة؛ غير ذلك تنبيه نظام إن سُمح به، وإلا ننتظر عودة المستخدم
 function deliverReminder(r) {
-  if (document.visibilityState === 'visible') { showNotice(r); return true; }
+  if (document.visibilityState === 'visible' && document.hasFocus()) { showNotice(r); return true; }
   if (notifPermission() !== 'granted') return false;
-  navigator.serviceWorker.ready.then(reg => reg.showNotification(r.title, {
+  systemNotify(r);
+  return true;
+}
+function systemNotify(r) {
+  return navigator.serviceWorker.ready.then(reg => reg.showNotification(r.title, {
     body: r.body, tag: r.id, dir: 'rtl', lang: 'ar',
     icon: 'icons/icon-192.png', badge: 'icons/icon-192.png',
     data: { card: r.card || null, day: r.day || null },
   })).catch(() => { /* لا شيء */ });
-  return true;
 }
 
 /* ---------- البانر داخل التطبيق (خارج #main حتى لا يمسحه render) ---------- */
@@ -313,7 +316,7 @@ function notifySettingsPanel() {
     <div class="seg wide notify-levels" role="group" aria-label="مستوى التذكيرات">${levels}</div>
     <p class="note notify-desc">${NOTIFY_LEVEL_DESC[n.level] || NOTIFY_LEVEL_DESC.custom}</p>
     ${types}
-    <p class="note" style="margin-top:10px">في هذه المرحلة تصلك التذكيرات والتطبيق مفتوح، أو في الخلفية على الكمبيوتر وأندرويد. التذكير والتطبيق مقفول تماماً قادم في المرحلة التالية.</p>
+    <p class="note" style="margin-top:10px">في هذه المرحلة تصلك التذكيرات والتطبيق مفتوح. التذكير والتطبيق مقفول قادم في المرحلة التالية.</p>
   </div>`;
 }
 
@@ -336,7 +339,10 @@ function enableNotifyFromSettings() {
 
 function testNotify() {
   const u = S.session ? S.session.user : null, nm = u ? addressName(u) : '';
-  showNotice({ id: 'test', title: `السلام عليكم${nm ? ' يا ' + nm : ''}`, body: 'كده هتوصلك التذكيرات — بلطف، وفي وقتها.' });
+  const r = { id: 'test', title: `السلام عليكم${nm ? ' يا ' + nm : ''}`, body: 'كده هتوصلك التذكيرات — بلطف، وفي وقتها.' };
+  showNotice(r);
+  // ومعه تنبيه نظام حقيقي إن كان الإذن مفعّلاً، لتتأكد أنه يصل على جهازك
+  if (notifPermission() === 'granted') systemNotify({ ...r, body: 'تنبيه تجريبي من رفيق — التنبيهات مفعّلة على هذا الجهاز.' });
 }
 
 document.addEventListener('change', e => {
@@ -368,4 +374,5 @@ if ('serviceWorker' in navigator) {
 }
 setInterval(tickNotify, 30000);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') setTimeout(tickNotify, 1500); });
+window.addEventListener('focus', () => setTimeout(tickNotify, 800));
 setTimeout(tickNotify, 4000);
