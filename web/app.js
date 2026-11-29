@@ -277,9 +277,41 @@ function dayProgress(k) {
 
 const inRange = k => k >= S.startDate && k <= todayKey();
 
-function itemRate(it, ws) {
+/* ---------- الفترات: يوم / أسبوع / شهر (ميلادي) ----------
+ * الفترة تُمثَّل بتاريخ بدايتها فقط، والبقية تُحسب منه — فيسهل لاحقاً إضافة الشهر الهجري.
+ */
+const PERIODS = {
+  day: { name: 'يوم', prevName: 'اليوم السابق', thisName: 'هذا اليوم', current: 'اليوم', history: 7 },
+  week: { name: 'أسبوع', prevName: 'الأسبوع السابق', thisName: 'هذا الأسبوع', current: 'الأسبوع الحالي', history: 4 },
+  month: { name: 'شهر', prevName: 'الشهر السابق', thisName: 'هذا الشهر', current: 'الشهر الحالي', history: 6 },
+};
+function periodStart(kind, k) {
+  if (kind === 'week') return weekStart(k);
+  if (kind === 'month') return k.slice(0, 8) + '01';
+  return k;
+}
+function periodEnd(kind, s) {
+  if (kind === 'week') return addDays(s, 6);
+  if (kind === 'month') { const d = dateOf(s); return keyOf(new Date(d.getFullYear(), d.getMonth() + 1, 0)); }
+  return s;
+}
+function shiftPeriod(kind, s, n) {
+  if (kind === 'week') return addDays(s, 7 * n);
+  if (kind === 'month') { const d = dateOf(s); return keyOf(new Date(d.getFullYear(), d.getMonth() + n, 1)); }
+  return addDays(s, n);
+}
+function periodKeys(kind, s) {
+  const out = [], e = periodEnd(kind, s);
+  for (let k = s; k <= e; k = addDays(k, 1)) out.push(k);
+  return out;
+}
+// أيام الفترة المسجَّلة فعلاً في الحساب (بعد تاريخ البداية وحتى اليوم)
+const activeKeys = keys => keys.filter(inRange);
+
+/* ---------- المقاييس — كلها تأخذ قائمة أيام ---------- */
+function itemRate(it, keys) {
   let d = 0, t = 0;
-  for (const k of weekDays(ws)) {
+  for (const k of keys) {
     if (!inRange(k)) continue;
     const day = getDay(k);
     if (!counts(it, k, day)) continue;
@@ -289,9 +321,9 @@ function itemRate(it, ws) {
   return t ? d / t : null;
 }
 
-function weekOverall(ws) {
+function overallRate(keys) {
   let d = 0, t = 0;
-  for (const k of weekDays(ws)) {
+  for (const k of keys) {
     if (!inRange(k)) continue;
     const p = dayProgress(k);
     d += p.done; t += p.total;
@@ -299,18 +331,19 @@ function weekOverall(ws) {
   return t ? d / t : null;
 }
 
-function prayerStats(ws) {
+function prayerStats(keys) {
   let app = 0, performed = 0, mosque = 0, qada = 0;
-  for (const k of weekDays(ws)) {
+  const per = Object.fromEntries(PRAYERS.map(pid => [pid, { d: 0, t: 0 }]));
+  for (const k of keys) {
     if (!inRange(k)) continue;
     const day = getDay(k);
     for (const pid of PRAYERS) {
       const it = BY_ID[pid];
       if (!counts(it, k, day)) continue;
-      app++;
+      app++; per[pid].t++;
       const v = day.v[pid];
       if (!v) continue;
-      performed++;
+      performed++; per[pid].d++;
       if (v === 'first' || v === 'jamaa') mosque++;
       if (v === 'qada') qada++;
     }
@@ -319,6 +352,7 @@ function prayerStats(ws) {
     commit: app ? performed / app : null,
     mosque: performed ? mosque / performed : null,
     qada, performed, app,
+    per: Object.fromEntries(PRAYERS.map(pid => [pid, per[pid].t ? per[pid].d / per[pid].t : null])),
   };
 }
 
@@ -333,10 +367,10 @@ function sumTimes(id, keys) {
   return n;
 }
 
-function quranStats(ws) {
+function quranStats(keys) {
   const it = BY_ID.quran;
   let pages = 0, days = 0;
-  for (const k of weekDays(ws)) {
+  for (const k of keys) {
     if (!inRange(k)) continue;
     const day = getDay(k);
     pages += day.v.quran || 0;
@@ -346,15 +380,44 @@ function quranStats(ws) {
   return { pages, goal, rate: goal ? Math.min(1, pages / goal) : null };
 }
 
-// المقارنة متاحة إذا كان للأسبوع السابق أيام بعد تاريخ البداية
-const hasPrevWeek = ws => addDays(ws, -1) >= S.startDate;
+// أيام فيها أي تسجيل
+const loggedDays = keys => activeKeys(keys).filter(k => Object.keys(getDay(k).v || {}).length).length;
+
+// التزام كل قسم من أقسام اليوم (الفجر، الضحى، ...)
+function sectionRates(keys) {
+  return SECTIONS.filter(s => !s.good).map(sec => {
+    let d = 0, t = 0;
+    for (const k of keys) {
+      if (!inRange(k)) continue;
+      const day = getDay(k);
+      for (const it of sec.items) {
+        if (!counts(it, k, day)) continue;
+        t++;
+        if (isDone(it, day.v[it.id])) d++;
+      }
+    }
+    return { sec, rate: t ? d / t : null };
+  }).filter(x => x.rate !== null);
+}
+
+// متوسط الالتزام حسب يوم الأسبوع (للشهر): أفضل يوم وأضعفه
+function weekdayRates(keys) {
+  const acc = Array.from({ length: 7 }, () => ({ d: 0, t: 0 }));
+  for (const k of activeKeys(keys)) {
+    const p = dayProgress(k);
+    const w = dateOf(k).getDay();
+    acc[w].d += p.done; acc[w].t += p.total;
+  }
+  return acc.map((a, w) => ({ w, rate: a.t ? a.d / a.t : null })).filter(x => x.rate !== null);
+}
 
 /* ============================================================
  * الحالة والعرض
  * ============================================================ */
 let view = 'today';
 let cur = todayKey();
-let wk = weekStart(todayKey());
+let statsPeriod = 'week';                 // فترة المؤشرات: day | week | month
+let pk = weekStart(todayKey());           // بداية الفترة المعروضة
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -817,7 +880,7 @@ function renderToday() {
   else cheer = 'أتممت يومك — تقبّل الله منك.';
 
   // الصلوات الخمس في نظرة واحدة
-  const PRAYER_SHORT = { fajr: 'الفجر', dhuhr: 'الظهر', asr: 'العصر', maghrib: 'المغرب', isha: 'العشاء' };
+  const PRAYER_SHORT = { fajr: 'الفجر', duha: 'الضحى', dhuhr: 'الظهر', asr: 'العصر', maghrib: 'المغرب', isha: 'العشاء' };
   const excused = hasExcuse(day);
   const prayed = PRAYERS.filter(pid => day.v[pid]).length;
   // خط الصلوات: المنقضية بلون، والتي عليها الدور مميّزة، والقادمة باهتة — والمسجّلة ذهبية
@@ -826,14 +889,17 @@ function renderToday() {
   const idxOf = pid => PRAYERS.indexOf(pid);
   // مقاطع بين الأيقونات فقط، كل مقطع يمتلئ بالوقت المنقضي بين الصلاتين
   const fills = segmentFills(k, tl);
-  const segments = fills.map((f, i) => `<span class="hp-seg" style="inset-inline-start:calc(${(i + 0.5) * 20}% + var(--pd) / 2 + 3px)" aria-hidden="true"><i style="width:${(f * 100).toFixed(1)}%"></i></span>`).join('');
-  const prayerDots = PRAYERS.map(pid => {
+  const slot = 100 / tl.rail.length;
+  const segments = fills.map((f, i) => `<span class="hp-seg" style="inset-inline-start:calc(${((i + 0.5) * slot).toFixed(3)}% + var(--pd) / 2 + 3px)" aria-hidden="true"><i style="width:${(f * 100).toFixed(1)}%"></i></span>`).join('');
+  const prayerDots = tl.rail.map(pid => {
     const v = day.v[pid];
+    const isDuha = pid === 'duha';
     const timeState = tl.state[pid] || 'none';
-    const rec = excused ? 'off' : v === 'qada' ? 'qada' : v ? 'on' : '';
+    const done = isDuha ? isDone(BY_ID.duha, v) : !!v;
+    const rec = excused ? 'off' : v === 'qada' ? 'qada' : done ? 'on' : '';
     const tm = tl.times[pid] && FMT_TIME ? FMT_TIME.format(tl.times[pid]) : '';
     const timeTxt = { past: 'انتهى وقتها', now: 'حان وقتها الآن', next: 'أقرب صلاة قادمة', up: 'لم يحن وقتها' }[timeState] || '';
-    const recTxt = excused ? 'معذور' : v === 'qada' ? 'قضاء' : v ? 'سُجّلت' : 'لم تُسجّل';
+    const recTxt = excused ? 'معذور' : v === 'qada' ? 'قضاء' : isDuha ? (v ? `${v} ركعات` : 'لم تُسجّل') : v ? 'سُجّلت' : 'لم تُسجّل';
     return `<button class="pd t-${timeState} ${rec}" data-act="jump-card" data-id="${pid}" aria-label="${PRAYER_SHORT[pid]}${tm ? ' ' + tm : ''}: ${[timeTxt, recTxt].filter(Boolean).join('، ')}">
       <i>${prayerIcon(pid)}</i><span>${PRAYER_SHORT[pid]}</span>${tm ? `<small>${tm}</small>` : ''}</button>`;
   }).join('');
@@ -864,7 +930,7 @@ function renderToday() {
       </div>
       <div class="hero-prayers">
         <div class="hp-head"><span>الصلوات</span><b>${excused ? 'أيام عذر' : `${prayed} / 5`}</b></div>
-        <div class="hp-track">${segments}
+        <div class="hp-track${tl.rail.length > 5 ? ' six' : ''}" style="--n:${tl.rail.length}">${segments}
           <div class="hp-dots">${prayerDots}</div></div>
       </div>
     </div>
@@ -904,7 +970,7 @@ function cardHTML(it, day) {
       const n = v || 0;
       const minTxt = it.min === 1 ? 'ركعة' : 'ركعتين';
       const sub = off || `<span class="sub">مكتمل من ${minTxt}</span>`;
-      return `<div class="${cls}"><span class="name">${it.name}${sub}</span>${stepper(it, n, 'ركعات')}</div>`;
+      return `<div class="${cls}" id="card-${it.id}"><span class="name">${it.name}${sub}</span>${stepper(it, n, 'ركعات')}</div>`;
     }
 
     case 'pages': {
@@ -951,50 +1017,168 @@ function stepValue(it, n, delta) {
 
 /* ---------- المؤشرات ---------- */
 function deltaHTML(r, prev, show) {
-  if (!show || r === null || prev === null) return '<span class="delta none">—</span>';
+  if (!show || r === null || r === undefined || prev === null || prev === undefined) return '<span class="delta none">—</span>';
   const d = Math.round((r - prev) * 100);
   if (d >= 5) return `<span class="delta up">↑ ${d}</span>`;
   if (d <= -5) return `<span class="delta down">↓ ${Math.abs(d)}</span>`;
   return '<span class="delta flat">→ ثابت</span>';
 }
+// فرق في العدد (صفحات، مرات...)
+// lowerIsBetter: مثل صلوات القضاء — النقص تحسّن
+function countDeltaHTML(a, b, show, lowerIsBetter) {
+  if (!show) return '<span class="delta none">—</span>';
+  const d = a - b;
+  const good = lowerIsBetter ? 'down' : 'up', bad = lowerIsBetter ? 'up' : 'down';
+  if (d > 0) return `<span class="delta ${good === 'up' ? 'up' : 'down'}">↑ ${d}</span>`;
+  if (d < 0) return `<span class="delta ${bad === 'down' ? 'down' : 'up'}">↓ ${Math.abs(d)}</span>`;
+  return '<span class="delta flat">→ ثابت</span>';
+}
+
+// العدد مع تمييزه: يوم واحد / يومان / 3 أيام / 11 يوماً
+function countWord(n, [one, two, few, many]) {
+  if (n === 1) return one;
+  if (n === 2) return two;
+  return `${n} ${n >= 3 && n <= 10 ? few : many}`;
+}
+const W_DAYS = ['يوم واحد', 'يومين', 'أيام', 'يوماً'];
+const W_TIMES = ['مرة واحدة', 'مرتين', 'مرات', 'مرة'];
+
+const WD_SHORT = ['أحد', 'إثنين', 'ثلاثاء', 'أربعاء', 'خميس', 'جمعة', 'سبت'];
+const WD_LONG = ['الأحد', 'الإثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
+const FMT_MONTH = makeFmt('ar-EG-u-nu-latn', { month: 'long', year: 'numeric' });
+const FMT_MONTH_SHORT = makeFmt('ar-EG-u-nu-latn', { month: 'short' });
+
+function periodLabel(kind, s) {
+  if (kind === 'day') return fmt(FMT_DAY, s);
+  if (kind === 'week') return `${fmt(FMT_SHORT, s)} — ${fmt(FMT_SHORT, periodEnd(kind, s))}`;
+  return fmt(FMT_MONTH, s);
+}
+function barLabel(kind, s) {
+  if (kind === 'day') return WD_SHORT[dateOf(s).getDay()];
+  if (kind === 'week') { const d = dateOf(s); return `${d.getDate()}/${d.getMonth() + 1}`; }
+  return FMT_MONTH_SHORT ? FMT_MONTH_SHORT.format(dateOf(s)) : s.slice(5, 7);
+}
 
 function renderStats() {
   const t = todayKey();
-  const ws = wk, we = addDays(ws, 6);
-  const prevWs = addDays(ws, -7);
-  const canNext = addDays(ws, 7) <= t;
-  const compare = hasPrevWeek(ws);
-  const isCurrent = ws === weekStart(t);
+  const kind = statsPeriod, P = PERIODS[kind];
+  const s = pk, e = periodEnd(kind, s);
+  const keys = periodKeys(kind, s);
+  const prevS = shiftPeriod(kind, s, -1);
+  const isCurrent = s === periodStart(kind, t);
+  const canNext = shiftPeriod(kind, s, 1) <= t;
+  // فترة جارية تُقارن بنفس عدد الأيام من بداية الفترة السابقة (حتى تكون المقارنة عادلة)
+  const elapsed = keys.filter(k => k <= t).length;
+  const inProgress = kind !== 'day' && elapsed < keys.length;
+  const prevKeysAll = periodKeys(kind, prevS);
+  const prevKeys = inProgress ? prevKeysAll.slice(0, elapsed) : prevKeysAll;
+  // لا مقارنة إلا إن كان في الجزء المقابل من الفترة السابقة أيام بعد بداية التسجيل
+  const compare = activeKeys(prevKeys).length > 0;
+  const cmpNote = !compare ? ''
+    : inProgress ? `مقارنة بأول ${countWord(elapsed, W_DAYS)} من ${P.prevName}.`
+    : `مقارنة ب${P.prevName}.`;
+
+  const kinds = Object.entries(PERIODS).map(([k, p]) =>
+    `<button type="button" data-act="period-kind" data-val="${k}" aria-pressed="${kind === k}">${p.name}</button>`).join('');
 
   const nav = `
   <h1 class="page-title">مؤشرات الأداء</h1>
+  <div class="seg wide period-seg" role="group" aria-label="الفترة">${kinds}</div>
   <div class="week-nav">
-    <button class="circle-btn" data-act="week" data-delta="-1" aria-label="الأسبوع السابق">›</button>
-    <div class="label">${esc(fmt(FMT_SHORT, ws))} — ${esc(fmt(FMT_SHORT, we))}
-      <small>${isCurrent ? 'الأسبوع الحالي' : esc(fmt(FMT_HMONTH_NAME, ws))}</small></div>
-    <button class="circle-btn" data-act="week" data-delta="1" aria-label="الأسبوع التالي" ${canNext ? '' : 'disabled'}>‹</button>
+    <button class="circle-btn" data-act="period" data-delta="-1" aria-label="${P.prevName}">›</button>
+    <div class="label">${esc(periodLabel(kind, s))}
+      <small>${isCurrent ? P.current : esc(kind === 'day' ? fmt(FMT_HIJRI, s) : fmt(FMT_HMONTH_NAME, s))}</small></div>
+    <button class="circle-btn" data-act="period" data-delta="1" aria-label="الفترة التالية" ${canNext ? '' : 'disabled'}>‹</button>
   </div>`;
 
-  if (we < S.startDate) {
-    return nav + `<div class="panel empty-state">هذا الأسبوع قبل بداية تسجيلك في رفيق.<br>يمكنك تعبئة الأيام الفائتة من شاشة «اليوم».</div>`;
+  if (e < S.startDate) {
+    return nav + `<div class="panel empty-state">هذه الفترة قبل بداية تسجيلك في رفيق.<br>يمكنك تعبئة الأيام الفائتة من شاشة «اليوم».</div>`;
   }
 
-  const overall = weekOverall(ws);
-  const overallPrev = compare ? weekOverall(prevWs) : null;
+  const overall = overallRate(keys);
+  const overallPrev = compare ? overallRate(prevKeys) : null;
 
-  // البنود اليومية
+  // ---- الاتجاه: آخر N فترات
+  const hist = [];
+  for (let i = P.history - 1; i >= 0; i--) {
+    const hs = shiftPeriod(kind, s, -i);
+    const hr = periodEnd(kind, hs) < S.startDate ? null : overallRate(periodKeys(kind, hs));
+    hist.push({ s: hs, r: hr });
+  }
+  const past = hist.slice(0, -1).filter(h => h.r !== null);
+  const avg = past.length ? past.reduce((a, h) => a + h.r, 0) / past.length : null;
+  const trendBars = hist.map(h => {
+    const on = h.s === s;
+    const hpct = h.r === null ? 0 : Math.round(h.r * 100);
+    return `<button class="tb${on ? ' on' : ''}${h.r === null ? ' empty' : ''}" data-act="period-go" data-val="${h.s}"
+        aria-label="${esc(periodLabel(kind, h.s))}: ${h.r === null ? 'لا بيانات' : hpct + '%'}">
+      <span class="tb-val">${h.r === null ? '' : hpct + '%'}</span>
+      <span class="tb-col"><i style="height:${h.r === null ? 0 : Math.max(4, hpct)}%"></i></span>
+      <span class="tb-lab">${esc(barLabel(kind, h.s))}</span></button>`;
+  }).join('');
+  const avgLine = avg !== null ? `<span class="tb-avg" style="bottom:calc(20px + (100% - 38px) * ${avg.toFixed(3)})" aria-hidden="true"></span>` : '';
+  const histName = { day: 'آخر 7 أيام', week: 'آخر 4 أسابيع', month: 'آخر 6 أشهر' }[kind];
+  const trend = `<div class="panel"><div class="trend-head"><h3>الاتجاه — ${histName}</h3>
+      <div class="trend-arrows">
+        <button class="mini-arrow" data-act="period" data-delta="-1" aria-label="${P.prevName}">›</button>
+        <button class="mini-arrow" data-act="period" data-delta="1" aria-label="الفترة التالية" ${canNext ? '' : 'disabled'}>‹</button>
+      </div></div>
+    <div class="trend"><div class="tb-plot">${avgLine}${trendBars}</div></div>
+    <p class="note trend-note">${avg !== null
+      ? `متوسطك في الفترات السابقة <b>${pct(avg)}</b>${overall !== null ? ` — ${P.thisName} ${overall >= avg ? 'أعلى من المتوسط' : 'أقل من المتوسط'}` : ''}. اضغط أي عمود لفتح فترته.`
+      : 'سيظهر متوسطك بعد أن تكتمل فترات أكثر.'}</p></div>`;
+
+  // ---- مقارنة جنباً إلى جنب
+  const ps = prayerStats(keys), psPrev = compare ? prayerStats(prevKeys) : null;
+  const q = quranStats(keys), qPrev = compare ? quranStats(prevKeys) : null;
+  const goodItems = SECTIONS.find(x => x.good).items;
+  const goodSum = ks => goodItems.reduce((n, it) => n + sumTimes(it.id, ks), 0);
+  const charity = sumTimes('sadaqa', keys), charityPrev = compare ? sumTimes('sadaqa', prevKeys) : 0;
+  const deeds = goodSum(keys), deedsPrev = compare ? goodSum(prevKeys) : 0;
+  const logged = loggedDays(keys), loggedPrev = compare ? loggedDays(prevKeys) : 0;
+  const cmpRows = [
+    ['الالتزام العام', pct(overall), compare ? pct(overallPrev) : '—', deltaHTML(overall, overallPrev, compare)],
+    ps.app ? ['الصلوات المؤداة', pct(ps.commit), compare ? pct(psPrev.commit) : '—', deltaHTML(ps.commit, psPrev && psPrev.commit, compare)] : null,
+    ps.performed ? ['الصلاة في المسجد', pct(ps.mosque), compare ? pct(psPrev.mosque) : '—', deltaHTML(ps.mosque, psPrev && psPrev.mosque, compare)] : null,
+    isTargeted(BY_ID.quran) ? ['صفحات الورد', q.pages, compare ? qPrev.pages : '—', countDeltaHTML(q.pages, qPrev ? qPrev.pages : 0, compare)] : null,
+    ['مرات الصدقة', charity, compare ? charityPrev : '—', countDeltaHTML(charity, charityPrev, compare)],
+    ['أعمال الخير', deeds, compare ? deedsPrev : '—', countDeltaHTML(deeds, deedsPrev, compare)],
+    kind !== 'day' ? ['أيام فيها تسجيل', `${logged}/${activeKeys(keys).length}`, compare ? `${loggedPrev}/${activeKeys(prevKeys).length}` : '—', countDeltaHTML(logged, loggedPrev, compare)] : null,
+  ].filter(Boolean);
+  const comparison = `<div class="panel"><h3>المقارنة</h3>
+    <div class="cmp" role="table">
+      <div class="cmp-row cmp-head" role="row"><span role="columnheader"></span><span role="columnheader">${P.thisName}</span><span role="columnheader">${P.prevName}</span><span role="columnheader">التغير</span></div>
+      ${cmpRows.map(r => `<div class="cmp-row" role="row"><span role="rowheader">${r[0]}</span><b role="cell">${r[1]}</b><span role="cell" class="cmp-prev">${r[2]}</span><span role="cell">${r[3]}</span></div>`).join('')}
+    </div>
+    <p class="note">${compare ? cmpNote + ' النسب بالنقاط المئوية، والأعداد بالفرق.' : (periodEnd(kind, prevS) >= S.startDate ? `لا توجد أيام مسجّلة في الجزء المقابل من ${P.prevName} للمقارنة.` : `هذا أول ${P.name} لك في رفيق — المقارنة تبدأ من ${P.name === 'يوم' ? 'الغد' : 'الفترة القادمة'}.`)}</p></div>`;
+
+  // ---- البنود: معدل كل بند + تاريخ آخر 4 فترات
   const rows = [];
   for (const it of DAILY) {
-    const r = itemRate(it, ws);
+    const r = itemRate(it, keys);
     if (r === null) continue;
-    const prev = compare ? itemRate(it, prevWs) : null;
-    const hist = [3, 2, 1, 0].map(i => itemRate(it, addDays(ws, -7 * i)));
-    rows.push({ it, r, prev, hist });
+    const prev = compare ? itemRate(it, prevKeys) : null;
+    const h4 = [3, 2, 1, 0].map(i => itemRate(it, periodKeys(kind, shiftPeriod(kind, s, -i))));
+    rows.push({ it, r, prev, h4 });
   }
 
-  // خلاصة الأسبوع
+  // ---- الخلاصة
   let summary = '';
-  if (compare) {
+  if (kind === 'day') {
+    // يوم: ما أنجزته اليوم ولم تنجزه في اليوم السابق، والعكس
+    if (compare) {
+      const gained = rows.filter(x => x.r === 1 && x.prev === 0);
+      const lost = rows.filter(x => x.r === 0 && x.prev === 1);
+      const li = (arr, cls) => arr.length
+        ? arr.slice(0, 6).map(x => `<li><span>${x.it.label}</span><span class="delta ${cls}">${cls === 'up' ? '✓' : '✗'}</span></li>`).join('') + (arr.length > 6 ? `<li><span class="delta none">و${arr.length - 6} غيرها</span></li>` : '')
+        : '<li><span class="delta none">لا شيء</span></li>';
+      summary = `<div class="panel"><h3>مقارنة ب${P.prevName}</h3>
+        <div class="lists">
+          <div><h4>أنجزته هذا اليوم فقط</h4><ul>${li(gained, 'up')}</ul></div>
+          <div><h4>فاتك وكنت أنجزته</h4><ul>${li(lost, 'down')}</ul></div>
+        </div></div>`;
+    }
+  } else if (compare) {
     const withD = rows.filter(x => x.prev !== null).map(x => ({ ...x, d: Math.round((x.r - x.prev) * 100) }));
     const ups = withD.filter(x => x.d >= 5).sort((a, b) => b.d - a.d).slice(0, 3);
     const downs = withD.filter(x => x.d <= -5).sort((a, b) => a.d - b.d).slice(0, 3);
@@ -1006,72 +1190,91 @@ function renderStats() {
     else {
       const low = rows.filter(x => x.r < 0.7).sort((a, b) => a.r - b.r).slice(0, 3);
       focus = low.length
-        ? `<b>ركّز على:</b> ${low.map(x => x.it.label).join('، ')} — أقل البنود التزاماً هذا الأسبوع.`
-        : 'لا تراجع هذا الأسبوع — ثبّتك الله وزادك.';
+        ? `<b>ركّز على:</b> ${low.map(x => x.it.label).join('، ')} — أقل البنود التزاماً في ${P.thisName}.`
+        : `لا تراجع في ${P.thisName} — ثبّتك الله وزادك.`;
     }
-    summary = `<div class="panel"><h3>خلاصة الأسبوع</h3>
+    let best = '';
+    if (kind === 'month') {
+      const wr = weekdayRates(keys);
+      if (wr.length >= 3) {
+        const hi = wr.reduce((a, b) => (b.rate > a.rate ? b : a)), lo = wr.reduce((a, b) => (b.rate < a.rate ? b : a));
+        if (hi.w !== lo.w) best = `<p class="insight">أفضل أيامك هذا الشهر <b>${WD_LONG[hi.w]}</b> (${pct(hi.rate)})، وأضعفها <b>${WD_LONG[lo.w]}</b> (${pct(lo.rate)}).</p>`;
+      }
+    }
+    summary = `<div class="panel"><h3>خلاصة ${P.thisName.replace('هذا ', '')}</h3>
       <div class="lists">
         <div><h4>الأكثر تحسناً</h4><ul>${li(ups, 'up')}</ul></div>
         <div><h4>الأكثر تراجعاً</h4><ul>${li(downs, 'down')}</ul></div>
       </div>
-      <div class="focus">${focus}</div></div>`;
+      <div class="focus">${focus}</div>${best}</div>`;
   }
 
-  // الصلوات
-  const ps = prayerStats(ws);
-  const psPrev = compare ? prayerStats(prevWs) : null;
+  // ---- الصلوات: الإجمالي + كل صلاة
+  const PNAME = { fajr: 'الفجر', dhuhr: 'الظهر', asr: 'العصر', maghrib: 'المغرب', isha: 'العشاء' };
+  const perPrayer = kind === 'day' ? '' : `<div class="hbars">${PRAYERS.filter(pid => ps.per[pid] !== null).map(pid => `
+      <div class="hbar"><span>${PNAME[pid]}</span><span class="meter"><i style="width:${Math.round(ps.per[pid] * 100)}%"></i></span><b>${pct(ps.per[pid])}</b>${deltaHTML(ps.per[pid], psPrev && psPrev.per[pid], compare)}</div>`).join('')}</div>`;
   const prayers = ps.app ? `<div class="panel"><h3>الصلوات</h3>
     <div class="kpis">
       <div class="kpi"><b>${pct(ps.commit)}</b><span>الالتزام</span><br>${deltaHTML(ps.commit, psPrev && psPrev.commit, compare)}</div>
       <div class="kpi"><b>${pct(ps.mosque)}</b><span>في المسجد</span><br>${deltaHTML(ps.mosque, psPrev && psPrev.mosque, compare)}</div>
-      <div class="kpi"><b>${ps.qada}</b><span>صلوات قضاء</span></div>
-    </div></div>` : '';
+      <div class="kpi"><b>${ps.qada}</b><span>صلوات قضاء</span><br>${countDeltaHTML(ps.qada, psPrev ? psPrev.qada : 0, compare, true)}</div>
+    </div>${perPrayer}</div>` : '';
 
-  // الأهداف الشخصية
-  const q = quranStats(ws);
-  const charity = sumTimes('sadaqa', weekDays(ws));
-  const cGoal = Math.max(1, S.settings.charityTarget);
+  // ---- أقسام اليوم
+  const secs = sectionRates(keys);
+  const secPrev = compare ? Object.fromEntries(sectionRates(prevKeys).map(x => [x.sec.id, x.rate])) : {};
+  const sections = secs.length > 1 ? `<div class="panel"><h3>أقسام اليوم</h3><div class="hbars">${secs.map(x => `
+      <div class="hbar"><span>${x.sec.name}</span><span class="meter"><i style="width:${Math.round(x.rate * 100)}%"></i></span><b>${pct(x.rate)}</b>${deltaHTML(x.rate, secPrev[x.sec.id] ?? null, compare)}</div>`).join('')}</div></div>` : '';
+
+  // ---- الأهداف الشخصية (الصدقة هدفها أسبوعي: يُقسَّم على أيام الفترة)
+  const days = activeKeys(keys).length;
+  const cGoal = Math.max(1, Math.round(Math.max(1, S.settings.charityTarget) * days / 7));
   const goalRow = (name, rate, detail) => `<div class="goal">
     <div class="goal-top"><strong>${name}</strong><span>${detail}</span></div>
     <div class="meter"><i style="width:${Math.round((rate || 0) * 100)}%"></i></div></div>`;
-  const goals = `<div class="panel"><h3>الأهداف الشخصية</h3>
-    ${isTargeted(BY_ID.quran) ? goalRow('الورد القرآني', q.rate, `${q.pages} من ${q.goal} صفحة · ${pct(q.rate)}`) : ''}
-    ${goalRow('الصدقة', Math.min(1, charity / cGoal), `${charity} من ${cGoal} مرات · ${pct(Math.min(1, charity / cGoal))}`)}
-  </div>`;
+  const goalsInner = [
+    isTargeted(BY_ID.quran) && q.goal ? goalRow('الورد القرآني', q.rate, `${q.pages} من ${q.goal} صفحة · ${pct(q.rate)}`) : '',
+    kind !== 'day' ? goalRow('الصدقة', Math.min(1, charity / cGoal), `${charity} من الهدف (${countWord(cGoal, W_TIMES)}) · ${pct(Math.min(1, charity / cGoal))}`) : '',
+  ].join('');
+  const goals = goalsInner ? `<div class="panel"><h3>الأهداف الشخصية</h3>${goalsInner}</div>` : '';
 
-  // جدول البنود
+  // ---- جدول البنود
   let lastSec = null;
+  const histWord = { day: 'آخر 4 أيام', week: 'آخر 4 أسابيع', month: 'آخر 4 أشهر' }[kind];
   const rowsHTML = rows.map(x => {
     let g = '';
     if (x.it.section !== lastSec) { lastSec = x.it.section; g = `<div class="group-label">${lastSec.name}</div>`; }
-    const spark = x.hist.map(h => h === null ? '<i class="empty"></i>' : `<i style="height:${Math.max(8, Math.round(h * 100))}%"></i>`).join('');
+    const spark = x.h4.map(h => h === null ? '<i class="empty"></i>' : `<i style="height:${Math.max(8, Math.round(h * 100))}%"></i>`).join('');
+    const val = kind === 'day' ? (x.r === 1 ? '<span class="done-mark">✓</span>' : '<span class="miss-mark">—</span>') : pct(x.r);
     return g + `<div class="row"><span class="nm" title="${x.it.label}">${x.it.name}</span>
-      <span class="spark" aria-label="آخر 4 أسابيع">${spark}</span>
-      <span class="pct">${pct(x.r)}</span>
+      <span class="spark" aria-label="${histWord}">${spark}</span>
+      <span class="pct">${val}</span>
       ${deltaHTML(x.r, x.prev, compare)}</div>`;
   }).join('');
 
-  // أعمال الخير
-  const last4 = [];
-  for (let i = 0; i < 28; i++) last4.push(addDays(we, -i));
-  const deeds = SECTIONS.find(s => s.good).items.map(it =>
-    `<div class="deed"><b>${sumTimes(it.id, weekDays(ws))}</b>${it.name}<span>${sumTimes(it.id, last4)} في آخر 4 أسابيع</span></div>`
-  ).join('');
+  // ---- أعمال الخير: هذه الفترة مقابل السابقة
+  const deedsHTML = goodItems.map(it => {
+    const n = sumTimes(it.id, keys), np = compare ? sumTimes(it.id, prevKeys) : 0;
+    return `<div class="deed"><b>${n}</b>${it.name}<span>${compare ? `${np} في ${P.prevName} ${countDeltaHTML(n, np, true)}` : '&nbsp;'}</span></div>`;
+  }).join('');
 
   return nav + `
   <div class="panel hero">
-    <h3>الالتزام العام</h3>
-    <div class="big"><b>${pct(overall)}</b>${compare ? deltaHTML(overall, overallPrev, true) : '<span class="badge">أسبوع أساس</span>'}</div>
-    <p class="note">${compare ? 'مقارنة بالأسبوع السابق (بالنقاط المئوية).' : 'أول أسبوع لك في رفيق — هو الأساس، والمقارنة تبدأ من الأسبوع القادم.'}</p>
+    <h3>الالتزام العام — ${P.thisName}</h3>
+    <div class="big"><b>${pct(overall)}</b>${compare ? deltaHTML(overall, overallPrev, true) : periodEnd(kind, prevS) >= S.startDate ? '' : `<span class="badge">${P.name} أساس</span>`}</div>
+    <p class="note">${compare ? cmpNote : periodEnd(kind, prevS) >= S.startDate ? `لا توجد أيام مسجّلة في الجزء المقابل من ${P.prevName} للمقارنة.` : `أول ${P.name} لك في رفيق — هو الأساس، والمقارنة تبدأ بعده.`}</p>
   </div>
+  ${trend}
+  ${comparison}
   ${summary}
   ${prayers}
+  ${sections}
   ${goals}
   <div class="panel"><h3>الالتزام بكل بند</h3>
-    ${rows.length ? `<div class="row row-head"><span>البند</span><span>آخر 4 أسابيع</span><span class="pct">الأسبوع</span><span>التغير</span></div>
-    <div class="rows">${rowsHTML}</div>` : '<p class="note">لا توجد بنود مستهدفة في هذا الأسبوع بعد.</p>'}
+    ${rows.length ? `<div class="row row-head"><span>البند</span><span>${histWord}</span><span class="pct">${kind === 'day' ? 'اليوم' : kind === 'week' ? 'الأسبوع' : 'الشهر'}</span><span>التغير</span></div>
+    <div class="rows">${rowsHTML}</div>` : '<p class="note">لا توجد بنود مستهدفة في هذه الفترة بعد.</p>'}
   </div>
-  <div class="panel"><h3>أعمال الخير</h3><div class="deeds">${deeds}</div></div>
+  <div class="panel"><h3>أعمال الخير</h3><div class="deeds">${deedsHTML}</div></div>
   <p class="footnote">مؤشراتك شخصية بالكامل ولا يراها أحد غيرك.</p>`;
 }
 
@@ -1289,14 +1492,56 @@ function accountCard() {
   </div>`;
 }
 
+/* ---------- البنود المستهدفة: أقسام تُفتح وتُقفل ---------- */
+// وصف قصير تحت كل بند يساعد المبتدئ يعرف هو بيختار إيه
+const ITEM_DESC = {
+  fajr: 'فرض', dhuhr: 'فرض', asr: 'فرض', maghrib: 'فرض', isha: 'فرض',
+  fajr_sunnah: 'ركعتان قبل الفرض', dhuhr_pre: 'ركعتان أو 4 قبل الفرض', dhuhr_post: 'ركعتان بعد الفرض',
+  maghrib_post: 'ركعتان بعد الفرض', isha_post: 'ركعتان بعد الفرض',
+  duha: 'من ركعتين', witr: 'من ركعة', taraweeh: 'من ركعتين', fast_ramadan: 'كل يوم في رمضان',
+  wake: 'عند الاستيقاظ من النوم', morning: 'من الفجر حتى الشروق', evening: 'من العصر حتى المغرب',
+  sleep: 'قبل النوم', qiyam: 'ولو ركعتين',
+  fajr_after: 'بعد السلام من الفرض', dhuhr_after: 'بعد السلام من الفرض', asr_after: 'بعد السلام من الفرض',
+  maghrib_after: 'بعد السلام من الفرض', isha_after: 'بعد السلام من الفرض',
+  dhikr: 'تأشيرة يومية، والعدد اختياري', istighfar: 'تأشيرة يومية، والعدد اختياري', salawat: 'تأشيرة يومية، والعدد اختياري',
+};
+const itemDesc = it => (it.id === 'quran' ? `هدفك ${S.settings.quranTarget} صفحة يومياً` : ITEM_DESC[it.id] || '');
+const targetsOpen = new Set();   // الأقسام المفتوحة (في الذاكرة فقط)
+const isOn = it => S.settings.targets[it.id] !== false;
+const CHEVRON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>';
+
+function targetsPanel() {
+  const secs = SECTIONS.filter(s => !s.good);
+  // الملخص يحسب بنود يومك المعتاد (رمضان يُحسب فقط وهو قائم)
+  const inDay = secs.filter(s => !s.ram || isRamadan(todayKey())).flatMap(s => s.items);
+  const onCount = inDay.filter(isOn).length;
+  const rows = secs.map(sec => {
+    const n = sec.items.filter(isOn).length, N = sec.items.length;
+    const state = n === N ? 'on' : n === 0 ? '' : 'part';
+    const open = targetsOpen.has(sec.id);
+    const items = open ? `<div class="tsec-items" id="tsec-${sec.id}">${sec.items.map(it => `
+        <label class="check-row${isOn(it) ? '' : ' off'}"><span>${it.name}${itemDesc(it) ? `<small>${itemDesc(it)}</small>` : ''}</span>
+          ${sw(`data-target="${it.id}" aria-label="${it.name}"`, isOn(it))}</label>`).join('')}</div>` : '';
+    return `<div class="tsec${open ? ' open' : ''}">
+      <div class="tsec-head">
+        <button class="tsec-title" data-act="tsec-toggle" data-val="${sec.id}" aria-expanded="${open}" aria-controls="tsec-${sec.id}">
+          ${CHEVRON}<span>${sec.name}${sec.ram ? '<small>في رمضان فقط</small>' : ''}</span></button>
+        <span class="tsec-count${n === N ? ' full' : ''}">${n} / ${N}</span>
+        <button class="sec-switch ${state}" role="switch" aria-checked="${state === 'on' ? 'true' : state === 'part' ? 'mixed' : 'false'}"
+          data-act="tsec-switch" data-val="${sec.id}" aria-label="تشغيل قسم ${sec.name} كله"></button>
+      </div>${items}</div>`;
+  }).join('');
+  return `<div class="panel"><h3>البنود المستهدفة</h3>
+    <div class="targets-sum"><span>يومك فيه <b>${onCount}</b> من ${inDay.length} بنداً</span></div>
+    <div class="meter targets-meter"><i style="width:${inDay.length ? Math.round(onCount / inDay.length * 100) : 0}%"></i></div>
+    <div class="tsecs">${rows}</div>
+    <p class="note" style="margin-top:10px">اضغط على القسم لفتحه، والمفتاح يشغّل القسم كله أو يقفله. البنود المقفولة تختفي من يومك ولا تدخل في النسبة.</p>
+  </div>`;
+}
+
 function renderSettings() {
   const st = S.settings;
   const t = todayKey();
-  const targets = SECTIONS.filter(s => !s.good).map(sec => `
-    <div class="sub-head">${sec.name}${sec.ram ? ' — تظهر في رمضان فقط' : ''}</div>
-    ${sec.items.map(it => `<label class="check-row"><span>${it.name}</span>
-      ${sw(`data-target="${it.id}" aria-label="${it.name}"`, st.targets[it.id] !== false)}</label>`).join('')}
-  `).join('');
 
   const palettes = PALETTES.map(([id, name, p, s, a]) => `
     <button class="pal" data-act="palette" data-val="${id}" aria-pressed="${st.palette === id}" aria-label="لوحة ${name}">
@@ -1329,10 +1574,7 @@ function renderSettings() {
     <div class="seg wide" role="group" aria-label="المظهر">${themes}</div>
   </div>
 
-  <div class="panel"><h3>البنود المستهدفة</h3>
-    <p class="note">اختر البنود التي تستهدفها الآن. البنود غير المختارة تختفي من جدول اليوم ولا تدخل في النسبة، ويمكنك تغييرها في أي وقت.</p>
-    <div class="set-group">${targets}</div>
-  </div>
+  ${targetsPanel()}
 
   <div class="panel"><h3>الأهداف الشخصية</h3>
     <div class="set-group">
@@ -1413,7 +1655,7 @@ document.addEventListener('click', e => {
     case 'tab':
       view = el.dataset.view;
       if (view === 'profile') { profileFrom = 'tab'; Object.assign(profileState, { open: '', error: '', notice: '', gender: null }); }
-      if (view === 'stats') wk = weekStart(cur);
+      if (view === 'stats') pk = periodStart(statsPeriod, cur);
       render();
       window.scrollTo(0, 0);
       return;
@@ -1438,7 +1680,26 @@ document.addEventListener('click', e => {
       return;
     }
     case 'go-today': cur = todayKey(); render(); swapAnim('next'); window.scrollTo(0, 0); return;
-    case 'week': goWeek(+el.dataset.delta); return;
+    case 'period': goPeriod(+el.dataset.delta); return;
+    case 'period-kind': {
+      const nk = el.dataset.val;
+      if (!PERIODS[nk] || nk === statsPeriod) return;
+      // نبقى على نفس الموضع الزمني: اليوم/الأسبوع/الشهر الذي يحتوي آخر يوم في الفترة الحالية
+      const anchor = periodEnd(statsPeriod, pk) > todayKey() ? todayKey() : periodEnd(statsPeriod, pk);
+      statsPeriod = nk;
+      pk = periodStart(nk, anchor);
+      render();
+      return;
+    }
+    case 'period-go': {
+      const ns = el.dataset.val;
+      if (!ns || ns === pk) return;
+      const dir = ns > pk ? 'next' : 'prev';
+      pk = ns;
+      render();
+      swapAnim(dir);
+      return;
+    }
     case 'check':
       setVal(k, id, getDay(k).v[id] ? null : 1);
       break;
@@ -1608,6 +1869,19 @@ document.addEventListener('click', e => {
     case 'sync-now':
       Sync.now();
       return;
+    case 'tsec-toggle': {
+      const id = el.dataset.val;
+      targetsOpen.has(id) ? targetsOpen.delete(id) : targetsOpen.add(id);
+      break;
+    }
+    case 'tsec-switch': {
+      const sec = SECTIONS.find(s => s.id === el.dataset.val);
+      if (!sec) return;
+      const allOn = sec.items.every(isOn);
+      for (const it of sec.items) S.settings.targets[it.id] = !allOn;
+      save();
+      break;
+    }
     case 'theme':
       S.settings.theme = el.dataset.val;
       save();
@@ -1661,6 +1935,7 @@ document.addEventListener('change', e => {
   if (el.dataset.target) {
     S.settings.targets[el.dataset.target] = el.checked;
     save();
+    render();   // تحديث عدد القسم والملخص
     return;
   }
   if (el.dataset.set) {
@@ -1752,10 +2027,10 @@ function goDay(delta) {
   swapAnim(delta > 0 ? 'next' : 'prev');
   return true;
 }
-function goWeek(delta) {
-  const next = addDays(wk, 7 * delta);
+function goPeriod(delta) {
+  const next = shiftPeriod(statsPeriod, pk, delta);
   if (next > todayKey()) return false;
-  wk = next;
+  pk = next;
   render();
   swapAnim(delta > 0 ? 'next' : 'prev');
   return true;
@@ -1817,7 +2092,7 @@ function goWeek(delta) {
     if (fromIgnored || !S.session || document.body.classList.contains('onboarding')) return;
     if (Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy) * 1.6 || Date.now() - st > 700) return;
     const delta = dx > 0 ? 1 : -1;
-    const moved = view === 'today' ? goDay(delta) : view === 'stats' ? goWeek(delta) : false;
+    const moved = view === 'today' ? goDay(delta) : view === 'stats' ? goPeriod(delta) : false;
     if (moved) haptic(6);
   }, { passive: true });
 })();
@@ -1926,6 +2201,14 @@ function pickDate(k) {
 
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape' && calState.open) closeCalendar();
+  // أسهم لوحة المفاتيح في المؤشرات: اليمين للسابق واليسار للتالي (اتجاه القراءة العربية)
+  if ((e.key === 'ArrowRight' || e.key === 'ArrowLeft') && !calState.open && !e.altKey && !e.ctrlKey && !e.metaKey) {
+    const tag = document.activeElement && document.activeElement.tagName;
+    if (/INPUT|TEXTAREA|SELECT/.test(tag || '') || !S.session || view !== 'stats') return;
+    if (document.body.classList.contains('onboarding')) return;
+    e.preventDefault();
+    goPeriod(e.key === 'ArrowRight' ? -1 : 1);
+  }
 });
 
 /* ============================================================
@@ -1957,6 +2240,7 @@ const FMT_TIME = makeFmt('ar-EG-u-nu-latn', { hour: 'numeric', minute: '2-digit'
 // أيقونات الصلوات (رسم خاص برفيق): الشمس تتحرك في السماء من الفجر إلى العشاء
 const PRAYER_ICONS = {
   fajr: '<path d="M3 17h18"/><path d="M8 17a4 4 0 0 1 8 0"/><path d="M12 7v3M8.5 11.5 7 10M15.5 11.5 17 10"/><circle cx="18.5" cy="5.5" r=".6" fill="currentColor"/>',
+  duha: '<path d="M3 18h18"/><circle cx="12" cy="12.5" r="3.2"/><path d="M12 5.5V7M6.8 7.6l1 1M17.2 7.6l-1 1M5 12.5h1.5M19 12.5h-1.5"/>',
   dhuhr: '<circle cx="12" cy="12" r="3.6"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M5.6 18.4 7 17M17 7l1.4-1.4"/>',
   asr: '<path d="M3 19h18"/><circle cx="15" cy="10" r="3.2"/><path d="M15 4v1.5M20.5 10H19M18.9 6.1l-1 1M11.1 6.1l1 1M9.5 10H11"/>',
   maghrib: '<path d="M3 16h18"/><path d="M7.5 16a4.5 4.5 0 0 1 9 0"/><path d="M12 6v4M10 8.5l2 2 2-2"/><path d="M6 20h12"/>',
@@ -2029,41 +2313,50 @@ function prayerTimesFor(k) {
   } catch (e) { return null; }
 }
 
+// صلاة الضحى تظهر في خط الصلوات بين الفجر والظهر إن كانت من البنود المستهدفة
+// يبدأ وقتها بعد الشروق بثلث ساعة تقريباً (ارتفاع الشمس قِيد رمح) ويمتد حتى قُبيل الظهر
+const DUHA_AFTER_SUNRISE_MIN = 20;
+const railFor = k => (visibleOn(BY_ID.duha, k) ? ['fajr', 'duha', 'dhuhr', 'asr', 'maghrib', 'isha'] : PRAYERS);
+
 // حالة كل صلاة زمنياً: past | now | up (للأيام الماضية كلها past)
 function prayerTimeline(k) {
   const t = todayKey();
+  const rail = railFor(k);
   const pt = prayerTimesFor(k);
   const times = {};
-  if (pt) for (const pid of PRAYERS) times[pid] = pt[pid];
-  if (k < t || !pt) return { times, state: Object.fromEntries(PRAYERS.map(pid => [pid, k < t ? 'past' : 'none'])), current: null };
+  if (pt) {
+    for (const pid of PRAYERS) times[pid] = pt[pid];
+    if (pt.sunrise) times.duha = new Date(pt.sunrise.getTime() + DUHA_AFTER_SUNRISE_MIN * 60000);
+  }
+  if (k < t || !pt) return { rail, times, state: Object.fromEntries(rail.map(pid => [pid, k < t ? 'past' : 'none'])), current: null };
   const now = new Date();
   let current = null;
-  for (const pid of PRAYERS) if (times[pid] <= now) current = pid;       // آخر صلاة دخل وقتها
-  // بعد الشروق وقبل الظهر خرج وقت الفجر، فلا صلاة «عليها الدور»
+  for (const pid of rail) if (times[pid] && times[pid] <= now) current = pid;       // آخر صلاة دخل وقتها
+  // بعد الشروق خرج وقت الفجر، فلا صلاة «عليها الدور» حتى يدخل الضحى (أو الظهر)
   if (current === 'fajr' && pt.sunrise <= now) current = null;
   const state = {};
-  let passedCurrent = false;
-  for (const pid of PRAYERS) {
-    if (pid === current) { state[pid] = 'now'; passedCurrent = true; }
-    else if (times[pid] <= now) state[pid] = 'past';
+  for (const pid of rail) {
+    if (pid === current) state[pid] = 'now';
+    else if (times[pid] && times[pid] <= now) state[pid] = 'past';
     else state[pid] = 'up';
   }
-  // لا صلاة عليها الدور (بعد الشروق): أقرب صلاة قادمة هي المميّزة
-  if (!current) { const nx = PRAYERS.find(pid => state[pid] === 'up'); if (nx) state[nx] = 'next'; }
-  return { times, state, current };
+  // لا صلاة عليها الدور (بعد الشروق مباشرة): أقرب صلاة قادمة هي المميّزة
+  if (!current) { const nx = rail.find(pid => state[pid] === 'up'); if (nx) state[nx] = 'next'; }
+  return { rail, times, state, current };
 }
 
 // تحديث الشاشة حين يدخل وقت صلاة جديدة
 let lastCurrentPrayer = null;
-// نسبة امتلاء كل مقطع (٤ مقاطع بين ٥ صلوات): من وقت الصلاة إلى وقت التي تليها
+// نسبة امتلاء كل مقطع بين صلاتين متتاليتين: من وقت الصلاة إلى وقت التي تليها
 function segmentFills(k, tl) {
   const t = todayKey();
-  if (k < t) return [1, 1, 1, 1];
-  if (k > t) return [0, 0, 0, 0];
+  const rail = tl.rail || PRAYERS;
+  if (k < t) return rail.slice(1).map(() => 1);
+  if (k > t) return rail.slice(1).map(() => 0);
   const now = Date.now();
-  return PRAYERS.slice(0, -1).map((pid, i) => {
-    const a = tl.times[pid], b = tl.times[PRAYERS[i + 1]];
-    if (!a || !b) return tl.state[PRAYERS[i + 1]] === 'past' || tl.state[PRAYERS[i + 1]] === 'now' ? 1 : 0;
+  return rail.slice(0, -1).map((pid, i) => {
+    const a = tl.times[pid], b = tl.times[rail[i + 1]];
+    if (!a || !b) return tl.state[rail[i + 1]] === 'past' || tl.state[rail[i + 1]] === 'now' ? 1 : 0;
     return Math.max(0, Math.min(1, (now - a) / (b - a)));
   });
 }

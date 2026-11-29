@@ -968,3 +968,125 @@ select.text-input { appearance: auto; padding: 0 12px; font-size: 16px; }
 .pd.off i { opacity: .4; animation: none; }
 .pd:active i { transform: scale(.9); }
 @media (prefers-reduced-motion: reduce) { .pd.t-now i { animation: none; } }
+
+/* ---------- خط الصلوات: عدد الصلوات متغيّر (٥، أو ٦ مع الضحى) ---------- */
+.hp-dots { grid-template-columns: repeat(var(--n, 5), 1fr); }
+.hp-seg { width: calc(100% / var(--n, 5) - var(--pd) - 6px); }
+.hp-track.six { --pd: 38px; }
+.hp-track.six .pd span { font-size: 11.5px; }
+.hp-track.six .pd small { font-size: 10.5px; }
+@media (max-width: 420px) {
+  .hp-track.six { --pd: 31px; }
+  .hp-track.six .pd i svg { width: 16px; height: 16px; }
+}
+
+/* ---------- المؤشرات: الفترات والمقارنات ---------- */
+.period-seg { margin-bottom: 12px; }
+
+.trend { margin: 2px 0 8px; }
+.tb-plot { position: relative; display: flex; gap: 6px; height: 160px; }
+.tb {
+  flex: 1; min-width: 0; border: 0; background: none; padding: 0; color: inherit;
+  display: flex; flex-direction: column; align-items: center; gap: 4px;
+}
+.tb-val { height: 14px; font-size: 11px; color: var(--muted); line-height: 14px; }
+.tb-col {
+  flex: 1; width: 100%; max-width: 36px; display: flex; align-items: flex-end;
+  background: var(--fill); border-radius: 8px; overflow: hidden;
+}
+.tb-col i { display: block; width: 100%; background: color-mix(in srgb, var(--tint) 42%, transparent); border-radius: 8px 8px 0 0; transition: height .45s var(--ease-out, ease); }
+.tb.on .tb-col i { background: var(--accent); }
+.tb.on .tb-val, .tb.on .tb-lab { color: var(--text); font-weight: 700; }
+.tb.empty .tb-col { opacity: .5; }
+.tb-lab { height: 16px; font-size: 11px; line-height: 16px; color: var(--muted); white-space: nowrap; }
+.tb:active .tb-col { transform: scale(.96); }
+.tb-avg {
+  position: absolute; inset-inline: 0; height: 0; pointer-events: none; z-index: 1;
+  border-top: 1.5px dashed color-mix(in srgb, var(--text) 45%, transparent);
+}
+.trend-note b { color: var(--text); }
+
+.cmp { display: grid; }
+.cmp-row {
+  display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 1fr) 58px;
+  gap: 8px; align-items: center; padding: 10px 0; border-bottom: .5px solid var(--sep); font-size: 14px;
+}
+.cmp-row:last-child { border-bottom: 0; }
+.cmp-row > :nth-child(n+2) { text-align: center; }
+.cmp-head { font-size: 12px; color: var(--muted); padding-top: 0; }
+.cmp-row b { font-weight: 700; }
+.cmp-prev { color: var(--muted); }
+.cmp + .note { margin-top: 10px; }
+
+.hbars { display: grid; gap: 10px; margin-top: 16px; }
+.panel h3 + .hbars { margin-top: 0; }
+.hbar { display: grid; grid-template-columns: 92px minmax(0, 1fr) 40px 52px; gap: 10px; align-items: center; font-size: 13.5px; }
+.hbar > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hbar .meter { height: 8px; }
+.hbar b { text-align: end; font-weight: 600; }
+
+.insight { margin: 12px 0 0; font-size: 14px; }
+.done-mark { color: var(--good); font-weight: 700; }
+.miss-mark { color: var(--muted); }
+
+@media (max-width: 380px) {
+  .cmp-row { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr) 50px; gap: 6px; font-size: 13px; }
+  .hbar { grid-template-columns: 84px minmax(0, 1fr) 38px 46px; gap: 6px; }
+  .tb-plot { gap: 4px; }
+}
+
+/* أسهم التنقل داخل لوحة الاتجاه */
+.trend-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 12px; }
+.trend-head h3 { margin: 0; }
+.trend-arrows { display: flex; gap: 6px; }
+.mini-arrow {
+  width: 34px; height: 34px; border-radius: 50%; border: 0; padding: 0 0 2px;
+  background: var(--fill); color: var(--tint); font-size: 20px; line-height: 1;
+  display: grid; place-items: center;
+}
+.mini-arrow:disabled { opacity: .3; cursor: default; }
+.mini-arrow:active:not(:disabled) { transform: scale(.92); }
+
+/* ---------- البنود المستهدفة: أقسام تُفتح وتُقفل ---------- */
+.targets-sum { display: flex; justify-content: space-between; font-size: 14px; margin: 2px 0 8px; }
+.targets-sum b { color: var(--tint); font-size: 16px; }
+.targets-meter { height: 6px; margin-bottom: 6px; }
+.tsec { border-bottom: .5px solid var(--sep); }
+.tsec:last-child { border-bottom: 0; }
+.tsec-head { display: flex; align-items: center; gap: 10px; min-height: 54px; }
+.tsec-title {
+  flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px;
+  border: 0; background: none; padding: 10px 0; color: var(--text); text-align: start;
+  font-size: 16px; font-weight: 600;
+}
+.tsec-title svg { width: 18px; height: 18px; flex: none; fill: none; stroke: var(--muted); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; transition: transform .2s; }
+.tsec.open .tsec-title svg { transform: rotate(-90deg); }
+.tsec-title small { display: block; font-size: 12px; font-weight: 400; color: var(--muted); }
+.tsec-count { min-width: 42px; text-align: center; font-size: 13px; color: var(--muted); }
+.tsec-count.full { color: var(--good); font-weight: 600; }
+.sec-switch {
+  position: relative; width: 51px; height: 31px; flex: none; border: 0; padding: 0;
+  border-radius: 999px; background: var(--fill); transition: background .2s;
+}
+.sec-switch::after {
+  content: ""; position: absolute; top: 2px; inset-inline-start: 2px; width: 27px; height: 27px; border-radius: 50%;
+  background: #fff; box-shadow: 0 2px 6px rgba(0, 0, 0, .18); transition: transform .22s cubic-bezier(.3, .7, .3, 1);
+}
+.sec-switch.on { background: var(--accent); }
+.sec-switch.on::after { transform: translateX(-20px); }
+.sec-switch.part { background: color-mix(in srgb, var(--accent) 45%, var(--fill)); }
+.sec-switch.part::after { transform: translateX(-10px); }
+html[dir="ltr"] .sec-switch.on::after { transform: translateX(20px); }
+html[dir="ltr"] .sec-switch.part::after { transform: translateX(10px); }
+.sec-switch:focus-visible { outline: 2px solid var(--tint); outline-offset: 2px; }
+.tsec-items { padding-inline-start: 26px; padding-bottom: 6px; }
+.tsec-items .check-row { font-size: 15px; }
+.tsec-items .check-row.off > span { color: var(--muted); }
+
+/* بنود القسم: خلفية مميزة عن رأس القسم */
+.tsec-items {
+  padding: 2px 14px 2px 12px; margin: 0 0 12px;
+  background: color-mix(in srgb, var(--tint) 7%, var(--fill));
+  border-radius: 12px;
+}
+.tsec-items .check-row { border-bottom-color: color-mix(in srgb, var(--sep) 80%, transparent); }
