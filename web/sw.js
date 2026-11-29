@@ -4,9 +4,9 @@
  * - الخطوط ومكتبة Supabase: من المحفوظ فوراً مع تحديثها في الخلفية.
  * - طلبات Supabase نفسها (الدخول والمزامنة): لا تُخزَّن أبداً.
  */
-const CACHE = 'rafiq-v1';
+const CACHE = 'rafiq-v2';
 const SHELL = [
-  './', 'index.html', 'styles.css', 'app.js', 'auth.js', 'sync.js', 'manifest.webmanifest',
+  './', 'index.html', 'styles.css', 'app.js', 'auth.js', 'sync.js', 'notify.js', 'manifest.webmanifest',
   'icons/rafiq-symbol.svg', 'icons/rafiq-app-icon.svg', 'icons/pattern-arches.svg',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png',
 ];
@@ -54,4 +54,18 @@ self.addEventListener('fetch', e => {
         || Response.error();
     }));
   }
+});
+
+// الضغط على تنبيه: نفتح التطبيق (أو نُظهره إن كان مفتوحاً) ونقفز للبند المقصود
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  const data = e.notification.data || {};
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(list => {
+    const win = list.find(w => 'focus' in w);
+    if (win) {
+      win.postMessage({ type: 'rafiq-notice', data });
+      return win.focus();
+    }
+    return self.clients.openWindow('./');
+  }));
 });

@@ -185,6 +185,11 @@ function normalize(s) {
     theme: 'auto',
     palette: 'sakina',
   }, s.settings || {});
+  // التذكيرات: التفضيلات تُزامَن مع الحساب (سجل ما أُرسل يبقى على الجهاز — انظر notify.js)
+  s.settings.notify = Object.assign({ level: 'balanced', quietFrom: 23, cap: 6 }, s.settings.notify || {});
+  s.settings.notify.types = Object.assign(
+    { prayerTime: false, prayerLog: true, adhkar: true, nawafil: false, missed: true },
+    s.settings.notify.types || {});
   s.days = s.days && typeof s.days === 'object' ? s.days : {};
   s.session = s.session && s.session.user ? s.session : null;
   if (!s.startDate) s.startDate = todayKey();
@@ -957,7 +962,7 @@ function cardHTML(it, day) {
 
   switch (it.type) {
     case 'check':
-      return `<button class="${cls}" data-act="check" data-id="${it.id}" aria-pressed="${done}">
+      return `<button class="${cls}" id="card-${it.id}" data-act="check" data-id="${it.id}" aria-pressed="${done}">
         <span class="name">${it.name}${off}</span><span class="tick">${TICK}</span></button>`;
 
     case 'prayer':
@@ -1570,6 +1575,8 @@ function renderSettings() {
 
   ${prayerSettingsPanel()}
 
+  ${typeof notifySettingsPanel === 'function' ? notifySettingsPanel() : ''}
+
   <div class="panel"><h3>المظهر</h3>
     <div class="seg wide" role="group" aria-label="المظهر">${themes}</div>
   </div>
@@ -1706,6 +1713,7 @@ document.addEventListener('click', e => {
     case 'prayer': {
       const v = el.dataset.val;
       setVal(k, id, getDay(k).v[id] === v ? null : v);
+      if (getDay(k).v[id] && typeof maybeAskNotify === 'function') setTimeout(maybeAskNotify, 700);
       break;
     }
     case 'step': {
@@ -1882,6 +1890,15 @@ document.addEventListener('click', e => {
       save();
       break;
     }
+    case 'notify-level':
+      setNotifyLevel(el.dataset.val);
+      break;
+    case 'notify-enable':
+      enableNotifyFromSettings();
+      return;
+    case 'notify-test':
+      testNotify();
+      return;
     case 'theme':
       S.settings.theme = el.dataset.val;
       save();

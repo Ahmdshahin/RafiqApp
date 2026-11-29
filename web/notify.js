@@ -1,0 +1,371 @@
+'use strict';
+/*
+ * رفيق — التذكيرات (المرحلة الأولى)
+ * - تعمل والتطبيق مفتوح، أو في الخلفية على الكمبيوتر وأندرويد. التذكير والتطبيق مقفول تماماً
+ *   يحتاج سيرفر (Web Push) وهو المرحلة الثانية.
+ * - التفضيلات (المستوى، الأنواع، ساعات الهدوء، الحد اليومي) في S.settings.notify وتُزامَن مع الحساب.
+ * - سجل ما أُرسل، وحالة «سألناك عن الإذن» تبقى على هذا الجهاز فقط (rafiq.notify.<id>) ولا تُرفع.
+ * - المخطِّط dueReminders() دالة خالصة تقريباً: تأخذ الوقت والمواقيت والسجل وتُرجع ما حان،
+ *   والمُرسِل tickNotify() يعرضه: بانر داخل التطبيق إن كان ظاهراً، وإلا تنبيه نظام إن سُمح به.
+ *
+ * يعتمد على من app.js: S, save, render, todayKey, addDays, getDay, BY_ID, PRAYERS, counts, isDone,
+ * prayerTimesFor, addressName, toast, esc, DUHA_AFTER_SUNRISE_MIN, view, cur, Sync.
+ */
+const MIN = 60000;
+
+const NOTIFY_LEVELS = {
+  quiet: { prayerTime: false, prayerLog: true, adhkar: false, nawafil: false, missed: false },
+  balanced: { prayerTime: false, prayerLog: true, adhkar: true, nawafil: false, missed: true },
+  close: { prayerTime: true, prayerLog: true, adhkar: true, nawafil: true, missed: true },
+  off: { prayerTime: false, prayerLog: false, adhkar: false, nawafil: false, missed: false },
+};
+const NOTIFY_LEVEL_NAMES = [['quiet', 'هادئ'], ['balanced', 'متوازن'], ['close', 'رفيق قريب'], ['off', 'إيقاف']];
+const NOTIFY_LEVEL_DESC = {
+  quiet: 'تذكير بتسجيل الصلاة فقط.',
+  balanced: 'تسجيل الصلاة، والأذكار، ورسالة لطيفة لو فاتك يوم.',
+  close: 'كل التذكيرات: دخول وقت الصلاة، والتسجيل، والأذكار، والضحى والوتر.',
+  off: 'لا تذكيرات.',
+  custom: 'اختيارك الخاص.',
+};
+const NOTIFY_TYPES = [
+  ['prayerTime', 'دخول وقت الصلاة', 'مع الأذان حسب موقعك'],
+  ['prayerLog', 'تسجيل الصلاة', 'بعد الأذان بحوالي 25 دقيقة، لو لسه ما سجّلتها'],
+  ['adhkar', 'أذكار الصباح والمساء', 'بعد الشروق، وبعد العصر'],
+  ['nawafil', 'الضحى والوتر', 'في وقتهما، لو من بنودك المستهدفة'],
+  ['missed', 'يوم ما اتسجّلش', 'رسالة واحدة صباح اليوم التالي'],
+];
+const PRAYER_LABEL = { fajr: 'الفجر', dhuhr: 'الظهر', asr: 'العصر', maghrib: 'المغرب', isha: 'العشاء' };
+
+/* ---------- إذن التنبيهات (مع فحص الدعم: آيفون بلا إضافة للشاشة الرئيسية لا يدعمها) ---------- */
+function notifSupported() {
+  return 'Notification' in window && 'serviceWorker' in navigator && window.isSecureContext;
+}
+function notifPermission() {
+  return notifSupported() ? Notification.permission : 'unsupported';
+}
+function requestNotifPermission() {
+  return Notification.requestPermission();
+}
+
+/* ---------- مخزن الجهاز: السجل وحالة السؤال ---------- */
+const notifyKey = () => 'rafiq.notify.' + (S.session ? S.session.user.id : 'anon');
+function notifyStore() {
+  let s = null;
+  try { s = JSON.parse(localStorage.getItem(notifyKey())); } catch (e) { s = null; }
+  if (!s || typeof s !== 'object') s = {};
+  s.log = s.log && typeof s.log === 'object' ? s.log : {};
+  return s;
+}
+function saveNotifyStore(s) {
+  const keep = new Set([todayKey(), addDays(todayKey(), -1)]);   // نحتفظ بسجل يومين فقط
+  for (const k of Object.keys(s.log)) if (!keep.has(k)) delete s.log[k];
+  try { localStorage.setItem(notifyKey(), JSON.stringify(s)); } catch (e) { /* المساحة ممتلئة */ }
+}
+
+/* ---------- المواقيت ---------- */
+function notifyTimes(k) {
+  const pt = prayerTimesFor(k);
+  if (!pt || !pt.sunrise) return null;
+  return { ...pt, duha: new Date(pt.sunrise.getTime() + DUHA_AFTER_SUNRISE_MIN * MIN) };
+}
+
+// ساعات الهدوء: من الساعة المختارة حتى الفجر (تعبر منتصف الليل)
+function inQuietHours(now, pt, quietFrom) {
+  if (quietFrom === null || quietFrom === '' || quietFrom === undefined) return false;
+  if (now < pt.fajr) return true;
+  const from = Number(quietFrom);
+  if (from < 12) return false;          // من منتصف الليل (أو بعده) حتى الفجر فقط
+  const start = new Date(now); start.setHours(from, 0, 0, 0);
+  return now >= start;
+}
+
+/* ---------- المخطِّط: ما الذي حان الآن؟ ---------- */
+// now: Date · log: سجل اليوم {id: وقت} · pt: مواقيت اليوم · synced: هل وصلت بيانات الحساب
+function dueReminders(now, log, pt, synced) {
+  const nset = S.settings.notify;
+  if (!nset || nset.level === 'off' || !pt) return [];
+  const types = nset.types || {};
+  const k = todayKey(), day = getDay(k);
+  const u = S.session ? S.session.user : null;
+  const nm = u ? addressName(u) : '';
+  const ya = nm ? ` يا ${nm}` : '';
+  const t = ms => new Date(ms);
+  const out = [];
+  const add = (type, id, at, until, title, body, extra) => {
+    if (!types[type] || log[id]) return;
+    if (now < at || now > until) return;
+    out.push({ id, type, at, title, body, ...extra });
+  };
+
+  PRAYERS.forEach((pid, i) => {
+    const it = BY_ID[pid];
+    if (!counts(it, k, day)) return;               // غير مستهدفة، أو يوم عذر
+    const at = pt[pid];
+    const next = PRAYERS[i + 1] ? pt[PRAYERS[i + 1]] : t(at.getTime() + 4 * 60 * MIN);
+    const end = pid === 'fajr' ? pt.sunrise : next;
+    add('prayerTime', `time-${pid}`, at, t(at.getTime() + 20 * MIN),
+      `دخل وقت ${PRAYER_LABEL[pid]}`, `ربنا يتقبّل منك${ya}.`, { card: pid });
+    if (synced && !day.v[pid]) {
+      add('prayerLog', `log-${pid}`, t(at.getTime() + 25 * MIN), end,
+        `صلّيت ${PRAYER_LABEL[pid]}؟`, 'سجّلها بضغطة عشان يكمل يومك.', { card: pid, action: 'سجّل' });
+    }
+  });
+
+  if (synced) {
+    const due = id => { const it = BY_ID[id]; return it && counts(it, k, day) && !isDone(it, day.v[id]); };
+    if (due('morning')) add('adhkar', 'adhkar-morning', t(pt.sunrise.getTime() + 20 * MIN), pt.dhuhr,
+      `صباح الخير${ya}`, 'أذكار الصباح مستنياك — خمس دقايق تحفظ يومك.', { card: 'morning', action: 'افتح' });
+    if (due('evening')) add('adhkar', 'adhkar-evening', t(pt.asr.getTime() + 30 * MIN), pt.maghrib,
+      'أذكار المساء', `قبل المغرب، خد دقايق لأذكار المساء${ya}.`, { card: 'evening', action: 'افتح' });
+    if (due('duha')) add('nawafil', 'duha', t(pt.duha.getTime() + 30 * MIN), t(pt.dhuhr.getTime() - 15 * MIN),
+      'صلاة الضحى', 'دخل وقت الضحى — ركعتين يكفوا.', { card: 'duha', action: 'افتح' });
+    const nightAt = t(pt.isha.getTime() + 90 * MIN), nightEnd = t(pt.isha.getTime() + 5 * 60 * MIN);
+    if (due('witr')) add('nawafil', 'witr', nightAt, nightEnd,
+      'الوتر قبل النوم', `اختم يومك بركعة وتر${ya}.`, { card: 'witr', action: 'افتح' });
+    else if (due('qiyam')) add('nawafil', 'qiyam', nightAt, nightEnd,
+      'قيام الليل', `ركعتين في جوف الليل${ya}، ولو قليل.`, { card: 'qiyam', action: 'افتح' });
+
+    // يوم ما اتسجّلش: رسالة واحدة صباح اليوم التالي
+    const y = addDays(k, -1), yd = getDay(y);
+    if (y >= S.startDate && !Object.keys(yd.v || {}).length && !yd.excuse && !yd.travel) {
+      const eight = new Date(now); eight.setHours(8, 0, 0, 0);
+      const one = new Date(now); one.setHours(13, 0, 0, 0);   // رسالة صباحية فقط
+      const at = new Date(Math.max(pt.fajr.getTime() + 60 * MIN, eight.getTime()));
+      add('missed', `missed-${y}`, at, one,
+        `وحشتنا امبارح${ya}`, 'لو صلّيت وما سجّلتش، تقدر تسجّل يوم امبارح دلوقتي.', { day: y, action: 'سجّل امبارح' });
+    }
+  }
+
+  return out.filter(r => !inQuietHours(now, pt, nset.quietFrom)).sort((a, b) => a.at - b.at);
+}
+
+/* ---------- المُرسِل ---------- */
+let notifyLastTick = 0;
+function tickNotify() {
+  if (!S.session || document.body.classList.contains('onboarding')) return;
+  const nset = S.settings.notify;
+  if (!nset || nset.level === 'off') return;
+  const now = new Date(), k = todayKey();
+  const pt = notifyTimes(k);
+  if (!pt) return;
+  const store = notifyStore();
+  const log = store.log[k] || (store.log[k] = {});
+  // ننتظر أول مزامنة قبل التذكيرات المبنية على التسجيل (على جهاز جديد لم تصل البيانات بعد)
+  const synced = Sync.state.at > 0 || ['offline', 'setup', 'error'].includes(Sync.state.status);
+  let due = dueReminders(now, log, pt, synced);
+  const catchUp = now - notifyLastTick > 5 * MIN;   // أول فحص بعد فتح التطبيق أو غياب طويل
+  notifyLastTick = now.getTime();
+  if (!due.length) return;
+  // عند الفتح: تذكير واحد فقط (الأحدث)، والباقي يُعتبر فائتاً بهدوء
+  if (catchUp && due.length > 1) { due.slice(0, -1).forEach(r => { log[r.id] = 'skip'; }); due = due.slice(-1); }
+  let sent = Object.values(log).filter(v => v !== 'skip').length;
+  for (const r of due) {
+    if (sent >= Number(nset.cap || 6)) { log[r.id] = 'skip'; continue; }
+    if (deliverReminder(r)) { log[r.id] = Date.now(); sent++; }
+  }
+  saveNotifyStore(store);
+}
+
+// يُرجع true إن عُرض التذكير؛ false إن لم يمكن الآن (التطبيق في الخلفية بلا إذن) فينتظر
+function deliverReminder(r) {
+  if (document.visibilityState === 'visible') { showNotice(r); return true; }
+  if (notifPermission() !== 'granted') return false;
+  navigator.serviceWorker.ready.then(reg => reg.showNotification(r.title, {
+    body: r.body, tag: r.id, dir: 'rtl', lang: 'ar',
+    icon: 'icons/icon-192.png', badge: 'icons/icon-192.png',
+    data: { card: r.card || null, day: r.day || null },
+  })).catch(() => { /* لا شيء */ });
+  return true;
+}
+
+/* ---------- البانر داخل التطبيق (خارج #main حتى لا يمسحه render) ---------- */
+function noticeEl() {
+  let el = document.getElementById('notice');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'notice';
+    el.className = 'notice';
+    el.setAttribute('role', 'status');
+    el.setAttribute('aria-live', 'polite');
+    document.body.appendChild(el);
+    el.addEventListener('click', e => {
+      const b = e.target.closest('[data-notice]');
+      if (!b) return;
+      if (b.dataset.notice === 'go') openFromNotice(el._data || {});
+      hideNotice();
+    });
+  }
+  return el;
+}
+function showNotice(r) {
+  const el = noticeEl();
+  el._data = { card: r.card || null, day: r.day || null };
+  el.innerHTML = `
+    <span class="notice-mark" aria-hidden="true">ر</span>
+    <div class="notice-body"><b>${esc(r.title)}</b><span>${esc(r.body)}</span></div>
+    <div class="notice-actions">
+      ${r.card || r.day ? `<button class="notice-go" data-notice="go">${esc(r.action || 'افتح')}</button>` : ''}
+      <button class="notice-x" data-notice="close" aria-label="إغلاق">×</button>
+    </div>`;
+  el.classList.add('show');
+  clearTimeout(showNotice._t);
+  showNotice._t = setTimeout(hideNotice, 15000);
+}
+function hideNotice() {
+  const el = document.getElementById('notice');
+  if (el) el.classList.remove('show');
+}
+// يفتح اليوم المناسب ويقفز لكارت البند
+function openFromNotice(data) {
+  view = 'today';
+  cur = data.day || todayKey();
+  render();
+  window.scrollTo(0, 0);
+  if (!data.card) return;
+  setTimeout(() => {
+    const card = document.getElementById('card-' + data.card);
+    if (card) { card.scrollIntoView({ behavior: 'smooth', block: 'center' }); card.classList.add('flash'); setTimeout(() => card.classList.remove('flash'), 1200); }
+  }, 60);
+}
+
+/* ---------- سؤال الإذن في وقته: بعد تسجيل صلاة ---------- */
+function maybeAskNotify() {
+  if (!S.session || notifPermission() !== 'default') return;
+  const nset = S.settings.notify;
+  if (nset && nset.level === 'off') return;
+  const store = notifyStore();
+  if (store.asked && (store.asked.state !== 'later' || Date.now() - store.asked.at < 7 * 24 * 60 * MIN)) return;
+  let el = document.getElementById('notify-ask');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'notify-ask';
+    el.className = 'notify-ask';
+    el.setAttribute('role', 'dialog');
+    el.setAttribute('aria-label', 'تفعيل التذكيرات');
+    document.body.appendChild(el);
+    el.addEventListener('click', e => {
+      const b = e.target.closest('[data-ask]');
+      if (!b) return;
+      const st = notifyStore();
+      if (b.dataset.ask === 'yes') {
+        // الطلب داخل الضغطة نفسها (شرط المتصفحات)
+        requestNotifPermission().then(p => {
+          st.asked = { state: p, at: Date.now() };
+          saveNotifyStore(st);
+          toast(p === 'granted' ? 'تمام، هفكّرك بإذن الله.' : 'تقدر تفعّل التذكيرات بعدين من الإعدادات.');
+          if (view === 'settings') render();
+        }).catch(() => {});
+      } else {
+        st.asked = { state: 'later', at: Date.now() };
+        saveNotifyStore(st);
+      }
+      el.classList.remove('show');
+    });
+  }
+  el.innerHTML = `
+    <b>تحب أفكّرك بالصلاة الجاية؟</b>
+    <p>هفكّرك بلطف بمواعيد الصلاة والأذكار، وتقدر تتحكم في كل ده من الإعدادات.</p>
+    <div class="notify-ask-actions">
+      <button class="primary" data-ask="yes">نعم، فكّرني</button>
+      <button class="btn-ghost" data-ask="later">مش دلوقتي</button>
+    </div>`;
+  el.classList.add('show');
+}
+
+/* ---------- قسم الإعدادات ---------- */
+function notifyLevelOf(types) {
+  for (const [lv, preset] of Object.entries(NOTIFY_LEVELS)) {
+    if (Object.keys(preset).every(t => !!types[t] === preset[t])) return lv;
+  }
+  return 'custom';
+}
+
+function notifySettingsPanel() {
+  const n = S.settings.notify;
+  const perm = notifPermission();
+  const status = {
+    granted: ['on', 'مفعّلة على هذا الجهاز', ''],
+    default: ['wait', 'تنبيهات النظام غير مفعّلة بعد', '<button class="link-btn" data-act="notify-enable">تفعيل</button>'],
+    denied: ['off', 'مرفوضة من المتصفح — فعّلها من إعدادات الموقع في المتصفح', ''],
+    unsupported: ['off', 'هذا المتصفح لا يدعم تنبيهات النظام — على آيفون أضف رفيق للشاشة الرئيسية أولاً. التذكيرات تظهر داخل التطبيق وهو مفتوح.', ''],
+  }[perm];
+  const levels = NOTIFY_LEVEL_NAMES.map(([v, l]) =>
+    `<button type="button" data-act="notify-level" data-val="${v}" aria-pressed="${n.level === v}">${l}</button>`).join('');
+  const types = n.level === 'off' ? '' : `<div class="set-group">${NOTIFY_TYPES.map(([id, name, desc]) => `
+      <label class="check-row"><span>${name}<small>${desc}</small></span>
+        <span class="switch"><input type="checkbox" data-notify-type="${id}" ${n.types[id] ? 'checked' : ''} aria-label="${name}"><i></i></span></label>`).join('')}
+    </div>
+    <div class="set-group">
+      <label class="field-row"><span>ساعات الهدوء<small>لا تذكيرات من هذا الوقت حتى الفجر</small></span>
+        <select class="text-input select-sm" data-notify="quietFrom">
+          ${[['21', '9 مساءً'], ['22', '10 مساءً'], ['23', '11 مساءً'], ['0', '12 منتصف الليل'], ['', 'بدون']].map(([v, l]) =>
+            `<option value="${v}" ${String(n.quietFrom ?? '') === v ? 'selected' : ''}>${l}</option>`).join('')}
+        </select></label>
+      <label class="field-row"><span>الحد الأقصى يومياً</span>
+        <select class="text-input select-sm" data-notify="cap">
+          ${[3, 6, 10].map(v => `<option value="${v}" ${Number(n.cap) === v ? 'selected' : ''}>${v} تذكيرات</option>`).join('')}
+        </select></label>
+    </div>
+    <div class="btns"><button class="btn" data-act="notify-test">جرّب تنبيه</button></div>`;
+  return `
+  <div class="panel"><h3>التنبيهات</h3>
+    <div class="notify-status ${status[0]}"><span class="dot" aria-hidden="true"></span><span>${status[1]}</span>${status[2]}</div>
+    <div class="seg wide notify-levels" role="group" aria-label="مستوى التذكيرات">${levels}</div>
+    <p class="note notify-desc">${NOTIFY_LEVEL_DESC[n.level] || NOTIFY_LEVEL_DESC.custom}</p>
+    ${types}
+    <p class="note" style="margin-top:10px">في هذه المرحلة تصلك التذكيرات والتطبيق مفتوح، أو في الخلفية على الكمبيوتر وأندرويد. التذكير والتطبيق مقفول تماماً قادم في المرحلة التالية.</p>
+  </div>`;
+}
+
+function setNotifyLevel(level) {
+  if (!NOTIFY_LEVELS[level]) return;
+  S.settings.notify = { ...S.settings.notify, level, types: { ...NOTIFY_LEVELS[level] } };
+  save();
+}
+
+function enableNotifyFromSettings() {
+  if (notifPermission() !== 'default') return;
+  requestNotifPermission().then(p => {
+    const st = notifyStore();
+    st.asked = { state: p, at: Date.now() };
+    saveNotifyStore(st);
+    toast(p === 'granted' ? 'تمام، التنبيهات مفعّلة على هذا الجهاز.' : 'لم تُفعَّل التنبيهات.');
+    render();
+  }).catch(() => {});
+}
+
+function testNotify() {
+  const u = S.session ? S.session.user : null, nm = u ? addressName(u) : '';
+  showNotice({ id: 'test', title: `السلام عليكم${nm ? ' يا ' + nm : ''}`, body: 'كده هتوصلك التذكيرات — بلطف، وفي وقتها.' });
+}
+
+document.addEventListener('change', e => {
+  const el = e.target;
+  if (el.dataset.notifyType) {
+    const types = { ...S.settings.notify.types, [el.dataset.notifyType]: el.checked };
+    S.settings.notify = { ...S.settings.notify, types, level: notifyLevelOf(types) };
+    save();
+    render();
+    return;
+  }
+  if (el.dataset.notify === 'quietFrom') {
+    S.settings.notify = { ...S.settings.notify, quietFrom: el.value === '' ? null : Number(el.value) };
+    save();
+    return;
+  }
+  if (el.dataset.notify === 'cap') {
+    S.settings.notify = { ...S.settings.notify, cap: Number(el.value) || 6 };
+    save();
+  }
+});
+
+/* ---------- التشغيل ---------- */
+// فتح التطبيق من تنبيه النظام
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.addEventListener('message', e => {
+    if (e.data && e.data.type === 'rafiq-notice' && S.session) openFromNotice(e.data.data || {});
+  });
+}
+setInterval(tickNotify, 30000);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') setTimeout(tickNotify, 1500); });
+setTimeout(tickNotify, 4000);
