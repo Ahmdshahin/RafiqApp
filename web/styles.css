@@ -1254,22 +1254,31 @@ html[dir="ltr"] .sec-switch.part::after { transform: translateX(10px); }
 @media (max-width: 360px) { .tab { width: 56px; } }
 
 /* ---------- أداة القبلة ---------- */
-.q-wrap { position: relative; width: min(300px, 82vw); aspect-ratio: 1; margin: 18px auto 6px; }
-.q-dial { width: 100%; height: 100%; display: block; will-change: transform; }
-.q-face { fill: var(--cell); stroke: color-mix(in srgb, var(--tint) 30%, transparent); stroke-width: 2; }
-.q-tick { stroke: color-mix(in srgb, var(--text) 22%, transparent); stroke-width: 1.2; }
-.q-tick-l { stroke: color-mix(in srgb, var(--text) 50%, transparent); stroke-width: 2; stroke-linecap: round; }
-.q-card { font-size: 17px; font-weight: 700; text-anchor: middle; fill: var(--muted); font-family: inherit; }
-.q-north { fill: var(--warn); }
-.q-line { stroke: var(--accent); stroke-width: 4; stroke-linecap: round; }
-.q-kaaba rect { fill: #1d1d1f; stroke: var(--accent); stroke-width: 2; }
-.q-kaaba path { stroke: #d4a24c; stroke-width: 3; }
+.q-wrap { position: relative; width: min(320px, 86vw); aspect-ratio: 1; margin: 14px auto 4px; }
+.q-dial { width: 100%; height: 100%; display: block; will-change: transform; overflow: visible; }
+.q-bezel { fill: var(--cell); stroke: color-mix(in srgb, var(--tint) 22%, transparent); stroke-width: 1.5;
+  filter: drop-shadow(0 6px 18px rgba(0, 0, 0, .08)); transition: stroke .3s, stroke-width .3s; }
+.q-tick { stroke: color-mix(in srgb, var(--text) 18%, transparent); stroke-width: 1.2; }
+.q-tick-l { stroke: color-mix(in srgb, var(--text) 45%, transparent); stroke-width: 2.2; stroke-linecap: round; }
+.q-tick-n { stroke: var(--warn); stroke-width: 3; stroke-linecap: round; }
+.q-num { font-size: 9.5px; text-anchor: middle; fill: var(--muted); font-family: inherit; }
+.q-inner { fill: color-mix(in srgb, var(--tint) 5%, var(--cell)); stroke: color-mix(in srgb, var(--tint) 16%, transparent); stroke-width: 1; }
+.q-star rect, .q-star circle { fill: none; stroke: color-mix(in srgb, var(--tint) 13%, transparent); stroke-width: 1.2; }
+.q-card { font-size: 19px; font-weight: 700; text-anchor: middle; fill: color-mix(in srgb, var(--text) 55%, transparent); font-family: inherit; }
+.q-card.q-north { fill: var(--warn); }
+.q-needle { fill: var(--accent); }
+.q-tail { fill: color-mix(in srgb, var(--text) 18%, transparent); }
+.q-pin { fill: var(--accent); stroke: var(--cell); stroke-width: 3; }
+.q-cube { fill: #17171a; }
+.q-band { stroke: #d9b45a; stroke-width: 2.6; }
+.q-door { fill: #d9b45a; }
 .q-hub { fill: var(--cell); stroke: var(--accent); stroke-width: 3; }
+.q-hub-dot { fill: var(--accent); }
 .q-pointer {                       /* اتجاه أعلى الموبايل (ثابت) */
-  position: absolute; top: -14px; left: 50%; transform: translateX(-50%); z-index: 1;
-  width: 0; height: 0; border-inline: 11px solid transparent; border-top: 16px solid var(--tint);
+  position: absolute; top: -18px; left: 50%; transform: translateX(-50%); z-index: 1;
+  width: 0; height: 0; border-inline: 10px solid transparent; border-top: 15px solid var(--tint);
 }
-.q-wrap.aligned .q-face { stroke: var(--accent); stroke-width: 6; }
+.q-wrap.aligned .q-bezel { stroke: var(--accent); stroke-width: 5; filter: drop-shadow(0 0 14px color-mix(in srgb, var(--accent) 55%, transparent)); }
 .q-wrap.aligned .q-pointer { border-top-color: var(--accent); }
 .q-state { text-align: center; font-size: 18px; font-weight: 700; min-height: 28px; margin: 6px 12px 10px; color: var(--text); }
 .q-wrap.aligned + .q-state { color: var(--accent); }
@@ -1280,3 +1289,4 @@ html[dir="ltr"] .sec-switch.part::after { transform: translateX(10px); }
 .q-stat b { font-size: 26px; font-weight: 700; color: var(--tint); line-height: 1.15; }
 .q-stat span { font-size: 12.5px; color: var(--muted); }
 .q-note { margin: 4px 6px 0; }
+.q-card { paint-order: stroke; stroke: color-mix(in srgb, var(--tint) 5%, var(--cell)); stroke-width: 5px; stroke-linejoin: round; }

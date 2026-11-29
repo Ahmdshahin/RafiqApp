@@ -122,22 +122,40 @@ function enableCompass() {
 
 /* ---------- الشاشة ---------- */
 function qiblaDialSVG(qb) {
-  const C = 130, pt = (r, d) => [C + r * Math.sin(d * Math.PI / 180), C - r * Math.cos(d * Math.PI / 180)];
-  let ticks = '';
+  // القرص 300×300 بمركز (150،150)؛ علامة الكعبة خارج الحلقة حتى لا تغطي الحروف
+  const C = 150, pt = (r, d) => [C + r * Math.sin(d * Math.PI / 180), C - r * Math.cos(d * Math.PI / 180)];
+  const f = n => n.toFixed(1);
+  let ticks = '', nums = '';
   for (let d = 0; d < 360; d += 5) {
-    const long = d % 30 === 0, [x1, y1] = pt(122 - (long ? 14 : 7), d), [x2, y2] = pt(121, d);
-    ticks += `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" class="${long ? 'q-tick-l' : 'q-tick'}"/>`;
+    const major = d % 30 === 0, [x1, y1] = pt(major ? 113 : 119, d), [x2, y2] = pt(125, d);
+    ticks += `<line x1="${f(x1)}" y1="${f(y1)}" x2="${f(x2)}" y2="${f(y2)}" class="${d === 0 ? 'q-tick-n' : major ? 'q-tick-l' : 'q-tick'}"/>`;
+    if (major && d % 90 !== 0) { const [x, y] = pt(102, d); nums += `<text x="${f(x)}" y="${f(y + 3.5)}" class="q-num">${d}</text>`; }
   }
-  const label = (txt, d, cls) => { const [x, y] = pt(94, d); return `<text x="${x.toFixed(1)}" y="${(y + 6).toFixed(1)}" class="${cls}">${txt}</text>`; };
+  const card = (txt, d, cls) => { const [x, y] = pt(74, d); return `<text x="${f(x)}" y="${f(y + 6.5)}" class="q-card${cls ? ' ' + cls : ''}">${txt}</text>`; };
   return `
-    <circle cx="${C}" cy="${C}" r="124" class="q-face"/>
-    ${ticks}
-    ${label('ش', 0, 'q-card q-north')}${label('ق', 90, 'q-card')}${label('ج', 180, 'q-card')}${label('غ', 270, 'q-card')}
-    <g transform="rotate(${qb.toFixed(1)} ${C} ${C})">
-      <line x1="${C}" y1="${C}" x2="${C}" y2="52" class="q-line"/>
-      <g class="q-kaaba"><rect x="${C - 13}" y="20" width="26" height="26" rx="3"/><path d="M${C - 13} 28h26"/></g>
+    <circle cx="${C}" cy="${C}" r="129" class="q-bezel"/>
+    ${ticks}${nums}
+    <circle cx="${C}" cy="${C}" r="91" class="q-inner"/>
+    <g class="q-star">
+      <rect x="${C - 34}" y="${C - 34}" width="68" height="68" rx="4"/>
+      <rect x="${C - 34}" y="${C - 34}" width="68" height="68" rx="4" transform="rotate(45 ${C} ${C})"/>
+      <circle cx="${C}" cy="${C}" r="22"/>
     </g>
-    <circle cx="${C}" cy="${C}" r="7" class="q-hub"/>`;
+    <g transform="rotate(${f(qb)} ${C} ${C})">
+      <path d="M${C} 36 L${C + 7.5} ${C} H${C - 7.5} Z" class="q-needle"/>
+      <path d="M${C - 7.5} ${C} L${C} ${C + 30} L${C + 7.5} ${C} Z" class="q-tail"/>
+    </g>
+    ${card('ش', 0, 'q-north')}${card('ق', 90)}${card('ج', 180)}${card('غ', 270)}
+    <g transform="rotate(${f(qb)} ${C} ${C})">
+      <g class="q-kaaba">
+        <circle cx="${C}" cy="3" r="18" class="q-pin"/>
+        <rect x="${C - 9}" y="-6" width="18" height="18" rx="2.5" class="q-cube"/>
+        <path d="M${C - 9} -1.5h18" class="q-band"/>
+        <rect x="${C + 1.5}" y="4" width="4" height="8" rx="1" class="q-door"/>
+      </g>
+    </g>
+    <circle cx="${C}" cy="${C}" r="11" class="q-hub"/>
+    <circle cx="${C}" cy="${C}" r="3.8" class="q-hub-dot"/>`;
 }
 
 function renderQibla() {
@@ -167,7 +185,7 @@ function renderQibla() {
 
   <div class="q-wrap q-${m}" id="qWrap">
     ${m === 'live' ? '<span class="q-pointer" aria-hidden="true"></span>' : ''}
-    <svg class="q-dial" id="qDial" viewBox="0 0 260 260" role="img" aria-label="بوصلة القبلة: ${deg} درجة من الشمال، نحو ${dir}">${qiblaDialSVG(qb)}</svg>
+    <svg class="q-dial" id="qDial" viewBox="-16 -16 332 332" role="img" aria-label="بوصلة القبلة: ${deg} درجة من الشمال، نحو ${dir}">${qiblaDialSVG(qb)}</svg>
   </div>
   <p class="q-state" id="qState" role="status" aria-live="polite">${esc(stateText)}</p>
   ${m === 'need-permission' ? '<button class="primary q-enable" data-qibla="enable">تفعيل البوصلة</button>' : ''}
