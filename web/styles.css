@@ -941,3 +941,30 @@ select.text-input { appearance: auto; padding: 0 12px; font-size: 16px; }
 @media (prefers-reduced-transparency: reduce) {
   .tabbar { background: var(--cell); -webkit-backdrop-filter: none; backdrop-filter: none; }
 }
+
+/* ============================================================
+ * خط الصلوات — اللون للحالة الزمنية فقط (التسجيل يظهر في الكروت)
+ *  ١) انقضى وقتها: دائرة ملوّنة بالكامل
+ *  ٢) حان وقتها (أو الأقرب بعد الشروق): حدود الدائرة فقط ملوّنة
+ *  ٣) لم يحن وقتها: بلا تلوين
+ * ============================================================ */
+.pd i, .pd.on i, .pd.qada i {
+  background: var(--hero); border: 2px solid color-mix(in srgb, var(--on-hero) 22%, transparent); border-style: solid;
+  color: color-mix(in srgb, var(--on-hero) 55%, transparent); opacity: 1; box-shadow: none; animation: none; transform: none;
+}
+.pd span, .pd small, .pd.on span, .pd.on small, .pd.qada span, .pd.qada small { opacity: .6; }
+
+.pd.t-past i { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.pd.t-past span, .pd.t-past small { opacity: 1; }
+
+.pd.t-now i, .pd.t-next i { background: var(--hero); border-color: var(--accent); color: var(--accent); }
+.pd.t-now i { animation: nowPulse 2.4s ease-in-out infinite; }
+.pd.t-now span, .pd.t-next span { color: var(--accent); font-weight: 700; opacity: 1; }
+.pd.t-now small, .pd.t-next small { opacity: 1; font-weight: 600; }
+
+/* لم يحن وقتها: شكل واحد سواء سُجّلت أم لا */
+.pd.t-up i { opacity: 1; }
+.pd.t-up span, .pd.t-up small { opacity: .6; }
+.pd.off i { opacity: .4; animation: none; }
+.pd:active i { transform: scale(.9); }
+@media (prefers-reduced-motion: reduce) { .pd.t-now i { animation: none; } }

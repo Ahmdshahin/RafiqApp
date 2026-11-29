@@ -832,9 +832,10 @@ function renderToday() {
     const timeState = tl.state[pid] || 'none';
     const rec = excused ? 'off' : v === 'qada' ? 'qada' : v ? 'on' : '';
     const tm = tl.times[pid] && FMT_TIME ? FMT_TIME.format(tl.times[pid]) : '';
-    const stateTxt = excused ? 'معذور' : v === 'qada' ? 'قضاء' : v ? 'سُجّلت' : timeState === 'now' ? 'حان وقتها' : timeState === 'up' ? 'لم يحن وقتها' : 'لم تُسجّل';
-    return `<button class="pd t-${timeState} ${rec}" data-act="jump-card" data-id="${pid}" aria-label="${PRAYER_SHORT[pid]}${tm ? ' ' + tm : ''}: ${stateTxt}">
-      <i>${prayerIcon(pid)}</i><span>${timeState === 'now' && !v ? 'الآن' : PRAYER_SHORT[pid]}</span>${tm ? `<small>${tm}</small>` : ''}</button>`;
+    const timeTxt = { past: 'انتهى وقتها', now: 'حان وقتها الآن', next: 'أقرب صلاة قادمة', up: 'لم يحن وقتها' }[timeState] || '';
+    const recTxt = excused ? 'معذور' : v === 'qada' ? 'قضاء' : v ? 'سُجّلت' : 'لم تُسجّل';
+    return `<button class="pd t-${timeState} ${rec}" data-act="jump-card" data-id="${pid}" aria-label="${PRAYER_SHORT[pid]}${tm ? ' ' + tm : ''}: ${[timeTxt, recTxt].filter(Boolean).join('، ')}">
+      <i>${prayerIcon(pid)}</i><span>${PRAYER_SHORT[pid]}</span>${tm ? `<small>${tm}</small>` : ''}</button>`;
   }).join('');
   return `
   <header class="day-head">
@@ -2047,6 +2048,8 @@ function prayerTimeline(k) {
     else if (times[pid] <= now) state[pid] = 'past';
     else state[pid] = 'up';
   }
+  // لا صلاة عليها الدور (بعد الشروق): أقرب صلاة قادمة هي المميّزة
+  if (!current) { const nx = PRAYERS.find(pid => state[pid] === 'up'); if (nx) state[nx] = 'next'; }
   return { times, state, current };
 }
 
