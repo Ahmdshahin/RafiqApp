@@ -1832,3 +1832,60 @@ html[dir="ltr"] .sec-switch.part::after { transform: translateX(10px); }
 .m-row-text.noname b { color: var(--muted); font-weight: 500; }
 .m-noname { font-size: 12px !important; color: var(--muted); }
 .q-map-src a { color: var(--tint); }
+
+/* ============================================================
+ * الحركة بين الشاشات (motion.js)
+ * الأمام يدخل من اليسار في العربية، والرجوع من اليمين، والتبويبات بظهور وارتفاع خفيف.
+ * ============================================================ */
+:root { --m-dur: .42s; --m-shift: 22px; }
+#main.nav-fwd > * { animation: mFwd var(--m-dur) var(--ease-out) both; animation-delay: calc(min(var(--mi, 0), 8) * 28ms); }
+#main.nav-back > * { animation: mBack var(--m-dur) var(--ease-out) both; animation-delay: calc(min(var(--mi, 0), 8) * 22ms); }
+#main.nav-tab > * { animation: mRise var(--m-dur) var(--ease-out) both; animation-delay: calc(min(var(--mi, 0), 8) * 32ms); }
+@keyframes mFwd { from { opacity: 0; transform: translateX(calc(var(--m-shift) * -1)); } to { opacity: 1; transform: none; } }
+@keyframes mBack { from { opacity: 0; transform: translateX(var(--m-shift)); } to { opacity: 1; transform: none; } }
+@keyframes mRise { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+/* الشريط العلوي يثبت مكانه (يتلاشى فقط) حتى لا يقفز زر الرجوع */
+#main.nav-fwd > .topbar, #main.nav-back > .topbar, #main.nav-tab > .topbar { animation-name: mFade; animation-delay: 0s; }
+@keyframes mFade { from { opacity: 0; } to { opacity: 1; } }
+
+/* عناصر القوائم والبطاقات تظهر متتابعة */
+#main[class*="nav-"] .m-item { animation: mItem .5s var(--ease-out) both; animation-delay: calc(90ms + var(--mj, 0) * 34ms); }
+@keyframes mItem { from { opacity: 0; transform: translateY(10px) scale(.985); } to { opacity: 1; transform: none; } }
+
+/* الأشرطة تمتلئ من بداية السطر (اليمين)، والأعمدة من الأسفل */
+#main[class*="nav-"] .meter > i,
+#main[class*="nav-"] .hp-seg > i { transform-origin: right center; animation: mGrowX .9s var(--ease-out) both .15s; }
+#main[class*="nav-"] .spark i { transform-origin: bottom; animation: mGrowY .6s var(--ease-out) both; animation-delay: calc(.2s + var(--si, 0) * 60ms); }
+#main[class*="nav-"] .spark i:nth-child(2) { --si: 1; }
+#main[class*="nav-"] .spark i:nth-child(3) { --si: 2; }
+#main[class*="nav-"] .spark i:nth-child(4) { --si: 3; }
+@keyframes mGrowX { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@keyframes mGrowY { from { transform: scaleY(0); } to { transform: scaleY(1); } }
+
+/* نبضة البطاقة التي تغيّرت بالتفاعل */
+.m-bump { animation: mBump .42s var(--ease-pop); }
+@keyframes mBump { 0% { transform: scale(1); } 35% { transform: scale(.985); } 100% { transform: scale(1); } }
+.tick.on svg, .dk-check svg { animation: mTick .35s var(--ease-pop) both; }
+@keyframes mTick { from { transform: scale(.4); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+
+/* ضغط موحّد للعناصر القابلة للنقر التي لا تملك حركة خاصة */
+.lib-card, .lib-person, .nw-step, .tl-hero, .tl-card, .tl-row, .tl-wide, .hj-ev, .q-sheet-btns button, .zk-clear, .m-row {
+  transition: transform .16s var(--ease-out), background .2s, box-shadow .2s;
+}
+.tl-hero:active, .tl-card:active, .tl-row:active, .tl-wide:active, .m-row:active, .q-sheet-btns button:active { transform: scale(.975); }
+
+/* الشريط السفلي: الأيقونة النشطة ترتفع قليلاً */
+.tab svg { transition: transform .3s var(--ease-pop); }
+.tab[aria-current="page"] svg { transform: translateY(-1px) scale(1.06); }
+.tab:active svg { transform: scale(.88); }
+
+@media (prefers-reduced-motion: reduce) {
+  #main[class*="nav-"] > *, #main[class*="nav-"] .m-item, #main[class*="nav-"] .meter > i, #main[class*="nav-"] .hp-seg > i,
+  #main[class*="nav-"] .spark i, .m-bump, .tick.on svg, .dk-check svg { animation: none !important; }
+  .tab svg { transition: none; transform: none !important; }
+}
+@media (max-width: 600px) {
+  .tab[aria-current="page"]::after { animation: mDot .4s var(--ease-pop) both; }
+}
+@keyframes mDot { from { transform: scale(0); } to { transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) { .tab[aria-current="page"]::after { animation: none; } }
