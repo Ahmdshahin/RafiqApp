@@ -63,6 +63,47 @@ async function fetchOverpass(q) {
   }
   throw lastErr || new Error('overpass');
 }
+// الاسم: نجرب كل حقول الاسم في OpenStreetMap، ونتجاهل «الأسماء» التي هي أرقام فقط (أخطاء إدخال)
+const NAME_KEYS = ['name:ar', 'name', 'official_name:ar', 'official_name', 'alt_name:ar', 'alt_name', 'old_name:ar', 'old_name', 'name:en'];
+function mosqueName(t) {
+  for (const k of NAME_KEYS) {
+    const v = (t[k] || '').trim();
+    if (v.length >= 2 && !/^[\d\s\-.#/٠-٩]+$/.test(v)) return v;
+  }
+  return '';
+}
+const DIRS8 = ['شمالاً', 'شمال شرقي', 'شرقاً', 'جنوب شرقي', 'جنوباً', 'جنوب غربي', 'غرباً', 'شمال غربي'];
+function dirWord(lat1, lng1, lat2, lng2) {
+  const r = d => d * Math.PI / 180;
+  const y = Math.sin(r(lng2 - lng1)) * Math.cos(r(lat2));
+  const x = Math.cos(r(lat1)) * Math.sin(r(lat2)) - Math.sin(r(lat1)) * Math.cos(r(lat2)) * Math.cos(r(lng2 - lng1));
+  const b = (Math.atan2(y, x) * 180 / Math.PI + 360) % 360;
+  return DIRS8[Math.round(b / 45) % 8];
+}
+// العنوان المعروض: الاسم، أو الشارع، أو وصف عام
+const mosqueTitle = m => m.name || (m.street ? `مسجد · ${m.street}` : m.near ? `مسجد · ${m.near}` : 'مسجد بلا اسم مسجّل');
+const mosqueMeta = m => [fmtDist(m.d), walkText(m.d), m.dir].filter(Boolean).join(' · ');
+
+// للمسجد بلا اسم ولا شارع: نسأل Nominatim (OpenStreetMap) عن أقرب شارع عند اختياره فقط — في الذاكرة، لا يُحفظ
+const nearPending = new Set();
+async function lookupNear(m) {
+  if (m.name || m.street || m.near !== undefined || nearPending.has(m.id)) return;
+  nearPending.add(m.id);
+  try {
+    const res = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=17&accept-language=ar&lat=${m.lat.toFixed(6)}&lon=${m.lng.toFixed(6)}`);
+    const j = res.ok ? await res.json() : null;
+    const a = (j && j.address) || {};
+    const road = a.road || a.pedestrian || a.footway || '', area = a.neighbourhood || a.quarter || a.suburb || '';
+    m.near = road ? [road, area].filter(Boolean).join('، ') : area ? `منطقة ${area}` : '';
+  } catch (e) { m.near = ''; }
+  finally { nearPending.delete(m.id); }
+  if (view === 'tools' && toolState.open === 'mosque' && m.near) {
+    const row = document.querySelector(`.m-row[data-mosque="${CSS.escape(m.id)}"] .m-row-text b`);
+    if (row) row.textContent = mosqueTitle(m);
+    if (mosqueState.selected === m.id) { const card = document.getElementById('mSel'); if (card) card.outerHTML = selectedMosqueHTML(); }
+  }
+}
+
 function parseMosques(data, lat, lng) {
   const seen = new Set(), out = [];
   for (const e of (data && data.elements) || []) {
@@ -72,7 +113,8 @@ function parseMosques(data, lat, lng) {
     if (seen.has(id) || typeof la !== 'number' || typeof ln !== 'number') continue;
     seen.add(id);
     const t = e.tags || {};
-    out.push({ id, lat: la, lng: ln, name: t['name:ar'] || t.name || '', d: distM(lat, lng, la, ln) });
+    const street = (t['addr:street'] || '').trim();
+    out.push({ id, lat: la, lng: ln, name: mosqueName(t), street, dir: dirWord(lat, lng, la, ln), d: distM(lat, lng, la, ln) });
   }
   return out.sort((a, b) => a.d - b.d).slice(0, MOSQUE_MAX);
 }
@@ -155,7 +197,7 @@ function drawMosqueMap(L) {
     L.marker([loc.lat, loc.lng], { interactive: false, keyboard: false, zIndexOffset: 500,
       icon: L.divIcon({ className: 'q-me-mk', iconSize: [22, 22], iconAnchor: [11, 11], html: '<span class="q-me-dot"></span>' }) }).addTo(mMap.layer);
     mosqueState.list.forEach((m, i) => {
-      const mk = L.marker([m.lat, m.lng], { title: m.name || 'مسجد', icon: mosquePinIcon(L, i + 1, m.id === mosqueState.selected), riseOnHover: true });
+      const mk = L.marker([m.lat, m.lng], { title: mosqueTitle(m), icon: mosquePinIcon(L, i + 1, m.id === mosqueState.selected), riseOnHover: true });
       mk.on('click', () => selectMosque(m.id, 'map'));
       mk.addTo(mMap.layer);
       mMap.markers[m.id] = mk;
@@ -182,6 +224,7 @@ function selectMosque(id, from) {
   if (!m) return;
   const card = document.getElementById('mSel');
   if (card) card.outerHTML = selectedMosqueHTML();
+  lookupNear(m);
   document.querySelectorAll('.m-row').forEach(r => r.classList.toggle('sel', r.dataset.mosque === id));
   if (window.L && mMap.map) {
     refreshPins(window.L);
@@ -194,10 +237,10 @@ function selectMosque(id, from) {
 function selectedMosqueHTML() {
   const i = mosqueState.list.findIndex(m => m.id === mosqueState.selected), m = mosqueState.list[i];
   if (!m) return '<div id="mSel" class="m-sel empty"><span>اضغط على أي مسجد على الخريطة أو في القائمة لعرض الاتجاهات.</span></div>';
-  const walk = walkText(m.d);
   return `<div id="mSel" class="m-sel">
     <div class="m-sel-head"><span class="m-num">${i + 1}</span>
-      <span class="m-sel-text"><b>${esc(m.name || 'مسجد')}</b><small>${fmtDist(m.d)}${walk ? ' · ' + walk : ''}</small></span></div>
+      <span class="m-sel-text"><b>${esc(mosqueTitle(m))}</b><small>${mosqueMeta(m)}</small>
+        ${!m.name ? `<small class="m-noname">${nearPending.has(m.id) ? 'جارٍ البحث عن أقرب شارع…' : 'لا يوجد اسم لهذا المسجد على OpenStreetMap.'}</small>` : ''}</span></div>
     <div class="m-dirs">
       <a class="primary m-go" href="${gmapsDir(m, 'walking')}" target="_blank" rel="noopener">الاتجاهات مشياً</a>
       <a class="btn-ghost m-go alt" href="${gmapsDir(m, 'driving')}" target="_blank" rel="noopener">بالسيارة</a>
@@ -219,7 +262,7 @@ function renderMosque() {
     listHTML = `<div class="m-list">${mosqueState.list.map((m, i) => `
       <button class="m-row${m.id === mosqueState.selected ? ' sel' : ''}" data-mosque="${esc(m.id)}">
         <span class="m-num">${i + 1}</span>
-        <span class="m-row-text"><b>${esc(m.name || 'مسجد')}</b><small>${fmtDist(m.d)}${walkText(m.d) ? ' · ' + walkText(m.d) : ''}</small></span>
+        <span class="m-row-text${m.name ? '' : ' noname'}"><b>${esc(mosqueTitle(m))}</b><small>${mosqueMeta(m)}</small></span>
         <span class="tl-chev" aria-hidden="true">‹</span>
       </button>`).join('')}</div>`;
   }
@@ -239,7 +282,7 @@ function renderMosque() {
 
   ${st === 'ready' ? '<h2 class="dk-sec">الأقرب إليك</h2>' : ''}
   ${listHTML}
-  <p class="q-map-src">بيانات المساجد والخريطة من OpenStreetMap (رخصة ODbL)، وقد لا تكون كل المساجد مسجّلة. للبحث تُرسَل إحداثيات موقعك إلى خدمة Overpass التابعة لـOpenStreetMap، ولا يُحفظ شيء على جهازك.</p>`;
+  <p class="q-map-src">بيانات المساجد والخريطة من OpenStreetMap (رخصة ODbL)، وقد لا تكون كل المساجد مسجّلة أو لها اسم — ويمكن لأي أحد إضافة اسم المسجد على <a href="https://www.openstreetmap.org" target="_blank" rel="noopener">openstreetmap.org</a> لينتفع غيره. للبحث تُرسَل إحداثيات موقعك إلى خدمة Overpass التابعة لـOpenStreetMap، وعند اختيار مسجد بلا اسم نسأل خدمة Nominatim عن أقرب شارع إليه، ولا يُحفظ شيء على جهازك.</p>`;
 }
 
 document.addEventListener('click', e => {

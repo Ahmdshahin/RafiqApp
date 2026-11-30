@@ -1829,3 +1829,6 @@ html[dir="ltr"] .sec-switch.part::after { transform: translateX(10px); }
   display: inline-grid; place-items: center; min-width: 26px; height: 26px; padding: 0 6px; margin-inline-end: 8px;
   border-radius: 999px; background: var(--fill); color: var(--tint); font-family: var(--font-ui); font-size: 13px; font-weight: 700; vertical-align: 3px;
 }
+.m-row-text.noname b { color: var(--muted); font-weight: 500; }
+.m-noname { font-size: 12px !important; color: var(--muted); }
+.q-map-src a { color: var(--tint); }
