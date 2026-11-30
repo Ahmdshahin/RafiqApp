@@ -30,7 +30,7 @@ const SECTIONS = [
     { id: 'duha', name: 'صلاة الضحى', type: 'count', min: 2, max: 12, step: 2, ex: 1 },
   ]},
   { id: 'dhuhr', name: 'الظهر', items: [
-    { id: 'dhuhr_pre', name: 'السنة القبلية', type: 'count', min: 2, max: 4, step: 2, ex: 1, tr: 1 },
+    { id: 'dhuhr_pre', name: 'السنة القبلية', type: 'count', min: 2, max: 4, full: 4, step: 2, ex: 1, tr: 1 },
     { id: 'dhuhr', name: 'صلاة الظهر', type: 'prayer', ex: 1 },
     { id: 'dhuhr_post', name: 'السنة البعدية', type: 'count', min: 2, max: 4, step: 2, ex: 1, tr: 1 },
     { id: 'dhuhr_after', name: 'أذكار بعد الصلاة', type: 'check', after: 1, ex: 1 },
@@ -261,7 +261,7 @@ const counts = (it, k, day) => !it.good && visibleOn(it, k) && applicable(it, da
 function isDone(it, v) {
   if (!v) return false;
   switch (it.type) {
-    case 'count': return v >= it.min;
+    case 'count': return v >= (it.full || it.min);   // full: عدد الإكمال إن زاد عن أقل ما يُسجَّل
     case 'pages': return v >= Math.max(1, S.settings.quranTarget);
     case 'counter': return !!v.d;
     case 'times': return v > 0;
@@ -975,7 +975,8 @@ function cardHTML(it, day) {
 
     case 'count': {
       const n = v || 0;
-      const minTxt = it.min === 1 ? 'ركعة' : 'ركعتين';
+      const need = it.full || it.min;
+      const minTxt = need === 1 ? 'ركعة' : need === 2 ? 'ركعتين' : need === 4 ? 'أربع ركعات' : `${need} ركعات`;
       const sub = off || `<span class="sub">مكتمل من ${minTxt}</span>`;
       return `<div class="${cls}" id="card-${it.id}"><span class="name">${it.name}${sub}</span>${stepper(it, n, 'ركعات')}</div>`;
     }
@@ -1503,7 +1504,7 @@ function accountCard() {
 // وصف قصير تحت كل بند يساعد المبتدئ يعرف هو بيختار إيه
 const ITEM_DESC = {
   fajr: 'فرض', dhuhr: 'فرض', asr: 'فرض', maghrib: 'فرض', isha: 'فرض',
-  fajr_sunnah: 'ركعتان قبل الفرض', dhuhr_pre: 'ركعتان أو 4 قبل الفرض', dhuhr_post: 'ركعتان بعد الفرض',
+  fajr_sunnah: 'ركعتان قبل الفرض', dhuhr_pre: 'أربع ركعات قبل الفرض', dhuhr_post: 'ركعتان بعد الفرض',
   maghrib_post: 'ركعتان بعد الفرض', isha_post: 'ركعتان بعد الفرض',
   duha: 'من ركعتين', witr: 'من ركعة', taraweeh: 'من ركعتين', fast_ramadan: 'كل يوم في رمضان',
   wake: 'عند الاستيقاظ من النوم', morning: 'من الفجر حتى الشروق', evening: 'من العصر حتى المغرب',
