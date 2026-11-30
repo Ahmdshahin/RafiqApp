@@ -204,7 +204,7 @@ function showNotice(r) {
   const el = noticeEl();
   el._data = { card: r.card || null, day: r.day || null };
   el.innerHTML = `
-    <span class="notice-mark" aria-hidden="true">ر</span>
+    <img class="notice-mark" src="icons/rafiq-app-icon.svg" alt="" aria-hidden="true">
     <div class="notice-body"><b>${esc(r.title)}</b><span>${esc(r.body)}</span></div>
     <div class="notice-actions">
       ${r.card || r.day ? `<button class="notice-go" data-notice="go">${esc(r.action || 'افتح')}</button>` : ''}

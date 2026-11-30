@@ -1101,8 +1101,8 @@ html[dir="ltr"] .sec-switch.part::after { transform: translateX(10px); }
 }
 .notice.show { transform: translate(-50%, 0); }
 .notice-mark {
-  width: 34px; height: 34px; flex: none; border-radius: 10px; display: grid; place-items: center;
-  background: color-mix(in srgb, var(--on-hero) 14%, transparent); color: var(--accent); font-weight: 700; font-size: 18px;
+  width: 36px; height: 36px; flex: none; border-radius: 9px; display: block;
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--on-hero) 22%, transparent);   /* حدّ خفيف: الأيقونة بلون الشريط نفسه */
 }
 .notice-body { flex: 1; min-width: 0; display: grid; gap: 2px; }
 .notice-body b { font-size: 15px; }
