@@ -1,0 +1,523 @@
+'use strict';
+/*
+ * رفيق — القرآن الكريم
+ * - المصحف كاملاً داخل التطبيق (Tanzil، الرسم العثماني) — يعمل بلا إنترنت.
+ * - فهرس السور والأجزاء، وبحث في القرآن (بالنص الإملائي المجرد)، والانتقال برقم «سورة:آية».
+ * - القارئ: نص متصل مقسّم على صفحات المصحف، تكبير الخط، اختيار آية ← استماع/تفسير/نسخ/علامة.
+ * - وضع التفسير: التفسير الميسر تحت كل آية (يُحمّل عند أول طلب ثم يُحفظ).
+ * - التلاوة: بث مباشر لكل آية من cdn.islamic.network مع تتبّع الآية الجارية.
+ * - الورد والختمة: مربوط ببند «الورد القرآني» في جدول اليوم وهدفه من الإعدادات.
+ * - موضع القراءة والعلامة والختمة على هذا الجهاز فقط.
+ * يعتمد على: app.js (S, render, esc, toast, view, todayKey, getDay, setVal, isTargeted, BY_ID)
+ *           و tools.js و adhkar.js (FONT_SIZES) و dua.js (AR_NUM, COPY_ICON).
+ */
+let qData = null, qLoading = null, qError = false;
+let qTafsir = null, qTafsirLoading = null;
+let qSearchText = null, qSearchLoading = null;
+const qFetch = url => fetch(url).then(r => (r.ok ? r.json() : Promise.reject(r.status)));
+function loadQuran() {
+  if (qData) return Promise.resolve(qData);
+  if (!qLoading) {
+    qLoading = qFetch('data/quran.json?v=1').then(d => { qData = d; qIndex(); return d; })
+      .catch(e => { qLoading = null; throw e; });
+  }
+  return qLoading;
+}
+function loadTafsir() {
+  if (qTafsir) return Promise.resolve(qTafsir);
+  if (!qTafsirLoading) {
+    qTafsirLoading = qFetch('data/tafsir.json?v=1').then(d => { qTafsir = d; return d; })
+      .catch(e => { qTafsirLoading = null; throw e; });
+  }
+  return qTafsirLoading;
+}
+function loadSearch() {
+  if (qSearchText) return Promise.resolve(qSearchText);
+  if (!qSearchLoading) {
+    qSearchLoading = qFetch('data/quran-search.json?v=1')
+      .then(d => { qSearchText = d.text.map(s => s.map(qNorm)); return qSearchText; })
+      .catch(e => { qSearchLoading = null; throw e; });
+  }
+  return qSearchLoading;
+}
+
+/* ---------- فهارس محسوبة ---------- */
+const qIdx = { pageFirst: [], juzFirst: [], cum: [] };
+function qIndex() {
+  let g = 0;
+  qData.surahs.forEach((su, s) => {
+    qIdx.cum[s + 1] = g;   // رقم الآية العام = cum[s] + a
+    g += su.count;
+    qData.page[s].forEach((p, i) => { if (!qIdx.pageFirst[p]) qIdx.pageFirst[p] = [s + 1, i + 1]; });
+    qData.juz[s].forEach((j, i) => { if (!qIdx.juzFirst[j]) qIdx.juzFirst[j] = [s + 1, i + 1]; });
+  });
+}
+const qSurah = s => qData.surahs[s - 1];
+const qPageOf = (s, a) => qData.page[s - 1][a - 1];
+const qJuzOf = (s, a) => qData.juz[s - 1][a - 1];
+// آخر آية في صفحة p
+function qPageLast(p) {
+  if (p >= 604) return [114, 6];
+  const [s, a] = qIdx.pageFirst[p + 1];
+  return a > 1 ? [s, a - 1] : [s - 1, qSurah(s - 1).count];
+}
+const qBefore = (x, y) => x[0] < y[0] || (x[0] === y[0] && x[1] < y[1]);
+
+/* ---------- التخزين على الجهاز ---------- */
+const qKey = () => 'rafiq.quran.' + (S.session ? S.session.user.id : 'anon');
+function qStore() {
+  let o = null;
+  try { o = JSON.parse(localStorage.getItem(qKey())); } catch (e) { o = null; }
+  o = o && typeof o === 'object' ? o : {};
+  const pos = x => (x && Number.isInteger(x.s) && x.s >= 1 && x.s <= 114 && Number.isInteger(x.a) && x.a >= 1 ? x : null);
+  const kh = o.kh && typeof o.kh === 'object' ? o.kh : {};
+  return {
+    last: pos(o.last), mark: pos(o.mark),
+    kh: { page: Number.isInteger(kh.page) && kh.page >= 1 && kh.page <= 604 ? kh.page : 1, done: Number.isInteger(kh.done) && kh.done > 0 ? kh.done : 0 },
+    reciter: QR_RECITERS.some(r => r.id === o.reciter) ? o.reciter : QR_RECITERS[0].id,
+  };
+}
+function qSave(o) { try { localStorage.setItem(qKey(), JSON.stringify(o)); } catch (e) { /* لا شيء */ } }
+const qUpdate = fn => { const o = qStore(); fn(o); qSave(o); return o; };
+
+/* ---------- التلاوة ---------- */
+const QR_RECITERS = [
+  { id: 'ar.alafasy', name: 'مشاري راشد العفاسي', br: 128 },
+  { id: 'ar.husary', name: 'محمود خليل الحصري', br: 128 },
+  { id: 'ar.minshawi', name: 'محمد صديق المنشاوي', br: 128 },
+  { id: 'ar.abdulbasitmurattal', name: 'عبد الباسط عبد الصمد', br: 64 },
+  { id: 'ar.mahermuaiqly', name: 'ماهر المعيقلي', br: 128 },
+  { id: 'ar.abdurrahmaansudais', name: 'عبد الرحمن السديس', br: 64 },
+  { id: 'ar.saoodshuraym', name: 'سعود الشريم', br: 64 },
+];
+const qPlay = { on: false, paused: false, s: 0, a: 0, basmala: false, audio: null };
+function qAudioURL(global) {
+  const r = QR_RECITERS.find(x => x.id === qStore().reciter) || QR_RECITERS[0];
+  return `https://cdn.islamic.network/quran/audio/${r.br}/${r.id}/${global}.mp3`;
+}
+function qAudioEl() {
+  if (qPlay.audio) return qPlay.audio;
+  const a = new Audio();
+  a.preload = 'auto';
+  a.addEventListener('ended', qNextAyah);
+  a.addEventListener('error', () => { if (qPlay.on) { qStop(); toast('تعذّر تشغيل التلاوة — تحقق من الاتصال'); } });
+  qPlay.audio = a;
+  return a;
+}
+function qStart(s, a) {
+  qPlay.on = true; qPlay.paused = false; qPlay.s = s; qPlay.a = a;
+  qPlay.basmala = a === 1 && s !== 1 && s !== 9;     // البسملة قبل أول السورة (تسجيل بسملة الفاتحة)
+  qPlayCurrent();
+}
+function qPlayCurrent() {
+  const el = qAudioEl();
+  el.src = qAudioURL(qPlay.basmala ? 1 : qIdx.cum[qPlay.s] + qPlay.a);
+  el.play().catch(() => { /* يُعالج في error أو بعد تفاعل المستخدم */ });
+  qSyncPlaying();
+}
+function qNextAyah() {
+  if (!qPlay.on) return;
+  if (qPlay.basmala) qPlay.basmala = false;
+  else if (qPlay.a < qSurah(qPlay.s).count) qPlay.a++;
+  else if (qPlay.s < 114) { qPlay.s++; qPlay.a = 1; qPlay.basmala = qPlay.s !== 9; }
+  else { qStop(); return; }
+  qPlayCurrent();
+}
+function qPauseToggle() {
+  const el = qAudioEl();
+  if (qPlay.paused) { el.play().catch(() => {}); qPlay.paused = false; } else { el.pause(); qPlay.paused = true; }
+  qSyncPlaying();
+}
+function qStop() {
+  if (qPlay.audio) { qPlay.audio.pause(); qPlay.audio.removeAttribute('src'); qPlay.audio.load(); }
+  qPlay.on = false; qPlay.paused = false;
+  qSyncPlaying();
+}
+// تحديث الآية المضيئة وشريط التشغيل في مكانهما
+function qSyncPlaying(follow = true) {
+  document.querySelectorAll('.qa.playing').forEach(x => x.classList.remove('playing'));
+  if (qPlay.on && qState.screen === 'read' && qState.s === qPlay.s && !qPlay.basmala) {
+    const el = document.querySelector(`.qa[data-a="${qPlay.a}"]`);
+    if (el) { el.classList.add('playing'); if (follow && !qPlay.paused) el.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
+  }
+  const bar = document.getElementById('qPlayer');
+  if (bar) bar.outerHTML = qPlayerHTML();
+  if ('mediaSession' in navigator && qPlay.on) {
+    try {
+      const r = QR_RECITERS.find(x => x.id === qStore().reciter);
+      navigator.mediaSession.metadata = new MediaMetadata({ title: `سورة ${qSurah(qPlay.s).name} — الآية ${qPlay.a}`, artist: r ? r.name : '', album: 'القرآن الكريم' });
+      navigator.mediaSession.setActionHandler('play', () => { if (qPlay.paused) qPauseToggle(); });
+      navigator.mediaSession.setActionHandler('pause', () => { if (!qPlay.paused) qPauseToggle(); });
+      navigator.mediaSession.setActionHandler('nexttrack', qNextAyah);
+    } catch (e) { /* غير مدعوم */ }
+  }
+}
+function qPlayerHTML() {
+  if (!qPlay.on) return '<div id="qPlayer" hidden></div>';
+  const st = qStore();
+  return `<div id="qPlayer" class="q-player" role="region" aria-label="مشغّل التلاوة">
+    <button class="q-pbtn" data-q-pause aria-label="${qPlay.paused ? 'متابعة' : 'إيقاف مؤقت'}">${qPlay.paused
+      ? '<svg viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z"/></svg>'
+      : '<svg viewBox="0 0 24 24"><path d="M8 5h3v14H8zM13 5h3v14h-3z"/></svg>'}</button>
+    <div class="q-pinfo">
+      <button data-q-goto="${qPlay.s}:${qPlay.a}">سورة ${qSurah(qPlay.s).name} · ${qPlay.basmala ? 'البسملة' : `الآية ${AR_NUM(qPlay.a)}`}</button>
+      <select data-q-reciter aria-label="القارئ">${QR_RECITERS.map(r => `<option value="${r.id}"${r.id === st.reciter ? ' selected' : ''}>${r.name}</option>`).join('')}</select>
+    </div>
+    <button class="q-pbtn ghost" data-q-stop aria-label="إيقاف التلاوة"><svg viewBox="0 0 24 24"><path d="M7 7h10v10H7z"/></svg></button>
+  </div>`;
+}
+
+/* ---------- البحث ---------- */
+const qNorm = s => String(s).replace(/[ً-ٰٟۖ-ۭـ]/g, '')
+  .replace(/[أإآٱ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/\s+/g, ' ').trim();
+const qDigits = s => String(s).replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d));
+function qSearchHTML() {
+  const raw = qState.q.trim();
+  if (!raw) return '';
+  const ref = /^(\d{1,3})\s*[:\-/ ]\s*(\d{1,3})$/.exec(qDigits(raw));
+  if (ref) {
+    const s = +ref[1], a = +ref[2];
+    if (s >= 1 && s <= 114 && a >= 1 && a <= qSurah(s).count) return `<div class="dk-list">${qResultRow(s, a)}</div>`;
+    return '<p class="m-msg">لا توجد آية بهذا الرقم.</p>';
+  }
+  const nq = qNorm(raw), bare = x => qNorm(x).replace(/^ال/, '');
+  const surahs = qData.surahs.filter(su => bare(su.name).includes(bare(nq)) || String(su.n) === qDigits(raw));
+  const sRows = surahs.slice(0, 6).map(qSurahRow).join('');
+  if (nq.length < 2) return sRows ? `<div class="dk-list">${sRows}</div>` : '';
+  if (!qSearchText) {
+    loadSearch().then(() => { const el = document.getElementById('qList'); if (el && qState.q) el.innerHTML = qSearchHTML(); })
+      .catch(() => { const el = document.getElementById('qList'); if (el) el.innerHTML = '<p class="m-msg">تعذّر تحميل البحث الآن.</p>'; });
+    return `${sRows ? `<div class="dk-list">${sRows}</div>` : ''}<p class="m-msg">جارٍ البحث…</p>`;
+  }
+  const hits = [];
+  qSearchText.forEach((ay, s) => ay.forEach((t, i) => { if (t.includes(nq)) hits.push([s + 1, i + 1]); }));
+  const head = `<h2 class="dk-sec">${hits.length ? `${AR_NUM(hits.length)} ${hits.length === 1 ? 'آية' : hits.length === 2 ? 'آيتان' : hits.length <= 10 ? 'آيات' : 'آية'}${hits.length > 60 ? ' — أول ٦٠' : ''}` : 'لا توجد نتائج'}</h2>`;
+  return `${sRows ? `<h2 class="dk-sec">السور</h2><div class="dk-list">${sRows}</div>` : ''}${head}
+    ${hits.length ? `<div class="dk-list">${hits.slice(0, 60).map(([s, a]) => qResultRow(s, a)).join('')}</div>` : ''}`;
+}
+function qResultRow(s, a) {
+  return `<button class="dk-cat q-res" data-q-goto="${s}:${a}">
+    <span class="dk-cat-text"><small>سورة ${qSurah(s).name} · الآية ${AR_NUM(a)}</small><b class="q-res-text">${esc(qData.text[s - 1][a - 1])}</b></span></button>`;
+}
+
+/* ---------- الفهرس ---------- */
+const qState = { screen: 'index', tab: 'surahs', s: 1, mode: 'read', sel: null, q: '', jump: null, wird: null, sheet: null };
+function qSurahRow(su) {
+  return `<button class="dk-cat q-row" data-q-goto="${su.n}:1" aria-label="سورة ${su.name}">
+    <span class="nw-n">${AR_NUM(su.n)}</span>
+    <span class="dk-cat-text"><b>${su.name}</b><small>${su.type === 'm' ? 'مكية' : 'مدنية'} · ${AR_NUM(su.count)} آية · صفحة ${AR_NUM(qPageOf(su.n, 1))}</small></span>
+    <span class="tl-chev" aria-hidden="true">‹</span></button>`;
+}
+function qJuzRow(j) {
+  const [s, a] = qIdx.juzFirst[j];
+  return `<button class="dk-cat q-row" data-q-goto="${s}:${a}">
+    <span class="nw-n">${AR_NUM(j)}</span>
+    <span class="dk-cat-text"><b>الجزء ${AR_NUM(j)}</b><small>يبدأ من سورة ${qSurah(s).name} · الآية ${AR_NUM(a)} · صفحة ${AR_NUM(qPageOf(s, a))}</small></span>
+    <span class="tl-chev" aria-hidden="true">‹</span></button>`;
+}
+function qListHTML() {
+  if (qState.q.trim()) return qSearchHTML();
+  return `<div class="dk-list">${qState.tab === 'juz'
+    ? Array.from({ length: 30 }, (_, i) => qJuzRow(i + 1)).join('')
+    : qData.surahs.map(qSurahRow).join('')}</div>`;
+}
+
+function qWird() {
+  const st = qStore(), goal = Math.max(1, Math.min(604, parseInt(S.settings.quranTarget, 10) || 1));
+  const from = st.kh.page, to = Math.min(604, from + goal - 1);
+  return { st, goal, from, to, start: qIdx.pageFirst[from], end: qPageLast(to), today: Number(getDay(todayKey()).v.quran) || 0 };
+}
+function qWirdHTML() {
+  const w = qWird(), pct = Math.round((w.from - 1) / 604 * 100), done = w.today >= w.goal;
+  const pages = w.from === w.to ? `صفحة ${AR_NUM(w.from)}` : `الصفحات ${AR_NUM(w.from)}–${AR_NUM(w.to)}`;
+  return `<div class="q-wird">
+    <div class="q-wird-head"><b>الورد اليومي</b><small>${w.st.kh.done ? `الختمة ${AR_NUM(w.st.kh.done + 1)} · ` : ''}قرأت اليوم ${AR_NUM(w.today)} من ${AR_NUM(w.goal)} ${w.goal >= 3 && w.goal <= 10 ? 'صفحات' : 'صفحة'}</small></div>
+    <div class="meter q-meter"><i style="width:${pct}%"></i></div>
+    <p class="q-wird-range">${done ? '<span class="q-ok">✓ أتممت ورد اليوم — زادك الله · </span>' : ''}الورد${done ? ' التالي' : ''}: ${pages}<br>
+      <small>من سورة ${qSurah(w.start[0]).name} (${AR_NUM(w.start[1])}) إلى سورة ${qSurah(w.end[0]).name} (${AR_NUM(w.end[1])}) · الختمة ${AR_NUM(pct)}٪</small></p>
+    <div class="q-wird-btns">
+      <button class="btn-soft-row q-btn" data-q-wird-read>اقرأ الورد</button>
+      <button class="btn-soft-row q-btn ok" data-q-wird-done>أتممته ✓</button>
+    </div>
+    <details class="q-wird-set"><summary>تعديل موضع الختمة</summary>
+      <label>أبدأ الورد القادم من صفحة <input type="number" id="qKhPage" min="1" max="604" inputmode="numeric" value="${w.from}"></label>
+      <button class="link-btn" data-q-kh-save>حفظ</button>
+      <small>الهدف اليومي (${AR_NUM(w.goal)} ${w.goal > 2 && w.goal <= 10 ? 'صفحات' : 'صفحة'}) يُغيَّر من الإعدادات ← الورد القرآني.</small>
+    </details>
+  </div>`;
+}
+
+function renderQuranIndex() {
+  const st = qStore();
+  const posRow = (x, label, icon) => `<button class="dk-cat q-row" data-q-goto="${x.s}:${x.a}">
+      <span class="tl-ic">${icon}</span>
+      <span class="dk-cat-text"><small>${label}</small><b>سورة ${qSurah(x.s).name} · الآية ${AR_NUM(x.a)}</b></span>
+      <span class="tl-chev" aria-hidden="true">‹</span></button>`;
+  const rows = [
+    st.last ? posRow(st.last, `تابع القراءة · صفحة ${AR_NUM(qPageOf(st.last.s, st.last.a))}`, '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6.5C10 5 7 4.5 4 5v14c3-.5 6 0 8 1.5 2-1.5 5-2 8-1.5V5c-3-.5-6 0-8 1.5Z"/><path d="M12 6.5v14"/></svg>') : '',
+    st.mark ? posRow(st.mark, 'العلامة', '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h10v16l-5-3.5L7 20z"/></svg>') : '',
+  ].join('');
+  return `<div class="topbar"><button class="circle-btn" data-tool-back aria-label="رجوع لأدوات الرحلة">›</button><span></span><span style="width:44px"></span></div>
+  <h1 class="large-title">القرآن الكريم</h1>
+  <label class="nm-search q-search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg>
+    <input type="search" id="qSearch" placeholder="ابحث عن سورة أو كلمة أو 2:255" value="${esc(qState.q)}" aria-label="ابحث في القرآن الكريم"></label>
+  <div id="qHome"${qState.q.trim() ? ' hidden' : ''}>
+    ${rows ? `<div class="dk-list q-pos">${rows}</div>` : ''}
+    ${qWirdHTML()}
+    <div class="seg q-tabs" role="group" aria-label="الفهرس">
+      <button data-q-tab="surahs" aria-pressed="${qState.tab === 'surahs'}">السور</button>
+      <button data-q-tab="juz" aria-pressed="${qState.tab === 'juz'}">الأجزاء</button>
+    </div>
+  </div>
+  <div id="qList">${qListHTML()}</div>
+  ${qPlayerHTML()}
+  <p class="footnote">${esc(qData.source.text)} — <a href="${qData.source.link}" target="_blank" rel="noopener">tanzil.net</a><br>
+    التفسير الميسر من مجمع الملك فهد لطباعة المصحف الشريف · التلاوات من cdn.islamic.network</p>`;
+}
+
+/* ---------- القارئ ---------- */
+function qAyahHTML(s, a) {
+  const sel = qState.sel === a ? ' sel' : '', pl = qPlay.on && qPlay.s === s && qPlay.a === a && !qPlay.basmala ? ' playing' : '';
+  const txt = `<span class="qa${sel}${pl}" data-a="${a}" role="button" tabindex="0">${esc(qData.text[s - 1][a - 1])} <span class="qn">﴿${AR_NUM(a)}﴾</span></span>`;
+  const w = qState.wird;
+  const end = w && w.end[0] === s && w.end[1] === a
+    ? '<button class="q-wird-end" data-q-wird-done>نهاية ورد اليوم — أتممته ✓</button>' : '';
+  return txt + end;
+}
+function qReadBody(s) {
+  const su = qSurah(s);
+  if (qState.mode === 'tafsir') {
+    if (!qTafsir) {
+      loadTafsir().then(() => { if (qOpen() && qState.screen === 'read') render(); })
+        .catch(() => { toast('تعذّر تحميل التفسير — تحقق من الاتصال'); qState.mode = 'read'; if (qOpen()) render(); });
+      return '<p class="subtitle q-loading">جارٍ تحميل التفسير الميسر… (مرة واحدة فقط)</p>';
+    }
+    let out = '';
+    for (let a = 1; a <= su.count; a++) {
+      out += `<div class="q-tf"><p class="q-text">${qAyahHTML(s, a)}</p><p class="q-tf-text">${esc(qTafsir.text[s - 1][a - 1])}</p></div>`;
+    }
+    return out;
+  }
+  let out = '', a = 1;
+  while (a <= su.count) {
+    const p = qPageOf(s, a);
+    let spans = '', juz = 0;
+    for (; a <= su.count && qPageOf(s, a) === p; a++) {
+      const jf = qIdx.juzFirst[qJuzOf(s, a)];
+      if (jf[0] === s && jf[1] === a) juz = qJuzOf(s, a);   // يبدأ جزء في هذه الصفحة
+      spans += qAyahHTML(s, a) + ' ';
+    }
+    out += `<section class="q-page" data-p="${p}">
+      ${juz ? `<div class="q-juz">الجزء ${AR_NUM(juz)}</div>` : ''}
+      <p class="q-text">${spans}</p>
+      <div class="q-pno"><span>${AR_NUM(p)}</span></div>
+    </section>`;
+  }
+  return out;
+}
+function qSheetHTML() {
+  const s = qState.s, a = qState.sel;
+  if (!a) return '<div id="qSheet" hidden></div>';
+  const st = qStore(), marked = st.mark && st.mark.s === s && st.mark.a === a;
+  const tf = qState.sheet === 'tafsir'
+    ? `<div class="q-sheet-tf">${qTafsir ? esc(qTafsir.text[s - 1][a - 1]) : 'جارٍ تحميل التفسير…'}</div>` : '';
+  return `<div id="qSheet" class="q-sheet" role="dialog" aria-label="خيارات الآية">
+    <div class="q-sheet-head"><b>سورة ${qSurah(s).name} · الآية ${AR_NUM(a)}</b>
+      <button class="circle-btn sm" data-q-unsel aria-label="إغلاق">✕</button></div>
+    ${tf}
+    <div class="q-sheet-btns">
+      <button data-q-act="play"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z"/></svg>استمع من هنا</button>
+      <button data-q-act="tafsir"${qState.sheet === 'tafsir' ? ' aria-pressed="true"' : ''}><svg viewBox="0 0 24 24"><path d="M5 4h11l3 3v13H5z"/><path d="M8 10h8M8 14h8M8 18h5"/></svg>التفسير</button>
+      <button data-q-act="copy">${COPY_ICON}نسخ</button>
+      <button data-q-act="mark"${marked ? ' aria-pressed="true"' : ''}><svg viewBox="0 0 24 24"><path d="M7 4h10v16l-5-3.5L7 20z"/></svg>${marked ? 'العلامة هنا' : 'ضع علامة'}</button>
+    </div>
+  </div>`;
+}
+function renderQuranRead() {
+  const s = qState.s, su = qSurah(s), fs = FONT_SIZES[qFont()];
+  const prev = s > 1 ? qSurah(s - 1) : null, next = s < 114 ? qSurah(s + 1) : null;
+  return `<div class="topbar">
+    <button class="circle-btn" data-q-back aria-label="رجوع للفهرس">›</button>
+    <div class="dk-font" role="group" aria-label="أدوات القراءة">
+      <button class="circle-btn sm" data-q-font="-1" aria-label="تصغير الخط">ـأ</button>
+      <button class="circle-btn sm" data-q-font="1" aria-label="تكبير الخط">أ+</button>
+      <button class="circle-btn sm q-playbtn" data-q-playsurah aria-label="استمع للسورة"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z"/></svg></button>
+    </div>
+  </div>
+  <div class="q-head">
+    <h1 class="q-title">سورة ${su.name}</h1>
+    <small>${su.type === 'm' ? 'مكية' : 'مدنية'} · ${AR_NUM(su.count)} آية · الجزء ${AR_NUM(qJuzOf(s, 1))} · صفحة ${AR_NUM(qPageOf(s, 1))}</small>
+  </div>
+  <div class="seg q-mode" role="group" aria-label="طريقة العرض">
+    <button data-q-mode="read" aria-pressed="${qState.mode === 'read'}">قراءة</button>
+    <button data-q-mode="tafsir" aria-pressed="${qState.mode === 'tafsir'}">مع التفسير الميسر</button>
+  </div>
+  <div class="q-body" style="--q-fs:${fs + 5}px">
+    ${s !== 1 && s !== 9 ? `<p class="q-basmala">${esc(qData.basmala)}</p>` : ''}
+    ${qReadBody(s)}
+  </div>
+  <div class="nw-nav">
+    ${next ? `<button class="nw-step" data-q-goto="${next.n}:1"><small>السورة التالية</small><b>${next.name}</b></button>` : '<span></span>'}
+    ${prev ? `<button class="nw-step prev" data-q-goto="${prev.n}:1"><small>السورة السابقة</small><b>${prev.name}</b></button>` : '<span></span>'}
+  </div>
+  <p class="footnote">اضغط على أي آية للاستماع أو التفسير أو النسخ أو وضع علامة.</p>
+  ${qSheetHTML()}
+  ${qPlayerHTML()}`;
+}
+
+const QF_KEY = 'rafiq.quranFont';
+function qFont() {
+  let i;
+  try { i = Number(localStorage.getItem(QF_KEY) ?? 1); } catch (e) { i = 1; }
+  return Number.isInteger(i) && i >= 0 && i < FONT_SIZES.length ? i : 1;
+}
+
+function renderQuran() {
+  if (!qData) {
+    loadQuran().then(() => { if (qOpen()) render(); })
+      .catch(() => { qError = true; if (qOpen()) render(); });
+    return `<div class="topbar"><button class="circle-btn" data-tool-back aria-label="رجوع لأدوات الرحلة">›</button></div>
+      <h1 class="large-title">القرآن الكريم</h1>
+      <p class="subtitle">${qError ? 'تعذّر تحميل المصحف الآن. تحقق من الاتصال وحاول مرة أخرى.' : 'جارٍ تحميل المصحف…'}</p>`;
+  }
+  return qState.screen === 'read' ? renderQuranRead() : renderQuranIndex();
+}
+
+/* ---------- التفاعل ---------- */
+const qOpen = () => view === 'tools' && toolState.open === 'quran';
+function qGo(s, a, opts) {
+  qState.screen = 'read'; qState.s = s; qState.sel = null; qState.sheet = null;
+  qState.jump = a > 1 || (opts && opts.flash) ? a : null;
+  if (!(opts && opts.wird)) qState.wird = null;
+  qUpdate(o => { o.last = { s, a }; });
+  render();
+  if (!qState.jump) window.scrollTo(0, 0);
+}
+function qRedrawSheet() { const el = document.getElementById('qSheet'); if (el) el.outerHTML = qSheetHTML(); }
+function qSelect(a) {
+  document.querySelectorAll('.qa.sel').forEach(x => x.classList.remove('sel'));
+  qState.sel = qState.sel === a ? null : a; qState.sheet = null;
+  if (qState.sel) { const el = document.querySelector(`.qa[data-a="${a}"]`); if (el) el.classList.add('sel'); }
+  qRedrawSheet();
+}
+function qWirdDone() {
+  const w = qWird(), pages = w.to - w.from + 1;
+  let finished = false;
+  qUpdate(o => {
+    o.kh.page = w.to + 1;
+    if (o.kh.page > 604) { o.kh.page = 1; o.kh.done = (o.kh.done || 0) + 1; finished = true; }
+  });
+  if (isTargeted(BY_ID.quran)) {
+    const k = todayKey();
+    setVal(k, 'quran', (Number(getDay(k).v.quran) || 0) + pages);
+  }
+  qState.wird = null;
+  toast(finished ? 'ختمت القرآن الكريم — تقبّل الله منك وجعله حجة لك'
+    : isTargeted(BY_ID.quran) ? `أُضيفت ${pages} ${pages === 1 ? 'صفحة' : pages === 2 ? 'صفحتان' : pages <= 10 ? 'صفحات' : 'صفحة'} إلى جدول اليوم — تقبّل الله` : 'تقبّل الله منك');
+  if (qState.screen === 'read') { qState.screen = 'index'; render(); window.scrollTo(0, 0); } else render();
+}
+function qCopy(s, a) {
+  const text = `${qData.text[s - 1][a - 1]} ﴿${AR_NUM(a)}﴾ [${qSurah(s).name}]`;
+  const done = () => toast('نُسخت الآية');
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done).catch(() => toast('تعذّر النسخ'));
+  else toast('النسخ غير متاح في هذا المتصفح');
+}
+
+document.addEventListener('click', e => {
+  const t = e.target;
+  // بطاقة «الآن» في صفحة الأدوات (سورة الكهف يوم الجمعة)
+  const hs = t.closest('[data-quran-surah]');
+  if (hs && view === 'tools') {
+    e.stopImmediatePropagation();
+    const n = Number(hs.dataset.quranSurah);
+    loadQuran().then(() => { qState.q = ''; qGo(n, 1); });
+    if (toolState.open !== 'quran') openTool('quran');
+    return;
+  }
+  if (!qOpen() || !qData) return;
+  const go = t.closest('[data-q-goto]');
+  if (go && !t.closest('select')) { const [s, a] = go.dataset.qGoto.split(':').map(Number); qGo(s, a, { flash: a > 1 }); return; }
+  if (t.closest('[data-q-back]')) { qState.screen = 'index'; qState.sel = null; qState.wird = null; render(); window.scrollTo(0, 0); return; }
+  const tab = t.closest('[data-q-tab]');
+  if (tab) { qState.tab = tab.dataset.qTab; document.querySelectorAll('[data-q-tab]').forEach(b => b.setAttribute('aria-pressed', String(b === tab))); document.getElementById('qList').innerHTML = qListHTML(); return; }
+  const md = t.closest('[data-q-mode]');
+  if (md) { if (md.dataset.qMode !== qState.mode) { qState.mode = md.dataset.qMode; qState.sel = null; render(); } return; }
+  const f = t.closest('[data-q-font]');
+  if (f) {
+    const i = Math.max(0, Math.min(FONT_SIZES.length - 1, qFont() + Number(f.dataset.qFont)));
+    try { localStorage.setItem(QF_KEY, String(i)); } catch (err) { /* لا شيء */ }
+    const b = document.querySelector('.q-body'); if (b) b.style.setProperty('--q-fs', FONT_SIZES[i] + 5 + 'px');
+    return;
+  }
+  if (t.closest('[data-q-wird-read]')) { const w = qWird(); qState.wird = { end: w.end }; qGo(w.start[0], w.start[1], { wird: true, flash: true }); return; }
+  if (t.closest('[data-q-wird-done]')) { qWirdDone(); return; }
+  if (t.closest('[data-q-kh-save]')) {
+    const v = parseInt(qDigits((document.getElementById('qKhPage') || {}).value), 10);
+    if (!(v >= 1 && v <= 604)) { toast('اكتب رقم صفحة من ١ إلى ٦٠٤'); return; }
+    qUpdate(o => { o.kh.page = v; }); toast('تم حفظ موضع الختمة'); render(); return;
+  }
+  if (t.closest('[data-q-playsurah]')) { qStart(qState.s, 1); return; }
+  if (t.closest('[data-q-pause]')) { qPauseToggle(); return; }
+  if (t.closest('[data-q-stop]')) { qStop(); return; }
+  if (t.closest('[data-q-unsel]')) { qSelect(qState.sel); return; }
+  const act = t.closest('[data-q-act]');
+  if (act && qState.sel) {
+    const s = qState.s, a = qState.sel;
+    if (act.dataset.qAct === 'play') { qStart(s, a); qSelect(a); }
+    else if (act.dataset.qAct === 'copy') qCopy(s, a);
+    else if (act.dataset.qAct === 'mark') { qUpdate(o => { o.mark = { s, a }; }); toast('وُضعت العلامة'); qRedrawSheet(); }
+    else if (act.dataset.qAct === 'tafsir') {
+      qState.sheet = qState.sheet === 'tafsir' ? null : 'tafsir'; qRedrawSheet();
+      if (qState.sheet && !qTafsir) loadTafsir().then(qRedrawSheet).catch(() => toast('تعذّر تحميل التفسير — تحقق من الاتصال'));
+    }
+    return;
+  }
+  const ay = t.closest('.qa');
+  if (ay && qState.screen === 'read') qSelect(Number(ay.dataset.a));
+});
+document.addEventListener('keydown', e => {
+  if (!qOpen() || (e.key !== 'Enter' && e.key !== ' ')) return;
+  const ay = e.target.closest && e.target.closest('.qa');
+  if (ay) { e.preventDefault(); qSelect(Number(ay.dataset.a)); }
+});
+document.addEventListener('input', e => {
+  if (!qOpen() || !qData || e.target.id !== 'qSearch') return;
+  qState.q = e.target.value;
+  const home = document.getElementById('qHome'); if (home) home.hidden = !!qState.q.trim();
+  const list = document.getElementById('qList'); if (list) list.innerHTML = qListHTML();
+});
+document.addEventListener('change', e => {
+  if (!qOpen() || !e.target.matches('[data-q-reciter]')) return;
+  qUpdate(o => { o.reciter = e.target.value; });
+  if (qPlay.on) qPlayCurrent();
+});
+// حفظ موضع القراءة: أول آية ظاهرة أعلى الشاشة
+let qScrollT = 0;
+window.addEventListener('scroll', () => {
+  if (!qOpen() || qState.screen !== 'read' || qScrollT) return;
+  qScrollT = setTimeout(() => {
+    qScrollT = 0;
+    if (!qOpen() || qState.screen !== 'read') return;
+    const first = [...document.querySelectorAll('.qa')].find(x => x.getBoundingClientRect().bottom > 90);
+    if (first) { const a = Number(first.dataset.a), s = qState.s; qUpdate(o => { o.last = { s, a }; }); }
+  }, 700);
+}, { passive: true });
+
+// تفعيل الأداة
+Object.assign(TOOLS_BY_ID.quran, {
+  ready: true,
+  render: renderQuran,
+  onRender: open => {
+    if (!open) {
+      if (qPlay.on) qStop();
+      qError = false; qState.screen = 'index'; qState.q = ''; qState.sel = null; qState.wird = null;
+      return;
+    }
+    if (qState.jump && qState.screen === 'read') {
+      const el = document.querySelector(`.qa[data-a="${qState.jump}"]`);
+      qState.jump = null;
+      if (el) { el.scrollIntoView({ block: 'center' }); el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 1800); }
+    }
+    if (qPlay.on) qSyncPlaying(false);
+  },
+});

@@ -2058,7 +2058,7 @@ function goPeriod(delta) {
 
 (() => {
   // عناصر لها حركتها الأفقية الخاصة أو تُكتب فيها — لا نعتبر السحب عليها تنقلاً
-  const IGNORE = '.seg, .stepper, input, select, textarea, .intro, .leaflet-container';
+  const IGNORE = '.seg, .stepper, input, select, textarea, .intro, .leaflet-container, .ts-tap, .ts-chips';
   let sx = null, sy = null, st = 0, pulling = false, pull = 0;
   const ptr = document.createElement('div');
   ptr.className = 'ptr';
@@ -2307,7 +2307,7 @@ function fetchMonthTimes(k) {
     const keys = Object.keys(cache).sort((a, b) => cache[b].at - cache[a].at);   // نحتفظ بآخر 6 أشهر فقط
     for (const old of keys.slice(6)) delete cache[old];
     try { localStorage.setItem(TIMES_KEY, JSON.stringify(cache)); } catch (e) { /* المساحة ممتلئة */ }
-    if (S.session && view === 'today') render();
+    if (S.session && (view === 'today' || (view === 'tools' && typeof toolState !== 'undefined' && toolState.open === 'times'))) render();
   }).catch(() => { /* نبقى على الحساب المحلي */ }).finally(() => { delete timesPending[key]; });
 }
 

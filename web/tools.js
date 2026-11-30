@@ -96,7 +96,7 @@ const TOOL_DESC = {
   ruqyah: 'آيات وأدعية الرقية من القرآن والسنة',
   library: 'سيرة النبي ﷺ وقصص الصحابة',
   names: 'تسعة وتسعون اسماً بمعانيها',
-  nawawi: 'أحاديث جامعة بشروحها',
+  nawawi: 'اثنان وأربعون حديثاً جامعاً',
   zakat: 'احسب زكاة مالك وذهبك',
 };
 const toolIcon = id => `<svg viewBox="0 0 24 24" aria-hidden="true">${TOOL_ICONS[id] || ''}</svg>`;
@@ -126,7 +126,7 @@ function nextPrayerInfo() {
 function toolsMoment() {
   const now = new Date(), pt = prayerTimesFor(todayKey());
   if (now.getDay() === 5 && (!pt || now < pt.maghrib)) {
-    return { tool: 'quran', icon: 'quran', kicker: 'يوم الجمعة', title: 'سورة الكهف', body: 'ونور ما بين الجمعتين، والإكثار من الصلاة على النبي ﷺ.' };
+    return { tool: 'quran', surah: 18, icon: 'quran', kicker: 'يوم الجمعة', title: 'سورة الكهف', body: 'ونور ما بين الجمعتين، والإكثار من الصلاة على النبي ﷺ.' };
   }
   if (pt && now >= pt.fajr && now < pt.dhuhr) {
     return { tool: 'adhkar', cat: 'morning', icon: 'adhkar', kicker: 'الآن', title: 'أذكار الصباح', body: 'خمس دقائق تحفظ يومك بإذن الله.' };
@@ -172,7 +172,7 @@ function renderTools() {
   <h1 class="page-title">أدوات الرحلة</h1>
   <p class="subtitle tools-sub">زادك في رحلتك إلى الله</p>
 
-  <button class="tl-hero" data-tool="${m.tool}"${m.cat ? ` data-adhkar-open="${m.cat}"` : ''} aria-label="${m.title}">
+  <button class="tl-hero" data-tool="${m.tool}"${m.cat ? ` data-adhkar-open="${m.cat}"` : ''}${m.surah ? ` data-quran-surah="${m.surah}"` : ''} aria-label="${m.title}">
     <span class="tl-hero-ic">${toolIcon(m.icon)}</span>
     <span class="tl-hero-text"><small>${m.kicker}</small><b>${m.title}</b><span>${m.body}</span></span>
     <span class="tl-hero-go">ابدأ</span>
