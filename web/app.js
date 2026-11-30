@@ -1590,14 +1590,52 @@ function targetsPanel() {
   </div>`;
 }
 
+// بطاقة المزامنة: أيقونة وعنوان حسب الحالة + آخر مزامنة + زر — تُحدَّث في مكانها من sync.js
+const SYNC_IC = {
+  synced: '<path d="M7 18a4.5 4.5 0 0 1-.6-8.96A6 6 0 0 1 18 8.5a4 4 0 0 1-.5 9.5H7Z"/><path d="m9.5 13 2 2 3.5-3.5"/>',
+  syncing: '<path d="M20 12a8 8 0 0 1-14.3 4.9"/><path d="M4 12a8 8 0 0 1 14.3-4.9"/><path d="M18.5 3v4.2h-4.2M5.5 21v-4.2h4.2"/>',
+  offline: '<path d="M7 18a4.5 4.5 0 0 1-.6-8.96A6 6 0 0 1 18 8.5a4 4 0 0 1-.5 9.5H7Z"/><path d="M4 4l16 16"/>',
+  error: '<path d="M12 4 2.8 19.5h18.4Z"/><path d="M12 10v4.2M12 17h.01"/>',
+  idle: '<path d="M7 18a4.5 4.5 0 0 1-.6-8.96A6 6 0 0 1 18 8.5a4 4 0 0 1-.5 9.5H7Z"/>',
+};
+function syncCardHTML() {
+  const st = Sync.state.status, n = Object.keys(S.pending || {}).length;
+  const hm = t => `${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}`;
+  const waiting = n ? `بانتظار رفع ${n === 1 ? 'يوم واحد' : n === 2 ? 'يومين' : n <= 10 ? `${n} أيام` : `${n} يوماً`}` : '';
+  const [title, detail] = {
+    syncing: ['جارٍ المزامنة…', 'نرفع سجلاتك ونجلب الجديد من أجهزتك الأخرى'],
+    synced: ['متزامن', Sync.state.at ? `آخر مزامنة ${hm(new Date(Sync.state.at))}` : ''],
+    offline: ['بلا اتصال', 'ستتم المزامنة تلقائياً عند عودة الإنترنت'],
+    error: ['تعذّرت المزامنة', 'ستُعاد المحاولة تلقائياً'],
+    setup: ['قاعدة البيانات غير جاهزة', 'شغّل ملف supabase/schema.sql في Supabase'],
+  }[st] || ['لم تتم المزامنة بعد', 'سجلاتك محفوظة على هذا الجهاز'];
+  const kind = st === 'setup' ? 'error' : SYNC_IC[st] ? st : 'idle';
+  return `<div class="panel sync-card" id="syncCard" data-state="${kind}"><h3>المزامنة</h3>
+    <div class="sync-row">
+      <span class="sync-ic" aria-hidden="true"><svg viewBox="0 0 24 24">${SYNC_IC[kind]}</svg></span>
+      <span class="sync-text" role="status"><b>${title}</b><small id="syncStatus">${esc([detail, waiting].filter(Boolean).join(' · '))}</small></span>
+      <button class="sync-btn" data-act="sync-now" ${st === 'syncing' ? 'disabled' : ''}>${st === 'syncing' ? 'جارٍ…' : 'مزامنة الآن'}</button>
+    </div>
+    <p class="sync-note">سجلاتك محفوظة في حسابك ومتزامنة بين أجهزتك.</p>
+  </div>`;
+}
+
 function renderSettings() {
   const st = S.settings;
   const t = todayKey();
 
+  // معاينة مصغّرة لشاشة اليوم بألوان كل لوحة
   const palettes = PALETTES.map(([id, name, p, s, a]) => `
-    <button class="pal" data-act="palette" data-val="${id}" aria-pressed="${st.palette === id}" aria-label="لوحة ${name}">
-      <span class="dot" style="--sw-p:${p};--sw-s:${s};--sw-a:${a}"></span>${name}
-      ${id === DEFAULT_PALETTE ? '<span class="def">الافتراضية</span>' : ''}
+    <button class="pal2" data-act="palette" data-val="${id}" aria-pressed="${st.palette === id}" aria-label="لوحة ${name}${id === DEFAULT_PALETTE ? ' (الافتراضية)' : ''}">
+      <span class="pm" style="--mp:${p};--ms:${s};--ma:${a}" aria-hidden="true">
+        <i class="pm-hero"><b class="pm-ring"></b><i class="pm-lines"><u></u><u class="s"></u></i></i>
+        <i class="pm-row"><u></u><b></b></i>
+        <i class="pm-row"><u class="s"></u><b class="on"></b></i>
+        <i class="pm-tab"><u></u><u class="on"></u><u></u></i>
+        <i class="pm-check">✓</i>
+      </span>
+      <span class="pal2-name">${name}</span>
+      ${id === DEFAULT_PALETTE ? '<span class="pal2-def">الافتراضية</span>' : ''}
     </button>`).join('');
 
   const themes = [['auto', 'تلقائي'], ['light', 'فاتح'], ['dark', 'داكن']].map(([v, l]) =>
@@ -1610,13 +1648,10 @@ function renderSettings() {
     ${accountCard()}
   </div>
 
-  <div class="panel"><h3>المزامنة</h3>
-    <p id="syncStatus" class="note sync-status" data-state="${Sync.state.status}">${esc(Sync.statusText())}</p>
-    <div class="btns" style="margin-top:6px"><button class="btn" data-act="sync-now">مزامنة الآن</button></div>
-  </div>
+  ${syncCardHTML()}
 
   <div class="panel"><h3>الألوان</h3>
-    <div class="palettes">${palettes}</div>
+    <div class="pal2-grid">${palettes}</div>
   </div>
 
   ${prayerSettingsPanel()}

@@ -40,6 +40,8 @@ const Sync = (() => {
     state.status = status;
     state.error = error || '';
     if (status === 'synced') state.at = Date.now();
+    const card = document.getElementById('syncCard');
+    if (card && typeof syncCardHTML === 'function') { card.outerHTML = syncCardHTML(); return; }
     const el = document.getElementById('syncStatus');
     if (el) {
       el.textContent = statusText();
