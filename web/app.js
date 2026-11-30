@@ -1331,6 +1331,26 @@ function splitPhone(full) {
   return cc ? { cc, num: full.slice(cc.length) } : { cc: '+20', num: full.replace(/^\+/, '') };
 }
 
+// هل في النموذج تغييرات لم تُحفظ؟ (نقارن بالقيم الأصلية في الحقول نفسها)
+function profileDirty() {
+  const form = document.querySelector('[data-form="profile-info"]');
+  const g = profileState.gender && profileState.gender !== S.settings.gender;
+  if (!form) return !!g;
+  const changed = [...form.querySelectorAll('input')].some(i => i.value !== i.defaultValue)
+    || [...form.querySelectorAll('select')].some(sel => sel.selectedOptions[0] && !sel.selectedOptions[0].defaultSelected);
+  return changed || !!g;
+}
+function syncProfileSave() {
+  const btn = document.getElementById('pfSave');
+  if (btn && !profileState.busy) btn.disabled = !profileDirty();
+  const cc = document.getElementById('profCc'), ccl = document.getElementById('pfCcLabel');
+  if (cc && ccl) ccl.textContent = cc.value;
+  const hint = document.getElementById('pfGenderHint');
+  if (hint) hint.hidden = (profileState.gender || S.settings.gender) !== 'female';
+}
+document.addEventListener('input', e => { if (e.target.closest && e.target.closest('[data-form="profile-info"]')) syncProfileSave(); });
+document.addEventListener('change', e => { if (e.target.closest && e.target.closest('[data-form="profile-info"]')) syncProfileSave(); });
+
 var profileFrom = 'tab'; // من أين فُتح الملف الشخصي: شريط التنقل أو الإعدادات
 function renderProfile() {
   const u = S.session.user, p = profileState, busy = !!p.busy, dis = busy ? 'disabled' : '';
@@ -1359,33 +1379,49 @@ function renderProfile() {
     ${profileFrom === 'settings' ? '<button class="circle-btn" data-act="profile-back" aria-label="رجوع">›</button>' : '<span style="width:44px"></span>'}
     <span></span><span style="width:44px"></span>
   </div>
-  <div class="profile-head">
-    <div class="avatar big" aria-hidden="true">${initial}</div>
-    <h1 class="large-title">${esc(name || 'مستخدم رفيق')}</h1>
-    ${u.nickname ? `<p class="nick">@${esc(u.nickname)}</p>` : ''}
-    <p class="subtitle">${u.email ? esc(u.email) : u.phone ? `<span dir="ltr">${esc(u.phone)}</span>` : ''}</p>
+  <div class="pf-card">
+    <div class="pf-avatar" aria-hidden="true">${initial}</div>
+    <h1 class="pf-name">${esc(name || 'مستخدم رفيق')}</h1>
+    ${u.nickname ? `<p class="pf-nick">@${esc(u.nickname)}</p>` : ''}
+    ${u.email || u.phone ? `<p class="pf-contact" dir="ltr">${esc(u.email || u.phone)}</p>` : ''}
+    <div class="pf-chips">
+      <span>معك في رفيق منذ ${esc(fmt(FMT_SHORT, S.startDate))}</span>
+      <span>الدخول عبر ${esc(PROVIDER_NAMES[u.provider] || u.provider || '')}</span>
+    </div>
   </div>
   ${err}${notice}
 
-  <form class="panel" data-form="profile-info" novalidate><h3>البيانات الشخصية</h3>
-    ${nameFields('prof', nameParts(u).first, nameParts(u).last, dis)}
-    <label class="field"><span>الاسم المستعار (اختياري)</span>
-      <input class="text-input" id="profNick" type="text" autocomplete="nickname" maxlength="24" placeholder="مثلاً: ساعي الخير" value="${esc(u.nickname || '')}" ${dis}>
-      <small class="field-hint">يمكنك الظهور به بدل اسمك الحقيقي عند المنافسة.</small></label>
-    <label class="field"><span>رقم التليفون (اختياري)</span>
-      <span class="phone-row" dir="ltr">
-        <select id="profCc" aria-label="رمز الدولة" ${dis}>
-          ${COUNTRIES.map(([c, n]) => `<option value="${c}" ${ph.cc === c ? 'selected' : ''}>${c} ${n}</option>`).join('')}
-        </select>
-        <input class="text-input" id="profPhone" type="tel" inputmode="tel" autocomplete="tel-national" placeholder="10 1234 5678" value="${esc(ph.num)}" ${dis}>
-      </span></label>
-    <div class="field"><span>نوع الحساب</span>
-      <div class="seg wide two" role="radiogroup" aria-label="نوع الحساب">
-        ${[['male', 'ذكر'], ['female', 'أنثى']].map(([v, l]) => `<button type="button" role="radio" data-act="profile-gender" data-val="${v}" aria-pressed="${gender === v}" aria-checked="${gender === v}" ${dis}>${l}</button>`).join('')}
-      </div>
-      ${gender === 'female' ? '<small class="field-hint">يظهر لكِ زر «أيام العذر» في شاشة اليوم.</small>' : ''}
+  <form class="pf-form" data-form="profile-info" novalidate>
+    <h2 class="dk-sec">البيانات الشخصية</h2>
+    <div class="pf-group">
+      <label class="pf-row"><span>الاسم الأول</span>
+        <input id="profFirst" type="text" autocomplete="given-name" maxlength="24" value="${esc(nameParts(u).first || '')}" ${dis}></label>
+      <label class="pf-row"><span>اسم العائلة</span>
+        <input id="profLast" type="text" autocomplete="family-name" maxlength="24" value="${esc(nameParts(u).last || '')}" ${dis}></label>
+      <label class="pf-row"><span>الاسم المستعار</span>
+        <input id="profNick" type="text" autocomplete="nickname" maxlength="24" placeholder="اختياري" value="${esc(u.nickname || '')}" ${dis}></label>
     </div>
-    <button class="primary" type="submit" ${dis}>${p.busy === 'info' ? 'جارٍ الحفظ…' : 'حفظ التغييرات'}</button>
+    <p class="pf-hint">الاسم المستعار يظهر بدل اسمك الحقيقي عند المنافسة، مثل «ساعي الخير».</p>
+
+    <h2 class="dk-sec">التواصل</h2>
+    <div class="pf-group">
+      <div class="pf-row"><label for="profPhone">التليفون</label>
+        <span class="pf-phone" dir="ltr">
+          <span class="pf-cc"><b id="pfCcLabel">${esc(ph.cc)}</b>
+            <select id="profCc" aria-label="رمز الدولة" ${dis}>
+              ${COUNTRIES.map(([c, n]) => `<option value="${c}" ${ph.cc === c ? 'selected' : ''}>${n} ${c}</option>`).join('')}
+            </select></span>
+          <input id="profPhone" type="tel" inputmode="tel" autocomplete="tel-national" placeholder="اختياري" value="${esc(ph.num)}" ${dis}>
+        </span></div>
+    </div>
+
+    <h2 class="dk-sec">نوع الحساب</h2>
+    <div class="seg two pf-gender" role="radiogroup" aria-label="نوع الحساب">
+      ${[['male', 'ذكر'], ['female', 'أنثى']].map(([v, l]) => `<button type="button" role="radio" data-act="profile-gender" data-val="${v}" aria-pressed="${gender === v}" aria-checked="${gender === v}" ${dis}>${l}</button>`).join('')}
+    </div>
+    <p class="pf-hint" id="pfGenderHint"${gender === 'female' ? '' : ' hidden'}>يظهر لكِ زر «أيام العذر» في شاشة اليوم.</p>
+
+    <button class="primary pf-save" id="pfSave" type="submit" ${busy || !(profileState.gender && profileState.gender !== S.settings.gender) ? 'disabled' : ''}>${p.busy === 'info' ? 'جارٍ الحفظ…' : 'حفظ التغييرات'}</button>
   </form>
 
   <div class="panel"><h3>الحساب</h3>
@@ -1396,8 +1432,6 @@ function renderProfile() {
       ${emailUser ? `<div class="field-row"><span>كلمة المرور<small>••••••••</small></span>
         ${p.open !== 'password' ? `<button class="link-btn" data-act="profile-open" data-val="password" ${dis}>تغيير</button>` : ''}</div>` : ''}
       ${passBlock}
-      <div class="field-row"><span>طريقة الدخول<small>${PROVIDER_NAMES[u.provider] || esc(u.provider)}</small></span></div>
-      <div class="field-row"><span>معك في رفيق منذ</span><b class="ro">${esc(fmt(FMT_SHORT, S.startDate))}</b></div>
     </div>
   </div>
 
@@ -1418,17 +1452,26 @@ function renderProfile() {
   </div>`;
 }
 
+// يعيد الرسم مع الإبقاء على ما كتبه المستخدم في نموذج البيانات (عند خطأ أو أثناء الحفظ)
+function renderKeepingProfile(keep = true) {
+  const ids = ['profFirst', 'profLast', 'profNick', 'profPhone', 'profCc'];
+  const vals = keep ? ids.map(id => { const el = document.getElementById(id); return el ? el.value : null; }) : [];
+  render();
+  if (keep) ids.forEach((id, i) => { const el = document.getElementById(id); if (el && vals[i] != null) el.value = vals[i]; });
+  syncProfileSave();
+}
 async function runProfile(kind, fn) {
   Object.assign(profileState, { busy: kind, error: '', notice: '' });
-  render();
+  renderKeepingProfile();
+  let ok = true;
   try { await fn(); }
-  catch (err) { profileState.error = AUTH_ERRORS[err && err.message] || AUTH_ERRORS.unknown; }
+  catch (err) { ok = false; profileState.error = AUTH_ERRORS[err && err.message] || AUTH_ERRORS.unknown; }
   profileState.busy = '';
-  render();
+  renderKeepingProfile(!ok);
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
-const profileFail = msg => { Object.assign(profileState, { error: msg, notice: '' }); render(); window.scrollTo({ top: 0, behavior: 'smooth' }); };
+const profileFail = msg => { Object.assign(profileState, { error: msg, notice: '' }); renderKeepingProfile(); window.scrollTo({ top: 0, behavior: 'smooth' }); };
 
 document.addEventListener('submit', e => {
   const form = e.target.closest('[data-form^="profile-"]');
@@ -1813,6 +1856,7 @@ document.addEventListener('click', e => {
         btn.setAttribute('aria-pressed', on); btn.setAttribute('aria-checked', on);
       });
       haptic();
+      syncProfileSave();
       return;
     case 'profile-close':
       Object.assign(profileState, { open: '', error: '' });
