@@ -1786,3 +1786,46 @@ html[dir="ltr"] .sec-switch.part::after { transform: translateX(10px); }
 .q-pinfo { flex: 1; min-width: 0; display: grid; gap: 1px; }
 .q-pinfo button { border: 0; background: none; padding: 0; font: inherit; font-size: 14px; font-weight: 600; color: var(--text); text-align: start; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .q-pinfo select { border: 0; background: none; padding: 0; font: inherit; font-size: 12px; color: var(--muted); max-width: 100%; }
+
+/* ---------- مكتبة السيرة ---------- */
+.lib-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 4px; }
+.lib-card {
+  border: 0; background: var(--cell); color: var(--text); border-radius: 20px; padding: 16px 14px;
+  display: grid; justify-items: start; gap: 4px; text-align: start; transition: transform .15s;
+}
+.lib-card:active { transform: scale(.97); }
+.lib-card b { font-size: 16px; margin-top: 6px; }
+.lib-card small { font-size: 12.5px; color: var(--muted); line-height: 1.5; }
+.lib-row .nw-n, .lib-row .tl-ic { flex: none; }
+.dk-list .lib-row + .lib-row::before { inset-inline-start: 62px; }
+.lib-tl { list-style: none; margin: 0; padding: 0; background: var(--cell); border-radius: 20px; padding: 6px 16px; }
+.lib-tl li { position: relative; padding: 12px 22px 12px 0; display: grid; gap: 2px; }
+.lib-tl li::before { content: ""; position: absolute; top: 0; bottom: 0; inset-inline-start: 5px; width: 2px; background: color-mix(in srgb, var(--tint) 25%, transparent); }
+.lib-tl li:first-child::before { top: 20px; }
+.lib-tl li:last-child::before { bottom: calc(100% - 20px); }
+.lib-tl-dot { position: absolute; top: 15px; inset-inline-start: 0; width: 12px; height: 12px; border-radius: 50%; background: var(--tint); box-shadow: 0 0 0 3px var(--cell); }
+.lib-tl small { font-size: 12px; color: var(--tint); font-weight: 600; }
+.lib-tl b { font-size: 16px; }
+.lib-tl p { margin: 2px 0 0; font-size: 14.5px; line-height: 1.85; color: var(--muted); }
+.lib-people { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.lib-person {
+  border: 0; background: var(--cell); color: var(--text); border-radius: 16px; padding: 12px; text-align: start;
+  display: grid; gap: 2px; min-width: 0; transition: transform .15s;
+}
+.lib-person:active { transform: scale(.97); }
+.lib-person b { font-size: 15px; font-family: var(--font-dhikr); font-size: 18px; color: var(--tint); line-height: 1.5; }
+.lib-person small { font-size: 12px; color: var(--muted); line-height: 1.5; }
+.lib-text { margin: 0; font-family: var(--font-dhikr); font-size: var(--dk-fs, 19px); line-height: 2; color: var(--text); text-align: justify; }
+.lib-about { margin: 6px 2px 12px; font-size: 14px; line-height: 1.8; color: var(--muted); }
+.lib-search { margin-bottom: 12px; }
+.lib-hit .dk-cat-text small { color: var(--tint); }
+.lib-hit .dk-cat-text b { font-weight: 400; font-size: 14px; line-height: 1.8; }
+.lib-ch-title { margin: 4px 2px 12px; font-family: var(--font-display); font-size: 24px; line-height: 1.5; }
+.lib-page { background: var(--cell); border-radius: 22px; padding: 6px 16px; }
+.lib-p { padding: 10px 0; border-radius: 10px; }
+.lib-p + .lib-p { border-top: .5px solid var(--sep); }
+.lib-p.flash { animation: qFlash 1.8s ease; }
+.lib-n {
+  display: inline-grid; place-items: center; min-width: 26px; height: 26px; padding: 0 6px; margin-inline-end: 8px;
+  border-radius: 999px; background: var(--fill); color: var(--tint); font-family: var(--font-ui); font-size: 13px; font-weight: 700; vertical-align: 3px;
+}
