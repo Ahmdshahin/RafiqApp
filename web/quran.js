@@ -369,9 +369,11 @@ function renderQuranRead() {
     </div>
   </div>
   <div class="qh">
-    <span class="qh-num" aria-label="السورة رقم ${s}"><svg viewBox="0 0 40 40" aria-hidden="true"><rect x="8" y="8" width="24" height="24" rx="2"/><rect x="8" y="8" width="24" height="24" rx="2" transform="rotate(45 20 20)"/></svg><span>${AR_NUM(s)}</span></span>
-    <span class="qh-t"><h1>سورة ${su.name}</h1><small>${su.type === 'm' ? 'مكية' : 'مدنية'} · ${AR_NUM(su.count)} آية · صفحة <span id="qhPage">${AR_NUM(qPageOf(s, 1))}</span></small></span>
-    <span class="qh-juz">الجزء <span id="qhJuz">${AR_NUM(qJuzOf(s, 1))}</span></span>
+    <h1 class="qh-name">سورة ${su.name}</h1>
+    <span class="qh-side">
+      <small>${su.type === 'm' ? 'مكية' : 'مدنية'} · ${AR_NUM(su.count)} آية · صفحة <span id="qhPage">${AR_NUM(qPageOf(s, 1))}</span></small>
+      <span class="qh-juz">الجزء <span id="qhJuz">${AR_NUM(qJuzOf(s, 1))}</span></span>
+    </span>
   </div>
   ${qState.mode === 'read' && readMode() === 'pages' ? qPagesHTML(s, fs) : `<div class="q-body" style="--q-fs:${fs + 5}px">
     ${s !== 1 && s !== 9 ? `<p class="q-basmala">${esc(qData.basmala)}</p>` : ''}
