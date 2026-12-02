@@ -19,7 +19,7 @@ let ruqyahData = null, ruqyahLoading = null, ruqyahError = false;
 function loadRuqyah() {
   if (ruqyahData) return Promise.resolve(ruqyahData);
   if (ruqyahLoading) return ruqyahLoading;
-  ruqyahLoading = fetch('data/ruqyah.json?v=1').then(r => (r.ok ? r.json() : Promise.reject(r.status)))
+  ruqyahLoading = fetch('data/ruqyah.json?v=2').then(r => (r.ok ? r.json() : Promise.reject(r.status)))
     .then(d => { ruqyahData = d; return d; })
     .catch(e => { ruqyahLoading = null; throw e; });
   return ruqyahLoading;
@@ -49,7 +49,7 @@ const AR_DIGITS = n => String(n).replace(/\d/g, d => '٠١٢٣٤٥٦٧٨٩'[d]);
 
 function quranCardHTML(q, left) {
   const fin = left === 0;
-  const verses = q.ayahs.map(a => `${esc(a.text)} <span class="rq-num" aria-label="آية ${a.n}">﴿${AR_DIGITS(a.n)}﴾</span>`).join(' ');
+  const verses = q.ayahs.map(a => `${esc(a.text)} <span class="qn" aria-label="آية ${a.n}">${AR_DIGITS(a.n)}</span>`).join(' ');
   return `<div class="dk-card rq-quran${fin ? ' fin' : ''}" data-rq="q:${q.id}" role="button" tabindex="0" aria-label="${q.title}${fin ? '، قُرئت' : ''}">
     <div class="rq-head"><b>${q.title}</b><small>سورة ${q.surah}</small></div>
     ${q.basmala ? `<p class="rq-basmala">${esc(ruqyahData.basmala)}</p>` : ''}
@@ -64,7 +64,7 @@ function quranCardHTML(q, left) {
 function duaCardHTML(it, left) {
   const fin = left === 0;
   return `<div class="dk-card${fin ? ' fin' : ''}" data-rq="h:${it.id}" role="button" tabindex="0" aria-label="دعاء، المتبقي ${left} من ${it.repeat}">
-    <p class="dk-text">${esc(it.text)}</p>
+    <p class="dk-text">${quranInlineHTML(it.text, it.q)}</p>
     <div class="dk-foot">
       <span class="dk-count"><b>${left}</b>${it.repeat > 1 ? ` / ${it.repeat}` : ''}</span>
       <span class="dk-check" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M3.5 8.5l3 3 6-7"/></svg></span>
@@ -118,7 +118,7 @@ function renderRuqyah() {
     <h2 class="dk-sec">من السنة النبوية</h2>
     ${sunnah}
   </div>`}
-  <p class="footnote">${esc(s.quran)} — <a href="${s.quranLink}" target="_blank" rel="noopener">tanzil.net</a><br>
+  <p class="footnote">${esc(s.quran)} — <a href="${s.quranLink}" target="_blank" rel="noopener">qurancomplex.gov.sa</a><br>
     الأدعية من كتاب «${esc(s.hisn)}».</p>`;
 }
 

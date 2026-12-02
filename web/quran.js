@@ -338,6 +338,44 @@ function qPagesHTML(s, fs) {
     <button class="nw-step pg-next" data-q-goto="${s + 1}:1"><small>السورة التالية</small><b>${qSurah(s + 1).name}</b></button>`, cls: 'pg-end' });
   return pagerHTML(pages, { style: `--q-fs:${fs + 5}px`, cls: 'q-pager' });
 }
+// التقليب على الهاتف: صفحة المصحف التي لا تسعها الشاشة تُقسم على أكثر من شاشة عند حدود الآيات
+// (آية واحدة أطول من الشاشة تبقى بتمرير داخل صفحتها)
+const qOverflows = sec => { const b = sec.querySelector('.dkp-body'); return b && b.scrollHeight > b.clientHeight + 2 && sec.querySelectorAll('.qa').length > 1; };
+function qSplitPages() {
+  const pg = pgEl();
+  if (!pg || !pg.classList.contains('q-pager')) return;
+  pgFit();
+  [...pg.querySelectorAll('.q-pg')].forEach(sec => {
+    let cur = sec;
+    for (let guard = 0; guard < 30 && qOverflows(cur); guard++) {
+      const txt = cur.querySelector('.q-text'), body = cur.querySelector('.dkp-body');
+      const next = cur.cloneNode(false);
+      next.innerHTML = `<div class="dkp-body">${cur.querySelector('.q-pgmeta').outerHTML}<p class="q-text"></p></div>`;
+      cur.after(next);
+      const ntxt = next.querySelector('.q-text');
+      // ننقل الآيات من آخر الصفحة (مع ما بعدها كزر نهاية الورد) حتى تسعها الشاشة
+      while (body.scrollHeight > body.clientHeight + 2 && txt.querySelectorAll('.qa').length > 1) {
+        const qa = txt.querySelectorAll('.qa'), frag = document.createDocumentFragment();
+        for (let n = qa[qa.length - 1]; n;) { const nx = n.nextSibling; frag.appendChild(n); n = nx; }
+        ntxt.insertBefore(frag, ntxt.firstChild);
+      }
+      cur = next;
+    }
+  });
+  [...pg.children].forEach((sec, i) => { sec.dataset.pg = i; });
+}
+// إعادة التقسيم إن تغيّر المقاس أو وصل الخط بعد القياس، مع البقاء عند نفس الآية
+function qResplit(force) {
+  const pg = pgEl();
+  if (!qOpen() || qState.screen !== 'read' || !pg || !pg.classList.contains('q-pager')) return;
+  if (!force && ![...pg.querySelectorAll('.q-pg')].some(qOverflows)) return;
+  const sec = pg.children[pgIndex()], first = sec && sec.querySelector('.qa');
+  qState.anchor = first ? Number(first.dataset.a) : null;
+  render();
+}
+let qResizeT = 0;
+window.addEventListener('resize', () => { clearTimeout(qResizeT); qResizeT = setTimeout(() => qResplit(true), 250); });
+
 function qSheetHTML() {
   const s = qState.s, a = qState.sel;
   if (!a) return '<div id="qSheet" hidden></div>';
@@ -543,6 +581,16 @@ Object.assign(TOOLS_BY_ID.quran, {
       if (qPlay.on) qStop();
       qError = false; qState.screen = 'index'; qState.q = ''; qState.sel = null; qState.wird = null;
       return;
+    }
+    if (qState.screen === 'read' && pgEl()) {
+      qSplitPages();
+      if (qState.anchor) {
+        const el = document.querySelector(`.qa[data-a="${qState.anchor}"]`);
+        if (el) qState.page = Math.max(0, pgPageOf(el));
+        qState.anchor = null;
+      }
+      setTimeout(() => qResplit(false), 560);   // بعد حركة دخول الشاشة
+      if (document.fonts && document.fonts.status !== 'loaded') document.fonts.ready.then(() => qResplit(false));
     }
     if (qState.jump && qState.screen === 'read') {
       const el = document.querySelector(`.qa[data-a="${qState.jump}"]`);

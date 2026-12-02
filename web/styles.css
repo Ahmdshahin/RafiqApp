@@ -99,6 +99,8 @@ button { cursor: pointer; -webkit-user-select: none; user-select: none; }
 :focus-visible { outline: 2px solid var(--tint); outline-offset: 2px; }
 
 .app { max-width: 600px; margin: 0 auto; padding: 8px 16px calc(100px + env(safe-area-inset-bottom)); }
+/* حركة الانتقال تزيح المحتوى أفقياً؛ بلا قصّ تتسع الصفحة لحظياً على الهواتف الضيقة فتهتز ويُقاس الارتفاع خطأً */
+.app { overflow-x: clip; }
 main:focus { outline: none; }
 
 /* ---------- العنوان الكبير ---------- */
@@ -1470,8 +1472,12 @@ html[dir="ltr"] .sec-switch.part::after { transform: translateX(10px); }
 .rq-head b { font-size: 15px; color: var(--tint); }
 .rq-head small { font-size: 12px; color: var(--muted); }
 .rq-basmala { margin: 0 0 6px; text-align: center; font-size: calc(var(--dk-fs, 19px) * 1.05); line-height: 2;
-  font-family: "Amiri Quran", "Amiri", "KFGQPC Uthmanic Script HAFS", "Noto Naskh Arabic", serif; color: var(--text); }
-.rq-text { font-family: "Amiri Quran", "Amiri", "KFGQPC Uthmanic Script HAFS", "Noto Naskh Arabic", serif; font-weight: 400; line-height: 2.2; }
+  font-family: var(--font-mushaf); color: var(--text); }
+.rq-text { font-family: var(--font-quran); font-weight: 400; line-height: 2.2; }
+/* الرقية: نص المجمع، فخطه (الأدعية القرآنية في dua.js ما زالت بنص تنزيل وخط Amiri) */
+.rq-quran .rq-text { font-family: var(--font-mushaf); }
+/* آيات داخل نص الذكر (حصن المسلم) بنص المجمع وخطه، والذكر حولها بالنسخ */
+.q-inline { font-family: var(--font-mushaf); font-weight: 400; font-synthesis: none; font-size: 1.08em; line-height: 2.2; }
 .rq-num { color: var(--tint); font-size: .85em; white-space: nowrap; }
 .rq-quran { border-color: color-mix(in srgb, var(--tint) 18%, transparent); }
 .rq-quran.fin { border-color: color-mix(in srgb, var(--accent) 55%, transparent); }

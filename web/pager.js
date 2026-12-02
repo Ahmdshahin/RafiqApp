@@ -27,9 +27,12 @@ function pgGo(i, smooth = true) {
 function pgPageOf(node) { const s = node && node.closest && node.closest('.pg-page'); return s ? Number(s.dataset.pg) : -1; }
 function pgFit() {
   const el = pgEl(); if (!el) return;
-  const foot = el.nextElementSibling, bar = document.querySelector('.tabbar');
-  const limit = bar && bar.offsetHeight ? bar.getBoundingClientRect().top - 10 : window.innerHeight - 20;
-  el.style.height = Math.max(300, limit - el.getBoundingClientRect().top - (foot ? foot.offsetHeight : 44)) + 'px';
+  const foot = el.nextElementSibling;
+  const limit = tabbarTop() - 10;
+  // الموضع بلا أثر حركة الدخول (transform) حتى لا يُقاس الارتفاع خطأً أثناءها
+  let top = 0;
+  for (let n = el; n; n = n.offsetParent) top += n.offsetTop;
+  el.style.height = Math.max(300, limit - (top - window.scrollY) - (foot ? foot.offsetHeight : 44)) + 'px';
 }
 // بعد كل رسم: ضبط الارتفاع، استعادة الصفحة، وتتبّع التقليب
 function pagerMount(state, onChange) {

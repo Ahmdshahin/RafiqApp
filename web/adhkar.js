@@ -2,6 +2,7 @@
 /*
  * رفيق — أداة الأذكار
  * النصوص من «حصن المسلم» (data/adhkar.json) كما هي حرفاً بحرف؛ لا يغيّر الكود أي حرف منها.
+ *   الآيات بين ﴿ ﴾ تُعرض بنص مجمع الملك فهد وخطه (الحقل q في البيانات) — نفس الكلمات بالرسم العثماني.
  * - الصباح والمساء قائمة واحدة في الكتاب؛ نفصلهما عند العرض فقط بجدول يدوي بالمعرّفات،
  *   وملاحظة «[وإذا أمسى قال: ...]» تُعرض كما هي (مبرزة في المساء).
  * - العدّاد: ضغطة على البطاقة تُنقص العدد؛ والتقدم يُحفظ على هذا الجهاز ليوم واحد.
@@ -51,7 +52,7 @@ let adhkarData = null, adhkarLoading = null;
 function loadAdhkar() {
   if (adhkarData) return Promise.resolve(adhkarData);
   if (adhkarLoading) return adhkarLoading;
-  adhkarLoading = fetch('data/adhkar.json?v=2').then(r => (r.ok ? r.json() : Promise.reject(r.status)))
+  adhkarLoading = fetch('data/adhkar.json?v=3').then(r => (r.ok ? r.json() : Promise.reject(r.status)))
     .then(d => { adhkarData = d; return d; })
     .catch(e => { adhkarLoading = null; throw e; });
   return adhkarLoading;
@@ -141,10 +142,22 @@ const readModeHTML = () => `<span class="rd-mode" role="group" aria-label="طر�
 // أذكار الصباح والمساء: في المساء تُعرض صيغة المساء كاملة (الحقل evening المبني من ملاحظات حصن المسلم)،
 // وتُحذف ملاحظات «وإذا أمسى قال…» من النص في الحالتين بدل عرضها كحاشية
 const EVE_NOTE = /\s*\[\s*وإذا أمسى[^\]]*\]/g;
+// الآيات داخل نص الذكر: كل ﴿…﴾ له في البيانات (it.q) نص مجمع الملك فهد، فيُعرض بخط المصحف وأرقامه
+// (null = ذكرٌ لاسم سورة مثل ﴿الم﴾ فيبقى كما كُتب)
+function quranInlineHTML(text, q) {
+  if (!q || !q.length) return esc(text);
+  let k = 0;
+  return text.split(/(﴿[^﴾]*﴾)/).map(part => {
+    if (!part.startsWith('﴿')) return esc(part);
+    const seg = q[k++];
+    if (!seg) return esc(part);
+    return `<span class="q-inline">${seg.t.map((t, i) => `${esc(t)} <span class="qn">${String(seg.a + i).replace(/\d/g, d => '٠١٢٣٤٥٦٧٨٩'[d])}</span>`).join(' ')}</span>`;
+  }).join('');
+}
 function dhikrTextHTML(it, cat) {
-  if (!cat || !cat.sections.includes('27')) return esc(it.text);
+  if (!cat || !cat.sections.includes('27')) return quranInlineHTML(it.text, it.q);
   if (cat.only === 'evening' && it.evening) return esc(it.evening);
-  return esc(it.text.replace(EVE_NOTE, '').trimEnd());
+  return quranInlineHTML(it.text.replace(EVE_NOTE, '').trimEnd(), it.q);
 }
 
 function renderAdhkar() {
@@ -244,11 +257,19 @@ function dkpSync() {
   pos.textContent = i < n ? `${i + 1} من ${n}` : 'الختام';
 }
 // ارتفاع منطقة الصفحات = ما تبقّى من الشاشة فوق شريط التنقل
+// أعلى الشريط السفلي العائم من موضعه الثابت (bottom) لا من مكانه المرئي، لأن حركة الشاشة قد تزيحه مؤقتاً
+function tabbarTop() {
+  const bar = document.querySelector('.tabbar');
+  if (!bar || !bar.offsetHeight) return window.innerHeight - 10;
+  return window.innerHeight - (parseFloat(getComputedStyle(bar).bottom) || 0) - bar.offsetHeight;
+}
 function dkpFit() {
   const el = dkpEl(); if (!el) return;
-  const foot = document.querySelector('.dkp-foot'), bar = document.querySelector('.tabbar');
-  const limit = bar && bar.offsetHeight ? bar.getBoundingClientRect().top - 10 : window.innerHeight - 20;   // الشريط السفلي عائم
-  el.style.height = Math.max(300, limit - el.getBoundingClientRect().top - (foot ? foot.offsetHeight : 44)) + 'px';
+  const foot = document.querySelector('.dkp-foot');
+  const limit = tabbarTop() - 10;   // الشريط السفلي عائم
+  let top = 0;   // الموضع بلا أثر حركة الدخول (transform) حتى لا يُقاس الارتفاع خطأً أثناءها
+  for (let n = el; n; n = n.offsetParent) top += n.offsetTop;
+  el.style.height = Math.max(300, limit - (top - window.scrollY) - (foot ? foot.offsetHeight : 44)) + 'px';
 }
 window.addEventListener('resize', () => { if (view === 'tools' && toolState.open === 'adhkar') dkpFit(); });
 
@@ -417,6 +438,7 @@ Object.assign(TOOLS_BY_ID.adhkar, {
       el.dataset.bound = '1';
       dkpFit();
       setTimeout(dkpFit, 520);   // بعد انتهاء حركة دخول الشاشة (تُزيح العناصر مؤقتاً)
+      if (document.fonts) document.fonts.ready.then(dkpFit);   // خط المصحف للآيات قد يصل متأخراً
       dkpGo(adhkarState.page || 0, false);
       dkpSync();
       el.addEventListener('scroll', () => requestAnimationFrame(dkpSync), { passive: true });
