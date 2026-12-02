@@ -2013,3 +2013,20 @@ html[dir="ltr"] .sec-switch.part::after { transform: translateX(10px); }
 .pm-tab { align-self: end; display: flex !important; justify-content: space-around; padding: 3px 4px; border-radius: 999px; background: var(--mcell); }
 .pm-tab u { width: 5px; height: 5px; border-radius: 50%; background: var(--mline); }
 .pm-tab u.on { background: var(--mhero); }
+
+/* ---------- المظهر والألوان (قسم واحد) ---------- */
+.ap-seg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 4px; border-radius: 14px; background: var(--fill); }
+.ap-seg button {
+  border: 0; background: none; color: var(--text); font: inherit; font-size: 14.5px; font-weight: 500;
+  min-height: 40px; border-radius: 10px; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  transition: background .25s var(--ease-out), color .2s, box-shadow .25s, transform .15s;
+}
+.ap-seg button:active { transform: scale(.96); }
+.ap-seg button svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.ap-seg button[aria-pressed="true"] { background: var(--cell); color: var(--tint); font-weight: 700; box-shadow: 0 1px 6px rgba(0, 0, 0, .12); }
+.ap-hint { margin: 8px 4px 0; font-size: 12.5px; color: var(--muted); }
+.ap-sub { display: flex; align-items: baseline; justify-content: space-between; margin: 18px 2px 10px; }
+.ap-sub b { font-size: 13px; color: var(--muted); font-weight: 600; }
+.ap-sub small { font-size: 12px; color: var(--tint); font-weight: 600; }
+/* «تلقائي»: المعاينة نصفها فاتح ونصفها داكن */
+.pv-auto .pm { background: linear-gradient(135deg, var(--mp) 0 50%, color-mix(in srgb, var(--ms) 14%, #0a0a0b) 50% 100%); }

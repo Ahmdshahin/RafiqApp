@@ -1638,8 +1638,16 @@ function renderSettings() {
       ${id === DEFAULT_PALETTE ? '<span class="pal2-def">الافتراضية</span>' : ''}
     </button>`).join('');
 
+  const THEME_IC = {
+    auto: '<circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16Z" fill="currentColor"/>',
+    light: '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.6 4.6l1.4 1.4M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4 6 18M18 6l1.4-1.4"/>',
+    dark: '<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5Z"/>',
+  };
+  const THEME_HINT = { auto: 'يتبع إعداد جهازك: فاتح نهاراً وداكن ليلاً.', light: 'ألوان فاتحة طوال الوقت.', dark: 'ألوان داكنة مريحة للعين ليلاً.' };
+  const theme = THEME_HINT[st.theme] ? st.theme : 'auto';
   const themes = [['auto', 'تلقائي'], ['light', 'فاتح'], ['dark', 'داكن']].map(([v, l]) =>
-    `<button data-act="theme" data-val="${v}" aria-pressed="${st.theme === v}">${l}</button>`).join('');
+    `<button data-act="theme" data-val="${v}" aria-pressed="${theme === v}"><svg viewBox="0 0 24 24" aria-hidden="true">${THEME_IC[v]}</svg>${l}</button>`).join('');
+  const palName = (PALETTES.find(p => p[0] === st.palette) || PALETTES[0])[1];
 
   return `
   <h1 class="page-title">الإعدادات</h1>
@@ -1650,17 +1658,16 @@ function renderSettings() {
 
   ${syncCardHTML()}
 
-  <div class="panel"><h3>الألوان</h3>
-    <div class="pal2-grid">${palettes}</div>
+  <div class="panel"><h3>المظهر والألوان</h3>
+    <div class="ap-seg" role="group" aria-label="المظهر">${themes}</div>
+    <p class="ap-hint">${THEME_HINT[theme]}</p>
+    <div class="ap-sub"><b>لوحة الألوان</b><small>${palName}</small></div>
+    <div class="pal2-grid pv-${theme}">${palettes}</div>
   </div>
 
   ${prayerSettingsPanel()}
 
   ${typeof notifySettingsPanel === 'function' ? notifySettingsPanel() : ''}
-
-  <div class="panel"><h3>المظهر</h3>
-    <div class="seg wide" role="group" aria-label="المظهر">${themes}</div>
-  </div>
 
   ${targetsPanel()}
 
