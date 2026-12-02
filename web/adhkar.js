@@ -51,7 +51,7 @@ let adhkarData = null, adhkarLoading = null;
 function loadAdhkar() {
   if (adhkarData) return Promise.resolve(adhkarData);
   if (adhkarLoading) return adhkarLoading;
-  adhkarLoading = fetch('data/adhkar.json?v=1').then(r => (r.ok ? r.json() : Promise.reject(r.status)))
+  adhkarLoading = fetch('data/adhkar.json?v=2').then(r => (r.ok ? r.json() : Promise.reject(r.status)))
     .then(d => { adhkarData = d; return d; })
     .catch(e => { adhkarLoading = null; throw e; });
   return adhkarLoading;
@@ -124,12 +124,13 @@ const adhkarState = { cat: null, loadError: false };
 
 /* ---------- العرض ---------- */
 // النص كما هو؛ نلفّ ملاحظة المساء في عنصر للتنسيق فقط (لا يتغير أي حرف)
-function dhikrTextHTML(text, cat) {
-  if (!cat || !cat.sections.includes('27')) return esc(text);
-  return text.split(/(\[\s*وإذا أمسى[^\]]*\])/).map(part =>
-    /^\[\s*وإذا أمسى/.test(part)
-      ? `<span class="dk-eve${cat.only === 'evening' ? ' on' : ''}">${esc(part)}</span>`
-      : esc(part)).join('');
+// أذكار الصباح والمساء: في المساء تُعرض صيغة المساء كاملة (الحقل evening المبني من ملاحظات حصن المسلم)،
+// وتُحذف ملاحظات «وإذا أمسى قال…» من النص في الحالتين بدل عرضها كحاشية
+const EVE_NOTE = /\s*\[\s*وإذا أمسى[^\]]*\]/g;
+function dhikrTextHTML(it, cat) {
+  if (!cat || !cat.sections.includes('27')) return esc(it.text);
+  if (cat.only === 'evening' && it.evening) return esc(it.evening);
+  return esc(it.text.replace(EVE_NOTE, '').trimEnd());
 }
 
 function renderAdhkar() {
@@ -202,7 +203,7 @@ function adhkarCardHTML(cat, it, left) {
   const fin = left === 0;
   return `<div class="dk-card${fin ? ' fin' : ''}" data-dk="${it.id}" role="button" tabindex="0"
       aria-label="ذكر، المتبقي ${left} من ${it.repeat}">
-    <p class="dk-text">${dhikrTextHTML(it.text, cat)}</p>
+    <p class="dk-text">${dhikrTextHTML(it, cat)}</p>
     <div class="dk-foot">
       <span class="dk-count"><b>${left}</b>${it.repeat > 1 ? ` / ${it.repeat}` : ''}</span>
       ${it.repeat >= 10 && !fin ? `<button class="link-btn dk-all" data-dk-all="${it.id}">إتمام</button>` : ''}
