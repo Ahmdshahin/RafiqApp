@@ -2145,7 +2145,7 @@ function goPeriod(delta) {
 
 (() => {
   // عناصر لها حركتها الأفقية الخاصة أو تُكتب فيها — لا نعتبر السحب عليها تنقلاً
-  const IGNORE = '.seg, .stepper, input, select, textarea, .intro, .leaflet-container, .ts-tap, .ts-chips';
+  const IGNORE = '.seg, .stepper, input, select, textarea, .intro, .leaflet-container, .ts-tap, .ts-chips, .dkp-pages';
   let sx = null, sy = null, st = 0, pulling = false, pull = 0;
   const ptr = document.createElement('div');
   ptr.className = 'ptr';

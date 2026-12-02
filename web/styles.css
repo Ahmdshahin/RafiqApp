@@ -2030,3 +2030,45 @@ html[dir="ltr"] .sec-switch.part::after { transform: translateX(10px); }
 .ap-sub small { font-size: 12px; color: var(--tint); font-weight: 600; }
 /* «تلقائي»: المعاينة نصفها فاتح ونصفها داكن */
 .pv-auto .pm { background: linear-gradient(135deg, var(--mp) 0 50%, color-mix(in srgb, var(--ms) 14%, #0a0a0b) 50% 100%); }
+
+/* ---------- طريقة القراءة: زر التبديل + وضع الصفحات في الأذكار ---------- */
+.rd-mode { display: inline-flex; padding: 3px; gap: 2px; border-radius: 999px; background: var(--fill); }
+.rd-mode button { width: 36px; height: 28px; border: 0; border-radius: 999px; background: none; color: var(--muted); display: grid; place-items: center; transition: background .2s, color .2s; }
+.rd-mode button svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.rd-mode button[aria-pressed="true"] { background: var(--cell); color: var(--tint); box-shadow: 0 1px 4px rgba(0, 0, 0, .12); }
+.dk-font { align-items: center; }
+.dkp-head { display: flex; align-items: center; gap: 10px; margin: 2px 2px 8px; }
+.dkp-head b { flex: 1; font-family: var(--font-display); font-size: 22px; }
+.dkp-head span { font-size: 13px; color: var(--muted); }
+.dkp-bar { height: 4px; border-radius: 4px; background: var(--fill); overflow: hidden; }
+.dkp-bar i { display: block; height: 100%; background: var(--accent); transition: width .35s var(--ease-out); }
+.dkp-pages {
+  display: flex; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; scrollbar-width: none;
+  margin: 10px -16px 0; height: 60vh; overscroll-behavior-x: contain;
+}
+.dkp-pages::-webkit-scrollbar { display: none; }
+.dkp-page {
+  flex: 0 0 100%; min-width: 0; scroll-snap-align: center; scroll-snap-stop: always;
+  display: flex; flex-direction: column; padding: 6px 20px 8px; cursor: pointer; -webkit-tap-highlight-color: transparent;
+}
+.dkp-label { align-self: center; font-size: 12px; font-weight: 600; color: var(--tint); background: color-mix(in srgb, var(--tint) 10%, transparent); padding: 2px 10px; border-radius: 999px; margin-bottom: 6px; }
+.dkp-body { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; justify-content: safe center; padding: 6px 2px; }
+.dkp-body .dk-text { line-height: 2.1; }
+.dkp-page.fin .dkp-body .dk-text { opacity: .6; }
+.dkp-tap { display: grid; justify-items: center; gap: 4px; padding-top: 10px; }
+.dkp-count { border: 0; background: none; padding: 0; border-radius: 50%; }
+.dkp-ring { position: relative; width: 84px; height: 84px; display: grid; place-items: center; }
+.dkp-ring svg { position: absolute; inset: 0; transform: rotate(-90deg); }
+.dkp-ring circle { fill: none; stroke-width: 5; }
+.dkp-ring .t { stroke: var(--fill); }
+.dkp-ring .b { stroke: var(--accent); stroke-linecap: round; transition: stroke-dashoffset .3s var(--ease-out); }
+.dkp-ring b {
+  width: 66px; height: 66px; border-radius: 50%; display: grid; place-items: center; background: var(--hero); color: var(--on-hero);
+  font-family: var(--font-display); font-size: 24px; transition: transform .15s;
+}
+.dkp-count:active .dkp-ring b { transform: scale(.92); }
+.dkp-page.fin .dkp-ring b { background: var(--accent); color: var(--on-accent, #fff); }
+.dkp-tap small { font-size: 12px; color: var(--muted); }
+.dkp-end { cursor: default; }
+.dkp-end .dkp-body { justify-content: center; }
+.dkp-foot { display: flex; align-items: center; justify-content: space-between; padding: 8px 2px 0; font-size: 13px; color: var(--muted); }

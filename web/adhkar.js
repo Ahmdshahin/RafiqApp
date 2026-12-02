@@ -120,7 +120,21 @@ function suggestedPrayer() {
 }
 
 /* ---------- الحالة ---------- */
-const adhkarState = { cat: null, loadError: false };
+const adhkarState = { cat: null, loadError: false, page: 0 };
+
+/* ---------- طريقة القراءة: تمرير لأعلى وأسفل، أو تقليب صفحات يميناً ويساراً (على هذا الجهاز) ---------- */
+const READ_KEY = 'rafiq.readMode';
+function readMode() {
+  let m;
+  try { m = localStorage.getItem(READ_KEY); } catch (e) { m = null; }
+  return m === 'pages' ? 'pages' : 'scroll';
+}
+const READ_IC = {
+  scroll: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14M5 12h14M5 18h14"/></svg>',
+  pages: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="4" width="10" height="16" rx="2"/><path d="M3.5 9v6M20.5 9v6"/></svg>',
+};
+const readModeHTML = () => `<span class="rd-mode" role="group" aria-label="طريقة القراءة">
+  ${['scroll', 'pages'].map(m => `<button data-read-mode="${m}" aria-pressed="${readMode() === m}" aria-label="${m === 'scroll' ? 'تمرير لأعلى وأسفل' : 'تقليب الصفحات'}">${READ_IC[m]}</button>`).join('')}</span>`;
 
 /* ---------- العرض ---------- */
 // النص كما هو؛ نلفّ ملاحظة المساء في عنصر للتنسيق فقط (لا يتغير أي حرف)
@@ -170,7 +184,76 @@ function renderAdhkarHome() {
   <p class="footnote">المصدر: كتاب «${esc(s.book)}» — ${esc(s.author)}.</p>`;
 }
 
+function adhkarCatTop() {
+  return `<div class="topbar">
+    <button class="circle-btn" data-adhkar-back aria-label="رجوع لقائمة الأذكار">›</button>
+    <div class="dk-font" role="group" aria-label="أدوات القراءة">
+      ${readModeHTML()}
+      <button class="circle-btn sm" data-adhkar-font="-1" aria-label="تصغير الخط">ـأ</button>
+      <button class="circle-btn sm" data-adhkar-font="1" aria-label="تكبير الخط">أ+</button>
+    </div>
+  </div>`;
+}
+
+/* ---------- وضع الصفحات: ذكر في كل صفحة، عدّاد دائري، وانتقال تلقائي عند الإتمام ---------- */
+const DKP_R = 41, DKP_C = 2 * Math.PI * DKP_R;
+function dkpCountHTML(it, left) {
+  const done = it.repeat - left;
+  return `<span class="dkp-ring"><svg viewBox="0 0 88 88" aria-hidden="true"><circle class="t" cx="44" cy="44" r="${DKP_R}"/>
+      <circle class="b" cx="44" cy="44" r="${DKP_R}" stroke-dasharray="${DKP_C}" stroke-dashoffset="${DKP_C * (1 - done / it.repeat)}"/></svg>
+    <b>${left === 0 ? '✓' : left}</b></span>`;
+}
+function dkpPageHTML(cat, it, left, i, label) {
+  return `<section class="dkp-page${left === 0 ? ' fin' : ''}" data-dkp="${i}" data-dk="${it.id}">
+    ${label ? `<small class="dkp-label">${esc(label)}</small>` : ''}
+    <div class="dkp-body"><p class="dk-text">${dhikrTextHTML(it, cat)}</p></div>
+    <div class="dkp-tap">
+      <button class="dkp-count" data-dk-tap="${it.id}" aria-label="عدّ الذكر، المتبقي ${left} من ${it.repeat}">${dkpCountHTML(it, left)}</button>
+      <small>${left === 0 ? 'أتممته — قلّب للذكر التالي' : it.repeat > 1 ? `اضغط للعدّ · ${it.repeat} مرات` : 'اضغط عند الإتمام'}</small>
+      ${it.repeat >= 10 && left > 0 ? `<button class="link-btn dk-all" data-dk-all="${it.id}">إتمام</button>` : ''}
+    </div>
+  </section>`;
+}
+function renderAdhkarPages(cat) {
+  const p = adhkarProgress(), groups = catGroups(cat);
+  const all = groups.flatMap(g => g.items), done = all.filter(it => remainingFor(cat.id, it, p) === 0).length;
+  let i = 0;
+  const pages = groups.flatMap(g => g.items.map((it, j) => dkpPageHTML(cat, it, remainingFor(cat.id, it, p), i++, j === 0 ? g.label : ''))).join('');
+  const endMsg = done === all.length
+    ? '<div class="dk-finish"><b>تقبّل الله منك</b><span>أتممت الأذكار كلها.</span></div>'
+    : '<div class="dk-finish"><b>بقي بعض الأذكار</b><span>قلّب للخلف لإكمال ما بقي، أو اضغط «إعادة» للبدء من جديد.</span></div>';
+  return `${adhkarCatTop()}
+  <div class="dkp-head"><b>${cat.title}</b><span id="dkCount">${done} / ${all.length}</span><button class="link-btn" data-adhkar-reset>إعادة</button></div>
+  <div class="dkp-bar"><i id="dkBar" style="width:${all.length ? Math.round(done / all.length * 100) : 0}%"></i></div>
+  <div class="dkp-pages" id="dkPages" style="--dk-fs:${FONT_SIZES[adhkarFont()] + 3}px">${pages}
+    <section class="dkp-page dkp-end" data-dkp="${i}"><div class="dkp-body"><div id="dkFinish">${finishHTML(cat, done === all.length) || endMsg}</div></div></section>
+  </div>
+  <div class="dkp-foot"><button class="circle-btn sm" data-dkp-go="-1" aria-label="الذكر السابق">›</button><span id="dkpPos"></span><button class="circle-btn sm" data-dkp-go="1" aria-label="الذكر التالي">‹</button></div>`;
+}
+const dkpEl = () => document.getElementById('dkPages');
+const dkpIndex = () => { const el = dkpEl(); return el ? Math.round(Math.abs(el.scrollLeft) / Math.max(1, el.clientWidth)) : 0; };
+function dkpGo(i, smooth = true) {
+  const el = dkpEl(); if (!el) return;
+  i = Math.max(0, Math.min(el.children.length - 1, i));
+  el.scrollTo({ left: -i * el.clientWidth, behavior: smooth ? 'smooth' : 'auto' });   // الاتجاه من اليمين لليسار
+}
+function dkpSync() {
+  const el = dkpEl(), pos = document.getElementById('dkpPos'); if (!el || !pos) return;
+  const i = dkpIndex(), n = el.children.length - 1;
+  adhkarState.page = i;
+  pos.textContent = i < n ? `${i + 1} من ${n}` : 'الختام';
+}
+// ارتفاع منطقة الصفحات = ما تبقّى من الشاشة فوق شريط التنقل
+function dkpFit() {
+  const el = dkpEl(); if (!el) return;
+  const foot = document.querySelector('.dkp-foot'), bar = document.querySelector('.tabbar');
+  const limit = bar && bar.offsetHeight ? bar.getBoundingClientRect().top - 10 : window.innerHeight - 20;   // الشريط السفلي عائم
+  el.style.height = Math.max(300, limit - el.getBoundingClientRect().top - (foot ? foot.offsetHeight : 44)) + 'px';
+}
+window.addEventListener('resize', () => { if (view === 'tools' && toolState.open === 'adhkar') dkpFit(); });
+
 function renderAdhkarCat(cat) {
+  if (readMode() === 'pages') return renderAdhkarPages(cat);
   const p = adhkarProgress();
   const groups = catGroups(cat);
   const all = groups.flatMap(g => g.items);
@@ -180,13 +263,7 @@ function renderAdhkarCat(cat) {
     ${g.label ? `<h2 class="dk-sec">${esc(g.label)}</h2>` : ''}
     ${g.items.map(it => adhkarCardHTML(cat, it, remainingFor(cat.id, it, p))).join('')}`).join('');
   return `
-  <div class="topbar">
-    <button class="circle-btn" data-adhkar-back aria-label="رجوع لقائمة الأذكار">›</button>
-    <div class="dk-font" role="group" aria-label="حجم الخط">
-      <button class="circle-btn sm" data-adhkar-font="-1" aria-label="تصغير الخط">ـأ</button>
-      <button class="circle-btn sm" data-adhkar-font="1" aria-label="تكبير الخط">أ+</button>
-    </div>
-  </div>
+  ${adhkarCatTop()}
   <h1 class="large-title">${cat.title}</h1>
   <p class="subtitle">${cat.hint}${cat.ref ? ' · اختر ما تيسّر منها' : ''}</p>
   <div class="dk-progress" aria-hidden="${cat.ref ? 'true' : 'false'}">
@@ -247,6 +324,12 @@ function setRemaining(cat, itemId, value) {
   const it = catItems(cat).find(x => x.id === itemId);
   const card = document.querySelector(`.dk-card[data-dk="${itemId}"]`);
   if (card && it) card.outerHTML = adhkarCardHTML(cat, it, value);
+  const page = document.querySelector(`.dkp-page[data-dk="${itemId}"]`);
+  if (page && it) {
+    const label = page.querySelector('.dkp-label'), idx = Number(page.dataset.dkp);
+    page.outerHTML = dkpPageHTML(cat, it, value, idx, label ? label.textContent : '');
+    if (value === 0) setTimeout(() => { if (dkpIndex() === idx) dkpGo(idx + 1); }, 480);
+  }
   updateCatProgress(cat);
 }
 
@@ -269,18 +352,33 @@ document.addEventListener('click', e => {
   }
   const cat = adhkarState.cat && CAT_BY_ID[adhkarState.cat];
   const t = e.target;
-  if (t.closest('[data-adhkar-cat]')) { adhkarState.cat = t.closest('[data-adhkar-cat]').dataset.adhkarCat; render(); window.scrollTo(0, 0); return; }
+  if (t.closest('[data-adhkar-cat]')) { adhkarState.cat = t.closest('[data-adhkar-cat]').dataset.adhkarCat; adhkarState.page = 0; render(); window.scrollTo(0, 0); return; }
   if (t.closest('[data-adhkar-back]')) { adhkarState.cat = null; render(); window.scrollTo(0, 0); return; }
   if (!cat) return;
+  const rm = t.closest('[data-read-mode]');
+  if (rm) {
+    if (rm.dataset.readMode !== readMode()) {
+      try { localStorage.setItem(READ_KEY, rm.dataset.readMode); } catch (err) { /* لا شيء */ }
+      adhkarState.page = 0; render(); window.scrollTo(0, 0);
+    }
+    return;
+  }
+  const go = t.closest('[data-dkp-go]');
+  if (go) { dkpGo(dkpIndex() + Number(go.dataset.dkpGo)); return; }
+  const pg = t.closest('.dkp-page:not(.dkp-end)');
+  if (pg && (t.closest('[data-dk-tap]') || !t.closest('button, a'))) { tapDhikr(cat, Number(pg.dataset.dk)); return; }
   const fontBtn = t.closest('[data-adhkar-font]');
   if (fontBtn) {
     const i = Math.max(0, Math.min(FONT_SIZES.length - 1, adhkarFont() + Number(fontBtn.dataset.adhkarFont)));
     try { localStorage.setItem(FONT_KEY, String(i)); } catch (err) { /* لا شيء */ }
     const box = document.querySelector('.dk-items');
     if (box) box.style.setProperty('--dk-fs', FONT_SIZES[i] + 'px');
+    const pagesEl = dkpEl();
+    if (pagesEl) pagesEl.style.setProperty('--dk-fs', FONT_SIZES[i] + 3 + 'px');
     return;
   }
   if (t.closest('[data-adhkar-reset]')) {
+    adhkarState.page = 0;
     const p = adhkarProgress(); delete p.cats[cat.id]; saveAdhkarProgress(p);
     render(); return;
   }
@@ -298,6 +396,9 @@ document.addEventListener('click', e => {
 }, true);
 
 document.addEventListener('keydown', e => {
+  if (view === 'tools' && toolState.open === 'adhkar' && dkpEl() && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+    e.preventDefault(); dkpGo(dkpIndex() + (e.key === 'ArrowLeft' ? 1 : -1)); return;
+  }
   if (!(view === 'tools' && toolState.open === 'adhkar') || (e.key !== 'Enter' && e.key !== ' ')) return;
   const card = e.target.closest && e.target.closest('.dk-card');
   const cat = adhkarState.cat && CAT_BY_ID[adhkarState.cat];
@@ -309,5 +410,16 @@ Object.assign(TOOLS_BY_ID.adhkar, {
   ready: true,
   render: renderAdhkar,
   // ترك الأداة يعيدها لقائمة الفئات في المرة القادمة
-  onRender: open => { if (!open) { adhkarState.loadError = false; adhkarState.cat = null; } },
+  onRender: open => {
+    if (!open) { adhkarState.loadError = false; adhkarState.cat = null; adhkarState.page = 0; return; }
+    const el = dkpEl();
+    if (el && !el.dataset.bound) {
+      el.dataset.bound = '1';
+      dkpFit();
+      setTimeout(dkpFit, 520);   // بعد انتهاء حركة دخول الشاشة (تُزيح العناصر مؤقتاً)
+      dkpGo(adhkarState.page || 0, false);
+      dkpSync();
+      el.addEventListener('scroll', () => requestAnimationFrame(dkpSync), { passive: true });
+    }
+  },
 });
