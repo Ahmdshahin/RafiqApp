@@ -329,10 +329,9 @@ function qPagesHTML(s, fs) {
     const p = qPageOf(s, a), first = a === 1;
     let spans = '';
     for (; a <= su.count && qPageOf(s, a) === p; a++) spans += qAyahHTML(s, a) + ' ';
-    pages.push({ html: `<div class="q-pg-head"><span>سورة ${su.name}</span><span>الجزء ${AR_NUM(qJuzOf(s, a - 1))}</span></div>
+    pages.push({ html: `<i class="q-pgmeta" data-j="${qJuzOf(s, a - 1)}" data-p="${p}" hidden></i>
       ${first && s !== 1 && s !== 9 ? `<p class="q-basmala">${esc(qData.basmala)}</p>` : ''}
-      <p class="q-text">${spans}</p>
-      <div class="q-pno"><span>${AR_NUM(p)}</span></div>`, cls: 'q-pg' });
+      <p class="q-text">${spans}</p>`, cls: 'q-pg' });   // رقم الصفحة في الشريط العلوي
   }
   if (s < 114) pages.push({ html: `<div class="dk-finish"><b>صدق الله العظيم</b><span>انتهت سورة ${su.name}</span></div>
     <button class="nw-step pg-next" data-q-goto="${s + 1}:1"><small>السورة التالية</small><b>${qSurah(s + 1).name}</b></button>`, cls: 'pg-end' });
@@ -369,9 +368,10 @@ function renderQuranRead() {
       <button class="circle-btn sm q-playbtn" data-q-playsurah aria-label="استمع للسورة"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z"/></svg></button>
     </div>
   </div>
-  <div class="q-head">
-    <h1 class="q-title">سورة ${su.name}</h1>
-    <small>${su.type === 'm' ? 'مكية' : 'مدنية'} · ${AR_NUM(su.count)} آية · الجزء ${AR_NUM(qJuzOf(s, 1))} · صفحة ${AR_NUM(qPageOf(s, 1))}</small>
+  <div class="qh">
+    <span class="qh-num" aria-label="السورة رقم ${s}"><svg viewBox="0 0 40 40" aria-hidden="true"><rect x="8" y="8" width="24" height="24" rx="2"/><rect x="8" y="8" width="24" height="24" rx="2" transform="rotate(45 20 20)"/></svg><span>${AR_NUM(s)}</span></span>
+    <span class="qh-t"><h1>سورة ${su.name}</h1><small>${su.type === 'm' ? 'مكية' : 'مدنية'} · ${AR_NUM(su.count)} آية · صفحة <span id="qhPage">${AR_NUM(qPageOf(s, 1))}</span></small></span>
+    <span class="qh-juz">الجزء <span id="qhJuz">${AR_NUM(qJuzOf(s, 1))}</span></span>
   </div>
   ${qState.mode === 'read' && readMode() === 'pages' ? qPagesHTML(s, fs) : `<div class="q-body" style="--q-fs:${fs + 5}px">
     ${s !== 1 && s !== 9 ? `<p class="q-basmala">${esc(qData.basmala)}</p>` : ''}
@@ -551,10 +551,22 @@ Object.assign(TOOLS_BY_ID.quran, {
       }
     }
     // التقليب: حفظ موضع القراءة = أول آية في الصفحة الظاهرة
-    if (qState.screen === 'read') pagerMount(qState, i => {
-      const pg = pgEl(), first = pg && pg.children[i] && pg.children[i].querySelector('.qa');
-      if (first) { const a = Number(first.dataset.a), s = qState.s; qUpdate(o => { o.last = { s, a }; }); }
-    });
+    if (qState.screen === 'read') {
+      // الشريط العلوي يعرض جزء الصفحة الظاهرة ورقمها
+      const syncHead = i => {
+        const pg = pgEl(), sec = pg && pg.children[i], meta = sec && sec.querySelector('.q-pgmeta');
+        if (!meta) return;
+        const j = document.getElementById('qhJuz'), pn = document.getElementById('qhPage');
+        if (j) j.textContent = AR_NUM(Number(meta.dataset.j));
+        if (pn) pn.textContent = AR_NUM(Number(meta.dataset.p));
+      };
+      pagerMount(qState, i => {
+        syncHead(i);
+        const pg = pgEl(), first = pg && pg.children[i] && pg.children[i].querySelector('.qa');
+        if (first) { const a = Number(first.dataset.a), s = qState.s; qUpdate(o => { o.last = { s, a }; }); }
+      });
+      if (pgEl()) syncHead(qState.page || 0);
+    }
     if (qPlay.on) qSyncPlaying(false);
   },
 });
