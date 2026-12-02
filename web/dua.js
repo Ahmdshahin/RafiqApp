@@ -57,7 +57,8 @@ function loadDuas() {
     .catch(e => { duaLoading = null; throw e; });
   return duaLoading;
 }
-const duaState = { cat: null };
+const duaState = { cat: null, page: 0 };
+pagerReset.dua = () => { duaState.page = 0; };
 
 /* ---------- البطاقات ---------- */
 const AR_NUM = n => String(n).replace(/\d/g, x => '٠١٢٣٤٥٦٧٨٩'[x]);
@@ -95,10 +96,10 @@ function copyTextFor(key) {
 }
 
 /* ---------- الشاشات ---------- */
-function duaTop(back) {
+function duaTop(back, reading) {
   return `<div class="topbar">
     <button class="circle-btn" ${back} aria-label="رجوع">›</button>
-    ${duaData ? `<div class="dk-font" role="group" aria-label="حجم الخط">
+    ${duaData ? `<div class="dk-font" role="group" aria-label="أدوات القراءة">${reading ? readModeHTML() : ''}
       <button class="circle-btn sm" data-du-font="-1" aria-label="تصغير الخط">ـأ</button>
       <button class="circle-btn sm" data-du-font="1" aria-label="تكبير الخط">أ+</button></div>` : '<span style="width:44px"></span>'}
   </div>`;
@@ -148,10 +149,23 @@ function renderDuaCat(cat) {
   const src = cat.hisn ? `من كتاب «${esc(duaData.source.hisn)}».`
     : cat.manual ? 'هذا الدعاء ليس في «حصن المسلم»، ونصه مكتوب مع مرجعه.'
     : `${esc(duaData.source.quran)} — <a href="${duaData.source.quranLink}" target="_blank" rel="noopener">tanzil.net</a>`;
-  return `${duaTop('data-du-back')}
-  <h1 class="large-title">${cat.title}</h1>
-  ${cat.prophet ? '<p class="subtitle">من القرآن الكريم — الآية كاملة كما في المصحف</p>' : `<p class="subtitle">${esc(cat.hint || '')}</p>`}
-  <div class="dk-items" style="--dk-fs:${fs}px">${body}</div>
+  // وضع الصفحات: كل دعاء في صفحة (مع اسم الباب أعلى أول دعاء منه)
+  let pagesView = '';
+  if (readMode() === 'pages') {
+    let pages;
+    if (cat.group) pages = duaData.groups[cat.group].map(k => ({ html: verseCardHTML(k) }));
+    else if (cat.prophet) pages = duaData.groups.prophets[cat.prophet].map(k => ({ html: verseCardHTML(k) }));
+    else if (cat.manual) pages = cat.manual.map(id => ({ html: manualCardHTML(id) }));
+    else pages = cat.hisn.flatMap(sid => {
+      const sec = duaData.hisn[String(sid)];
+      return sec.items.map((it, j) => ({ html: hisnCardHTML(it), label: cat.hisn.length > 1 && j === 0 ? (HISN_LABEL[sid] || sec.title) : '' }));
+    });
+    pagesView = pagerHTML(pages, { fs: fs + 3 });
+  }
+  return `${duaTop('data-du-back', true)}
+  <h1 class="${pagesView ? 'pg-title' : 'large-title'}">${cat.title}</h1>
+  ${pagesView ? '' : cat.prophet ? '<p class="subtitle">من القرآن الكريم — الآية كاملة كما في المصحف</p>' : `<p class="subtitle">${esc(cat.hint || '')}</p>`}
+  ${pagesView || `<div class="dk-items" style="--dk-fs:${fs}px">${body}</div>`}
   <p class="footnote">${src}</p>`;
 }
 
@@ -160,7 +174,7 @@ document.addEventListener('click', e => {
   if (!(view === 'tools' && toolState.open === 'dua') || !duaData) return;
   const t = e.target;
   const c = t.closest('[data-du-cat]');
-  if (c) { duaState.cat = c.dataset.duCat; render(); window.scrollTo(0, 0); return; }
+  if (c) { duaState.cat = c.dataset.duCat; duaState.page = 0; render(); window.scrollTo(0, 0); return; }
   if (t.closest('[data-du-back]')) { duaState.cat = null; render(); window.scrollTo(0, 0); return; }
   const f = t.closest('[data-du-font]');
   if (f) {
@@ -168,6 +182,7 @@ document.addEventListener('click', e => {
     try { localStorage.setItem(FONT_KEY, String(i)); } catch (err) { /* لا شيء */ }
     const box = document.querySelector('.dk-items');
     if (box) box.style.setProperty('--dk-fs', FONT_SIZES[i] + 'px');
+    const pg = pgEl(); if (pg) pg.style.setProperty('--dk-fs', FONT_SIZES[i] + 3 + 'px');
     return;
   }
   const cp = t.closest('[data-du-copy]');
@@ -184,5 +199,5 @@ document.addEventListener('click', e => {
 Object.assign(TOOLS_BY_ID.dua, {
   ready: true,
   render: renderDua,
-  onRender: open => { if (!open) { duaError = false; duaState.cat = null; } },
+  onRender: open => { if (!open) { duaError = false; duaState.cat = null; duaState.page = 0; return; } pagerMount(duaState); },
 });

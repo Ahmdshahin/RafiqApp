@@ -2072,3 +2072,59 @@ html[dir="ltr"] .sec-switch.part::after { transform: translateX(10px); }
 .dkp-end { cursor: default; }
 .dkp-end .dkp-body { justify-content: center; }
 .dkp-foot { display: flex; align-items: center; justify-content: space-between; padding: 8px 2px 0; font-size: 13px; color: var(--muted); }
+
+/* ---------- التقليب في بقية أدوات القراءة (pager.js) ---------- */
+.pg-title { font-family: var(--font-display); font-size: 22px; font-weight: 700; margin: 2px 2px 0; line-height: 1.4; }
+.pg-page { cursor: default; }
+.pg-page .dkp-body > .dk-card { margin: 0; }
+.pg-page .dkp-body > .dk-card:active { transform: none; }
+.pg-h { margin: 2px 2px 10px; font-family: var(--font-display); font-size: 20px; line-height: 1.4; }
+.pg-end .dkp-body { justify-content: center; gap: 14px; }
+.pg-next { width: 100%; }
+.q-pager .q-pg .dkp-body { justify-content: flex-start; }
+.q-pg-head { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); margin-bottom: 6px; padding-bottom: 6px; border-bottom: .5px solid var(--sep); }
+.q-pager .q-pno { margin-top: auto; padding-top: 8px; }
+
+/* ---------- نموذج الدخول ---------- */
+.auth-card { padding: 6px 16px 14px; }
+.auth-modes { display: flex; margin: 0 -16px 16px; border-bottom: .5px solid var(--sep); }
+.auth-modes button {
+  flex: 1; position: relative; border: 0; background: none; padding: 14px 6px 12px; font: inherit; font-size: 16px; font-weight: 600;
+  color: var(--muted); transition: color .2s;
+}
+.auth-modes button::after {
+  content: ""; position: absolute; bottom: -1px; left: 22%; right: 22%; height: 3px; border-radius: 3px 3px 0 0;
+  background: var(--accent); transform: scaleX(0); transition: transform .3s var(--ease-out);
+}
+.auth-modes button[aria-pressed="true"] { color: var(--text); }
+.auth-modes button[aria-pressed="true"]::after { transform: scaleX(1); }
+.auth-modes.single button { cursor: default; }
+.af .af-label { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding-inline-start: 4px; font-size: 13px; color: var(--muted); }
+.af-forgot { font-size: 13px; padding: 0; min-height: 0; }
+.af-input { position: relative; display: block; }
+.af-input > svg {
+  position: absolute; right: 14px; top: 50%; width: 20px; height: 20px; transform: translateY(-50%); pointer-events: none;
+  fill: none; stroke: var(--muted); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; transition: stroke .2s;
+}
+.af-input:focus-within > svg { stroke: var(--tint); }
+.af-input .text-input { padding-right: 44px; }
+.af-input .text-input[type="password"], .af-input .text-input#authPass, .af-input .text-input#authPass2 { padding-left: 48px; }
+.af-eye {
+  position: absolute; left: 6px; top: 50%; transform: translateY(-50%); width: 38px; height: 38px; border: 0; border-radius: 10px;
+  background: none; color: var(--muted); display: grid; place-items: center;
+}
+.af-eye svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.af-eye[aria-pressed="true"] { color: var(--tint); }
+.af-eye[aria-pressed="true"] svg path { stroke-dasharray: none; }
+.auth-submit { margin-top: 4px; }
+.auth-switch {
+  display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; margin-top: 12px; padding: 8px;
+  border: 0; background: none; font: inherit; font-size: 14px; font-weight: 600; color: var(--tint); border-radius: 10px;
+}
+.auth-switch svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.auth-switch:active { background: var(--fill); }
+/* التلميح العربي داخل حقل كلمة المرور (اتجاهه من اليسار) يظهر بترتيب صحيح ما دام الحقل فارغاً */
+.af-input #authEmail:placeholder-shown, .af-input #authPass:placeholder-shown, .af-input #authPass2:placeholder-shown,
+#newPass:placeholder-shown, #newPass2:placeholder-shown, #profPass:placeholder-shown, #profPass2:placeholder-shown { direction: rtl; text-align: right; }
+.auth-remember { display: flex; align-items: center; gap: 10px; margin: -2px 4px 14px; font-size: 14px; color: var(--text); cursor: pointer; user-select: none; }
+.auth-remember input { width: 20px; height: 20px; margin: 0; accent-color: var(--accent); flex: none; }

@@ -16,6 +16,8 @@ function loadNawawi() {
   return nwLoading;
 }
 const nwState = { n: null };
+const nwPager = { page: 0 };
+pagerReset.nawawi = () => { if (nwState.n) nwPager.page = nwState.n - 1; };
 
 /* ---------- الحفظ (على الجهاز فقط) ---------- */
 const nwKey = () => 'rafiq.nawawi.' + (S.session ? S.session.user.id : 'anon');
@@ -42,7 +44,7 @@ const nwPlain = t => t.split('<br>').join('\n');
 function nwTop(back, font) {
   return `<div class="topbar">
     <button class="circle-btn" ${back} aria-label="رجوع">›</button>
-    ${font ? `<div class="dk-font" role="group" aria-label="حجم الخط">
+    ${font ? `<div class="dk-font" role="group" aria-label="أدوات القراءة">${readModeHTML()}
       <button class="circle-btn sm" data-nw-font="-1" aria-label="تصغير الخط">ـأ</button>
       <button class="circle-btn sm" data-nw-font="1" aria-label="تكبير الخط">أ+</button></div>` : '<span></span><span style="width:44px"></span>'}
   </div>`;
@@ -66,7 +68,24 @@ function renderNawawiList() {
   <p class="footnote">${esc(nwData.source.book)}.<br>${esc(nwData.source.from)} — <a href="${nwData.source.link}" target="_blank" rel="noopener">hadith-api</a></p>`;
 }
 
+// وضع الصفحات: الأحاديث كلها صفحات، تبدأ من الحديث المختار
+function nwPageHTML(h, mem) {
+  return `<p class="nw-kicker">الحديث ${AR_NUM(h.n)} من ${AR_NUM(nwData.hadiths.length)}</p>
+    <h2 class="pg-h">${esc(h.title)}</h2>
+    <div class="dk-card du-card nw-card">
+      <p class="dk-text">${nwTextHTML(h.text)}</p>
+      <div class="dk-foot">
+        <button class="link-btn nw-mem${mem ? ' on' : ''}" data-nw-mem aria-pressed="${mem}">${mem ? '✓ حفظته' : 'حفظته'}</button>
+        <button class="link-btn du-copy" data-nw-copy>${COPY_ICON}نسخ</button>
+      </div>
+    </div>`;
+}
 function renderNawawiHadith(n) {
+  if (readMode() === 'pages') {
+    const mem = nwMemorized();
+    return `${nwTop('data-nw-back', true)}
+    ${pagerHTML(nwData.hadiths.map(h => ({ html: nwPageHTML(h, mem.has(h.n)) })), { fs: FONT_SIZES[adhkarFont()] + 2 })}`;
+  }
   const list = nwData.hadiths, i = list.findIndex(h => h.n === n), h = list[i];
   const mem = nwMemorized().has(n);
   const prev = list[i - 1], next = list[i + 1];
@@ -104,7 +123,7 @@ document.addEventListener('click', e => {
   if (!(view === 'tools' && toolState.open === 'nawawi') || !nwData) return;
   const t = e.target;
   const o = t.closest('[data-nw-open]');
-  if (o) { nwState.n = Number(o.dataset.nwOpen); render(); window.scrollTo(0, 0); return; }
+  if (o) { nwState.n = Number(o.dataset.nwOpen); nwPager.page = nwState.n - 1; render(); window.scrollTo(0, 0); return; }
   if (t.closest('[data-nw-back]')) { nwState.n = null; render(); window.scrollTo(0, 0); return; }
   const f = t.closest('[data-nw-font]');
   if (f) {
@@ -112,6 +131,7 @@ document.addEventListener('click', e => {
     try { localStorage.setItem(FONT_KEY, String(i)); } catch (err) { /* لا شيء */ }
     const box = document.querySelector('.dk-items');
     if (box) box.style.setProperty('--dk-fs', FONT_SIZES[i] + 'px');
+    const pg = pgEl(); if (pg) pg.style.setProperty('--dk-fs', FONT_SIZES[i] + 2 + 'px');
     return;
   }
   const h = nwState.n && nwData.hadiths.find(x => x.n === nwState.n);
@@ -140,5 +160,8 @@ document.addEventListener('click', e => {
 Object.assign(TOOLS_BY_ID.nawawi, {
   ready: true,
   render: renderNawawi,
-  onRender: open => { if (!open) { nwError = false; nwState.n = null; } },
+  onRender: open => {
+    if (!open) { nwError = false; nwState.n = null; return; }
+    if (nwState.n) pagerMount(nwPager, i => { nwState.n = nwData.hadiths[i].n; });   // أزرار «حفظته» و«نسخ» تعمل على الصفحة الظاهرة
+  },
 });

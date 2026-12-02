@@ -602,7 +602,7 @@ function renderAuth() {
         <label class="field"><span>كلمة المرور الجديدة</span>
           <input class="text-input" id="newPass" type="password" dir="ltr" autocomplete="new-password" placeholder="8 أحرف على الأقل" ${dis}></label>
         <label class="field"><span>تأكيد كلمة المرور</span>
-          <input class="text-input" id="newPass2" type="password" dir="ltr" autocomplete="new-password" ${dis}></label>
+          <input class="text-input" id="newPass2" type="password" dir="ltr" autocomplete="new-password" placeholder="أعد كتابة كلمة المرور" ${dis}></label>
         <button class="primary" type="submit" ${dis}>${a.busy === 'recover' ? 'جارٍ الحفظ…' : 'حفظ كلمة المرور'}</button>
       </form>
     </section>`;
@@ -636,27 +636,43 @@ function renderAuth() {
         ${ICONS[id]}<span>${a.busy === id ? 'جارٍ الاتصال…' : label}</span>${on ? '' : '<small>غير مفعّل بعد</small>'}</button>`;
     }).join('');
 
-  const tabs = [['email', 'البريد الإلكتروني'], ['phone', 'رقم الهاتف']]
-    .map(([v, l]) => `<button type="button" data-act="auth-tab" data-val="${v}" aria-pressed="${a.tab === v}" ${dis}>${l}</button>`).join('');
+  const AF_IC = {
+    mail: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5.5" width="17" height="13" rx="2.5"/><path d="m4.5 7 7.5 6 7.5-6"/></svg>',
+    lock: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10.5" width="14" height="9.5" rx="2.5"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/></svg>',
+    eye: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="3"/></svg>',
+    phone: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/></svg>',
+  };
+  const passField = (id, label, auto, ph, extra = '') => `<div class="field af">
+      <span class="af-label"><label for="${id}">${label}</label>${extra}</span>
+      <span class="af-input">${AF_IC.lock}
+        <input class="text-input" id="${id}" type="password" dir="ltr" autocomplete="${auto}" placeholder="${ph}" ${dis}>
+        <button type="button" class="af-eye" data-act="auth-eye" data-val="${id}" aria-label="إظهار كلمة المرور" aria-pressed="false">${AF_IC.eye}</button>
+      </span></div>`;
+  // الدخول برقم الهاتف موقوف حالياً: البريد فقط (الكود باقٍ لإعادته لاحقاً بإظهار الرابط)
+  const PHONE_LOGIN = false;
+  if (!PHONE_LOGIN) a.tab = 'email';
+  const methodSwitch = !PHONE_LOGIN ? '' : a.tab === 'email'
+    ? `<button type="button" class="auth-switch" data-act="auth-tab" data-val="phone" ${dis}>${AF_IC.phone}الدخول برقم الهاتف</button>`
+    : `<button type="button" class="auth-switch" data-act="auth-tab" data-val="email" ${dis}>${AF_IC.mail}الدخول بالبريد الإلكتروني</button>`;
 
   let form;
   if (a.tab === 'email') {
     const signup = a.mode === 'signup';
     form = `
-    <form class="panel" data-form="email" novalidate>
-      <div class="seg wide two" role="group" aria-label="نوع العملية" style="margin-bottom:14px">
-        <button type="button" data-act="auth-mode" data-val="signin" aria-pressed="${!signup}" ${dis}>تسجيل الدخول</button>
-        <button type="button" data-act="auth-mode" data-val="signup" aria-pressed="${signup}" ${dis}>حساب جديد</button>
+    <form class="panel auth-card" data-form="email" novalidate>
+      <div class="auth-modes" role="tablist" aria-label="نوع العملية">
+        <button type="button" role="tab" data-act="auth-mode" data-val="signin" aria-selected="${!signup}" aria-pressed="${!signup}" ${dis}>تسجيل الدخول</button>
+        <button type="button" role="tab" data-act="auth-mode" data-val="signup" aria-selected="${signup}" aria-pressed="${signup}" ${dis}>حساب جديد</button>
       </div>
       ${err}
-      <label class="field"><span>البريد الإلكتروني</span>
-        <input class="text-input" id="authEmail" type="email" dir="ltr" autocomplete="email" inputmode="email"
-          placeholder="name@example.com" value="${esc(a.email)}" ${dis}></label>
-      <label class="field"><span>كلمة المرور</span>
-        <input class="text-input" id="authPass" type="password" dir="ltr" autocomplete="${signup ? 'new-password' : 'current-password'}"
-          placeholder="${signup ? '8 أحرف على الأقل' : ''}" ${dis}></label>
-      ${signup ? `<label class="field"><span>تأكيد كلمة المرور</span>
-        <input class="text-input" id="authPass2" type="password" dir="ltr" autocomplete="new-password" ${dis}></label>
+      <div class="field af">
+        <span class="af-label"><label for="authEmail">البريد الإلكتروني</label></span>
+        <span class="af-input">${AF_IC.mail}
+          <input class="text-input" id="authEmail" type="email" dir="ltr" autocomplete="email" inputmode="email"
+            placeholder="اكتب بريدك الإلكتروني" value="${esc(a.email)}" ${dis}></span></div>
+      ${passField('authPass', 'كلمة المرور', signup ? 'new-password' : 'current-password', signup ? '8 أحرف على الأقل' : 'اكتب كلمة المرور',
+        signup ? '' : `<button type="button" class="link-btn af-forgot" data-act="auth-forgot" ${dis}>نسيت كلمة المرور؟</button>`)}
+      ${signup ? `${passField('authPass2', 'تأكيد كلمة المرور', 'new-password', 'أعد كتابة كلمة المرور')}
       ${nameFields('auth', a.signupFirst, a.signupLast, dis)}
       <div class="field"><span>نوع الحساب</span>
         <div class="seg wide two" role="radiogroup" aria-label="نوع الحساب">
@@ -664,12 +680,14 @@ function renderAuth() {
         </div>
         <small class="field-hint">يُحدَّد مرة واحدة عند إنشاء الحساب، لإظهار ما يناسبك فقط، ولا يراه أحد.</small>
       </div>` : ''}
-      <button class="primary" type="submit" ${dis}>${a.busy === 'email' ? 'لحظة…' : signup ? 'إنشاء الحساب' : 'تسجيل الدخول'}</button>
-      ${signup ? '' : `<div class="auth-links"><button type="button" class="link-btn" data-act="auth-forgot" ${dis}>نسيت كلمة المرور؟</button></div>`}
+      ${signup ? '' : `<label class="auth-remember"><input type="checkbox" id="authRemember" ${Auth.remembered && !Auth.remembered() ? '' : 'checked'} ${dis}><span>تذكّرني على هذا الجهاز</span></label>`}
+      <button class="primary auth-submit" type="submit" ${dis}>${a.busy === 'email' ? 'لحظة…' : signup ? 'إنشاء الحساب' : 'تسجيل الدخول'}</button>
+      ${methodSwitch}
     </form>`;
   } else {
     form = `
-    <form class="panel" data-form="phone" novalidate>
+    <form class="panel auth-card" data-form="phone" novalidate>
+      <div class="auth-modes single"><button type="button" aria-pressed="true" tabindex="-1">الدخول برقم الهاتف</button></div>
       ${err}
       <label class="field"><span>رقم الهاتف</span>
         <span class="phone-row" dir="ltr">
@@ -681,6 +699,7 @@ function renderAuth() {
         </span></label>
       <button class="primary" type="submit" ${dis || (Auth.enabled.phone ? '' : 'disabled')}>${a.busy === 'phone' ? 'جارٍ الإرسال…' : 'إرسال رمز التحقق'}</button>
       <p class="note" style="margin-top:10px">${Auth.enabled.phone ? 'سنرسل رسالة نصية فيها رمز من 6 أرقام.' : 'الدخول برقم الهاتف غير مفعّل بعد. استخدم البريد الإلكتروني حالياً.'}</p>
+      ${methodSwitch}
     </form>`;
   }
 
@@ -690,7 +709,6 @@ function renderAuth() {
     <h1 class="large-title">أهلاً بك في رفيق</h1>
     <p class="subtitle">رفيقك في محاسبة النفس كل يوم. سجّل دخولك أو أنشئ حساباً جديداً.</p>
     <p class="ayah" lang="ar">﴿${MOTTO_AYAH}﴾<span class="ref">سورة المطففين: ٢٦</span></p>
-    <div class="seg wide two auth-tabs" role="group" aria-label="طريقة الدخول">${tabs}</div>
     ${form}
     <div class="divider"><span>أو</span></div>
     <div class="oauth">${providers}</div>
@@ -776,6 +794,7 @@ document.addEventListener('submit', e => {
       const nm = readName('auth');
       if (nm.error) return authFail(nm.error);
       if (!a.signupGender) return authFail('اختر نوع الحساب: ذكر أو أنثى.');
+      if (Auth.setRemember) Auth.setRemember(true);
       return runAuth('email', async () => {
         const res = await Auth.signUpEmail(email, pass, { firstName: nm.first, lastName: nm.last, gender: a.signupGender });
         S.settings.gender = a.signupGender;
@@ -785,6 +804,8 @@ document.addEventListener('submit', e => {
       });
     }
     if (!pass) return authFail('اكتب كلمة المرور.');
+    const rem = $('#authRemember');
+    if (Auth.setRemember) Auth.setRemember(rem ? rem.checked : true);
     return runAuth('email', async () => signedIn(await Auth.signInEmail(email, pass)));
   }
 
@@ -1367,7 +1388,7 @@ function renderProfile() {
       <label class="field"><span>كلمة المرور الجديدة</span>
         <input class="text-input" id="profPass" type="password" dir="ltr" autocomplete="new-password" placeholder="8 أحرف على الأقل" ${dis}></label>
       <label class="field"><span>تأكيد كلمة المرور</span>
-        <input class="text-input" id="profPass2" type="password" dir="ltr" autocomplete="new-password" ${dis}></label>
+        <input class="text-input" id="profPass2" type="password" dir="ltr" autocomplete="new-password" placeholder="أعد كتابة كلمة المرور" ${dis}></label>
       <div class="profile-actions">
         <button class="primary" type="submit" ${dis}>${p.busy === 'password' ? 'جارٍ الحفظ…' : 'حفظ كلمة المرور'}</button>
         <button class="btn-ghost" type="button" data-act="profile-close" ${dis}>إلغاء</button>
@@ -1911,9 +1932,22 @@ document.addEventListener('click', e => {
       });
       haptic();
       return;
-    case 'auth-tab':
+    case 'auth-eye': {
+      const inp = document.getElementById(el.dataset.val);
+      if (inp) {
+        const show = inp.type === 'password';
+        inp.type = show ? 'text' : 'password';
+        el.setAttribute('aria-pressed', String(show));
+        el.setAttribute('aria-label', show ? 'إخفاء كلمة المرور' : 'إظهار كلمة المرور');
+      }
+      return;
+    }
+    case 'auth-tab': {
+      const em = $('#authEmail');
+      if (em) authState.email = em.value.trim();
       Object.assign(authState, { tab: el.dataset.val, error: '' });
       break;
+    }
     case 'auth-mode': {
       const em = $('#authEmail');
       if (em) authState.email = em.value.trim();

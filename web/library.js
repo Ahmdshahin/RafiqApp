@@ -30,7 +30,8 @@ function loadBook(id) {
   return libBookLoading[id];
 }
 
-const libState = { screen: 'home', person: null, book: null, ch: 0, q: '', jump: null };
+const libState = { screen: 'home', person: null, book: null, ch: 0, q: '', jump: null, page: 0 };
+pagerReset.library = () => { libState.page = 0; };
 const libOpen = () => view === 'tools' && toolState.open === 'library';
 const libRerender = () => { if (libOpen()) render(); };
 
@@ -60,7 +61,7 @@ const libCount = (n, unit) => {
 };
 const libTop = (back, font) => `<div class="topbar">
   <button class="circle-btn" ${back} aria-label="رجوع">›</button>
-  ${font ? `<div class="dk-font" role="group" aria-label="حجم الخط">
+  ${font ? `<div class="dk-font" role="group" aria-label="أدوات القراءة">${font === 'read' ? readModeHTML() : ''}
     <button class="circle-btn sm" data-lib-font="-1" aria-label="تصغير الخط">ـأ</button>
     <button class="circle-btn sm" data-lib-font="1" aria-label="تكبير الخط">أ+</button></div>` : '<span></span><span style="width:44px"></span>'}
 </div>`;
@@ -187,10 +188,15 @@ function renderLibChapter() {
   const realIdx = i => { for (let j = i; j >= 0 && j < chs.length; j += (i > libState.ch ? 1 : -1)) if (!chs[j].part) return j; return -1; };
   const prevI = realIdx(libState.ch - 1), nextI = realIdx(libState.ch + 1);
   const paras = ch.paras.map((p, pi) => `<p class="lib-text lib-p" data-lib-pi="${pi}">${p.n ? `<span class="lib-n">${AR_NUM(p.n)}</span>` : ''}${esc(p.t)}</p>`).join('');
-  return `${libTop('data-lib-book="' + b.id + '"', true)}
+  // وضع الصفحات: فقرة في كل صفحة، والصفحة الأخيرة للانتقال للفصل التالي
+  const pagesView = readMode() === 'pages' ? pagerHTML([
+    ...ch.paras.map((p, pi) => ({ html: `<p class="lib-text lib-p" data-lib-pi="${pi}">${p.n ? `<span class="lib-n">${AR_NUM(p.n)}</span>` : ''}${esc(p.t)}</p>` })),
+    ...(nextI >= 0 ? [{ html: `<div class="dk-finish"><b>انتهى الفصل</b><span>${esc(ch.title)}</span></div><button class="nw-step pg-next" data-lib-ch="${nextI}"><small>الفصل التالي</small><b>${esc(chs[nextI].title)}</b></button>`, cls: 'pg-end' }] : []),
+  ], { fs: FONT_SIZES[libFont()] + 1 }) : '';
+  return `${libTop('data-lib-book="' + b.id + '"', 'read')}
   <p class="nw-kicker">${esc(b.title)}</p>
-  <h1 class="lib-ch-title">${esc(ch.title)}</h1>
-  <div class="lib-page" style="--dk-fs:${FONT_SIZES[libFont()]}px">${paras}</div>
+  <h1 class="lib-ch-title${pagesView ? ' pg-title' : ''}">${esc(ch.title)}</h1>
+  ${pagesView || `<div class="lib-page" style="--dk-fs:${FONT_SIZES[libFont()]}px">${paras}</div>`}
   <div class="nw-nav">
     ${nextI >= 0 ? `<button class="nw-step" data-lib-ch="${nextI}"><small>الفصل التالي</small><b>${esc(chs[nextI].title)}</b></button>` : '<span></span>'}
     ${prevI >= 0 ? `<button class="nw-step prev" data-lib-ch="${prevI}"><small>الفصل السابق</small><b>${esc(chs[prevI].title)}</b></button>` : '<span></span>'}
@@ -234,7 +240,7 @@ document.addEventListener('click', e => {
   if (ch && libBooks[libState.book]) {
     const ci = Number(ch.dataset.libCh), pi = ch.dataset.libP;
     libSaveProgress(libState.book, ci);
-    libShow('chapter', { ch: ci, jump: pi != null ? Number(pi) : null });
+    libShow('chapter', { ch: ci, jump: pi != null ? Number(pi) : null, page: pi != null ? Number(pi) : 0 });
     return;
   }
   const f = t.closest('[data-lib-font]');
@@ -242,6 +248,7 @@ document.addEventListener('click', e => {
     const i = Math.max(0, Math.min(FONT_SIZES.length - 1, libFont() + Number(f.dataset.libFont)));
     try { localStorage.setItem(LIB_FONT_KEY, String(i)); } catch (err) { /* لا شيء */ }
     document.querySelectorAll('.lib-page, .dk-items').forEach(x => x.style.setProperty('--dk-fs', FONT_SIZES[i] + 'px'));
+    const pg = pgEl(); if (pg) pg.style.setProperty('--dk-fs', FONT_SIZES[i] + 1 + 'px');
   }
 });
 document.addEventListener('input', e => {
@@ -259,10 +266,11 @@ Object.assign(TOOLS_BY_ID.library, {
   render: renderLibrary,
   onRender: open => {
     if (!open) { libState.screen = 'home'; libState.q = ''; libSeerahError = false; return; }
+    if (libState.screen === 'chapter') pagerMount(libState);
     if (libState.jump != null && libState.screen === 'chapter') {
       const el = document.querySelector(`.lib-p[data-lib-pi="${libState.jump}"]`);
       libState.jump = null;
-      if (el) { el.scrollIntoView({ block: 'center' }); el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 1800); }
+      if (el) { if (!pgEl()) el.scrollIntoView({ block: 'center' }); el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 1800); }
     }
   },
 });

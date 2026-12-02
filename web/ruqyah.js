@@ -72,10 +72,12 @@ function duaCardHTML(it, left) {
   </div>`;
 }
 
+const rqPager = { page: 0 };
+pagerReset.ruqyah = () => { rqPager.page = 0; };
 function renderRuqyah() {
   const top = `<div class="topbar">
     <button class="circle-btn" data-tool-back aria-label="رجوع لأدوات الرحلة">›</button>
-    ${ruqyahData ? `<div class="dk-font" role="group" aria-label="حجم الخط">
+    ${ruqyahData ? `<div class="dk-font" role="group" aria-label="أدوات القراءة">${readModeHTML()}
       <button class="circle-btn sm" data-rq-font="-1" aria-label="تصغير الخط">ـأ</button>
       <button class="circle-btn sm" data-rq-font="1" aria-label="تكبير الخط">أ+</button></div>` : '<span style="width:44px"></span>'}
   </div>`;
@@ -104,12 +106,18 @@ function renderRuqyah() {
     <span id="rqCount">${done} / ${units.length}</span>
     <button class="link-btn" data-rq-reset>إعادة</button>
   </div>
-  <div class="dk-items" style="--dk-fs:${fs}px">
+  ${readMode() === 'pages' ? pagerHTML([
+    ...ruqyahData.quran.map((q, i) => ({ html: quranCardHTML(q, ruqyahLeft({ key: 'q:' + q.id, repeat: 1 }, p)), label: i === 0 ? 'من القرآن الكريم' : '' })),
+    ...RUQYAH_ORDER.flatMap(sid => {
+      const sec = ruqyahData.hisn[sid];
+      return sec.items.map((it, j) => ({ html: duaCardHTML(it, ruqyahLeft({ key: 'h:' + it.id, repeat: it.repeat }, p)), label: j === 0 ? (RUQYAH_LABEL[sid] || sec.title) : '' }));
+    }),
+  ], { fs: fs + 3 }) : `<div class="dk-items" style="--dk-fs:${fs}px">
     <h2 class="dk-sec">من القرآن الكريم</h2>
     ${quran}
     <h2 class="dk-sec">من السنة النبوية</h2>
     ${sunnah}
-  </div>
+  </div>`}
   <p class="footnote">${esc(s.quran)} — <a href="${s.quranLink}" target="_blank" rel="noopener">tanzil.net</a><br>
     الأدعية من كتاب «${esc(s.hisn)}».</p>`;
 }
@@ -152,9 +160,10 @@ document.addEventListener('click', e => {
     try { localStorage.setItem(FONT_KEY, String(i)); } catch (err) { /* لا شيء */ }
     const box = document.querySelector('.dk-items');
     if (box) box.style.setProperty('--dk-fs', FONT_SIZES[i] + 'px');
+    const pg = pgEl(); if (pg) pg.style.setProperty('--dk-fs', FONT_SIZES[i] + 3 + 'px');
     return;
   }
-  if (t.closest('[data-rq-reset]')) { const p = ruqyahProgress(); p.done = {}; saveRuqyahProgress(p); render(); return; }
+  if (t.closest('[data-rq-reset]')) { const p = ruqyahProgress(); p.done = {}; saveRuqyahProgress(p); rqPager.page = 0; render(); return; }
   if (t.closest('a')) return;
   const card = t.closest('.dk-card[data-rq]');
   if (card) rqTap(card.dataset.rq);
@@ -169,5 +178,5 @@ document.addEventListener('keydown', e => {
 Object.assign(TOOLS_BY_ID.ruqyah, {
   ready: true,
   render: renderRuqyah,
-  onRender: open => { if (!open) ruqyahError = false; },
+  onRender: open => { if (!open) { ruqyahError = false; rqPager.page = 0; return; } pagerMount(rqPager); },
 });
