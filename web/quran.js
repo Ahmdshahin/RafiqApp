@@ -1,7 +1,8 @@
 'use strict';
 /*
  * رفيق — القرآن الكريم
- * - المصحف كاملاً داخل التطبيق (Tanzil، الرسم العثماني) — يعمل بلا إنترنت.
+ * - المصحف كاملاً داخل التطبيق (نص مجمع الملك فهد بخطه KFGQPC Hafs، الرسم العثماني) — يعمل بلا إنترنت.
+ *   النص مرمّز لخط المجمع (fonts/kfgqpc-hafs.woff2)، فلا يُعرض بخط آخر؛ والأرقام بعد الآية يرسمها الخط زخرفةً.
  * - فهرس السور والأجزاء، وبحث في القرآن (بالنص الإملائي المجرد)، والانتقال برقم «سورة:آية».
  * - القارئ: نص متصل مقسّم على صفحات المصحف، تكبير الخط، اختيار آية ← استماع/تفسير/نسخ/علامة.
  * - وضع التفسير: التفسير الميسر تحت كل آية (يُحمّل عند أول طلب ثم يُحفظ).
@@ -18,7 +19,7 @@ const qFetch = url => fetch(url).then(r => (r.ok ? r.json() : Promise.reject(r.s
 function loadQuran() {
   if (qData) return Promise.resolve(qData);
   if (!qLoading) {
-    qLoading = qFetch('data/quran.json?v=1').then(d => { qData = d; qIndex(); return d; })
+    qLoading = qFetch('data/quran.json?v=2').then(d => { qData = d; qIndex(); return d; })
       .catch(e => { qLoading = null; throw e; });
   }
   return qLoading;
@@ -277,14 +278,14 @@ function renderQuranIndex() {
   </div>
   <div id="qList">${qListHTML()}</div>
   ${qPlayerHTML()}
-  <p class="footnote">${esc(qData.source.text)} — <a href="${qData.source.link}" target="_blank" rel="noopener">tanzil.net</a><br>
+  <p class="footnote">${esc(qData.source.text)} — <a href="${qData.source.link}" target="_blank" rel="noopener">qurancomplex.gov.sa</a><br>
     التفسير الميسر من مجمع الملك فهد لطباعة المصحف الشريف · التلاوات من cdn.islamic.network</p>`;
 }
 
 /* ---------- القارئ ---------- */
 function qAyahHTML(s, a) {
   const sel = qState.sel === a ? ' sel' : '', pl = qPlay.on && qPlay.s === s && qPlay.a === a && !qPlay.basmala ? ' playing' : '';
-  const txt = `<span class="qa${sel}${pl}" data-a="${a}" role="button" tabindex="0">${esc(qData.text[s - 1][a - 1])} <span class="qn">﴿${AR_NUM(a)}﴾</span></span>`;
+  const txt = `<span class="qa${sel}${pl}" data-a="${a}" role="button" tabindex="0">${esc(qData.text[s - 1][a - 1])} <span class="qn">${AR_NUM(a)}</span></span>`;
   const w = qState.wird;
   const end = w && w.end[0] === s && w.end[1] === a
     ? '<button class="q-wird-end" data-q-wird-done>نهاية ورد اليوم — أتممته ✓</button>' : '';

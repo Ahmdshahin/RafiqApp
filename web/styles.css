@@ -4,6 +4,9 @@
  * --s : اللون الثانوي 30% (بطاقة التقدم، عناوين الأقسام، الروابط)
  * --a : اللون الإضافي 10% (ما أُنجز فقط: التأشير، الاختيار، الحلقة، التبويب النشط)
  * ============================================================ */
+/* خط مصحف المدينة من مجمع الملك فهد لطباعة المصحف الشريف (مجاني، بلا تعديل) */
+@font-face { font-family: "KFGQPC Hafs"; src: url("fonts/kfgqpc-hafs.woff2") format("woff2"); font-display: swap; }
+
 :root, [data-palette="sakina"] { --p: #F6F1E7; --s: #0F4C5C; --a: #C9A227; --on-s: #ffffff; --on-a: #2B2205; }
 [data-palette="rawda"]    { --p: #F2F4EE; --s: #1F4D36; --a: #D49A3A; --on-s: #ffffff; --on-a: #2E1F05; }
 [data-palette="fajr"]     { --p: #EFF3F7; --s: #22305A; --a: #E2845A; --on-s: #ffffff; --on-a: #3A1A0A; }
@@ -23,6 +26,8 @@
   --font-display: "Alexandria", "IBM Plex Sans Arabic", system-ui, sans-serif;
   --font-dhikr: "Noto Naskh Arabic", "Amiri", "Traditional Arabic", serif;   /* نصوص الأذكار والأدعية والأحاديث (عريض) */
   --font-quran: "Amiri Quran", "Amiri", serif;
+  /* قارئ المصحف فقط: نصه مرمّز لخط مجمع الملك فهد */
+  --font-mushaf: "KFGQPC Hafs", "Amiri Quran", serif;
 }
 :root {
   --brand-ink: #0F4C5C;
@@ -1732,22 +1737,22 @@ html[dir="ltr"] .sec-switch.part::after { transform: translateX(10px); }
 .q-wird-set small { display: block; margin-top: 6px; font-size: 12px; color: var(--muted); }
 .q-res .dk-cat-text small { color: var(--tint); }
 .q-res-text {
-  font-family: var(--font-quran); font-weight: 400 !important; font-size: 18px !important; line-height: 1.9;
+  font-family: var(--font-mushaf); font-weight: 400 !important; font-size: 18px !important; line-height: 1.9;
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
 }
 .q-head { text-align: center; margin: 4px 0 6px; }
-.q-title { margin: 0; font-family: var(--font-quran); font-size: 32px; font-weight: 400; color: var(--tint); line-height: 1.6; }
+.q-title { margin: 0; font-family: var(--font-mushaf); font-size: 32px; font-weight: 400; color: var(--tint); line-height: 1.6; }
 .q-head small { font-size: 12.5px; color: var(--muted); }
 .q-body { background: var(--cell); border-radius: 22px; padding: 14px 16px 6px; }
-.q-basmala { margin: 0 0 6px; text-align: center; font-family: var(--font-quran); font-size: calc(var(--q-fs, 24px) + 2px); line-height: 2; color: var(--tint); }
-.q-text { margin: 0; font-family: var(--font-quran); font-size: var(--q-fs, 24px); line-height: 2.25; text-align: justify; color: var(--text); word-spacing: 1px; }
+.q-basmala { margin: 0 0 6px; text-align: center; font-family: var(--font-mushaf); font-size: calc(var(--q-fs, 24px) + 2px); line-height: 2; color: var(--tint); }
+.q-text { margin: 0; font-family: var(--font-mushaf); font-size: var(--q-fs, 24px); line-height: 2.25; text-align: justify; color: var(--text); word-spacing: 1px; }
 .qa { border-radius: 8px; cursor: pointer; transition: background .2s; -webkit-tap-highlight-color: transparent; }
 .qa:focus-visible { outline: 2px solid var(--tint); outline-offset: 1px; }
 .qa.sel { background: color-mix(in srgb, var(--tint) 16%, transparent); }
 .qa.playing { background: color-mix(in srgb, var(--accent) 26%, transparent); }
 .qa.flash { animation: qFlash 1.8s ease; }
 @keyframes qFlash { 0%, 60% { background: color-mix(in srgb, var(--accent) 35%, transparent); } 100% { background: transparent; } }
-.qn { color: var(--tint); font-size: .82em; white-space: nowrap; }
+.qn { color: var(--tint); white-space: nowrap; }
 .q-page + .q-page { border-top: .5px dashed var(--sep); padding-top: 6px; }
 .q-pno { display: flex; justify-content: center; margin: 2px 0 8px; }
 .q-pno span { font-size: 11.5px; color: var(--muted); background: var(--fill); border-radius: 999px; padding: 1px 10px; }
@@ -2131,7 +2136,7 @@ html[dir="ltr"] .sec-switch.part::after { transform: translateX(10px); }
 
 /* ---------- رأس السورة في القارئ: شريط مدمج ---------- */
 .qh { display: flex; align-items: center; gap: 10px; padding: 0 2px 4px; margin-bottom: 10px; border-bottom: .5px solid var(--sep); }
-.qh-name { flex: 1; min-width: 0; margin: 0; padding: 2px 0 6px; font-family: var(--font-quran); font-weight: 400; font-size: 23px; line-height: 2; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.qh-name { flex: 1; min-width: 0; margin: 0; padding: 2px 0 6px; font-family: var(--font-mushaf); font-weight: 400; font-size: 23px; line-height: 2; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .qh-side { flex: none; display: flex; align-items: center; gap: 8px; }
 .qh-side small { font-size: 12px; color: var(--muted); white-space: nowrap; }
 .qh-juz { flex: none; font-size: 12px; font-weight: 600; color: var(--text); background: var(--fill); padding: 4px 10px; border-radius: 999px; }

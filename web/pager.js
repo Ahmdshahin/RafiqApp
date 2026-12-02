@@ -38,6 +38,7 @@ function pagerMount(state, onChange) {
   el.dataset.bound = '1';
   pgFit();
   setTimeout(pgFit, 520);   // بعد حركة دخول الشاشة
+  if (document.fonts) document.fonts.ready.then(pgFit);   // خط المصحف قد يصل متأخراً فيغيّر ارتفاع الرأس
   pgGo(state.page || 0, false);
   const sync = () => {
     const i = pgIndex(), pos = el.parentElement && el.parentElement.querySelector('[data-pg-pos]');
