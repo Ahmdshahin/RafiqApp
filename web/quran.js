@@ -357,6 +357,7 @@ function qSheetHTML() {
   </div>`;
 }
 function renderQuranRead() {
+  qState.mode = 'read';   // وضع «مع التفسير» أُزيل؛ التفسير متاح لكل آية من لوحتها
   const s = qState.s, su = qSurah(s), fs = FONT_SIZES[qFont()];
   const prev = s > 1 ? qSurah(s - 1) : null, next = s < 114 ? qSurah(s + 1) : null;
   return `<div class="topbar">
@@ -371,10 +372,6 @@ function renderQuranRead() {
   <div class="q-head">
     <h1 class="q-title">سورة ${su.name}</h1>
     <small>${su.type === 'm' ? 'مكية' : 'مدنية'} · ${AR_NUM(su.count)} آية · الجزء ${AR_NUM(qJuzOf(s, 1))} · صفحة ${AR_NUM(qPageOf(s, 1))}</small>
-  </div>
-  <div class="seg q-mode" role="group" aria-label="طريقة العرض">
-    <button data-q-mode="read" aria-pressed="${qState.mode === 'read'}">قراءة</button>
-    <button data-q-mode="tafsir" aria-pressed="${qState.mode === 'tafsir'}">مع التفسير الميسر</button>
   </div>
   ${qState.mode === 'read' && readMode() === 'pages' ? qPagesHTML(s, fs) : `<div class="q-body" style="--q-fs:${fs + 5}px">
     ${s !== 1 && s !== 9 ? `<p class="q-basmala">${esc(qData.basmala)}</p>` : ''}
