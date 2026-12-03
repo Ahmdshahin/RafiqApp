@@ -19,15 +19,14 @@
 /* ---------- الوضع الفاتح ---------- */
 /* ---------- نظام الخطوط حسب دليل الهوية (كلها مجانية OFL من Google Fonts) ----------
  * العناوين والشعار: Alexandria · الواجهة: IBM Plex Sans Arabic
- * الأذكار والأحاديث: Amiri · الآيات: Amiri Quran
+ * الأذكار والأحاديث: Noto Naskh Arabic · الآيات كلها: خط مجمع الملك فهد (KFGQPC Hafs) بنصه
  * ملاحظة: لا letter-spacing سالب مع العربية لأنه يكسر اتصال الحروف. */
 :root {
   --font-ui: "IBM Plex Sans Arabic", -apple-system, "SF Arabic", "Segoe UI", Tahoma, system-ui, sans-serif;
   --font-display: "Alexandria", "IBM Plex Sans Arabic", system-ui, sans-serif;
   --font-dhikr: "Noto Naskh Arabic", "Amiri", "Traditional Arabic", serif;   /* نصوص الأذكار والأدعية والأحاديث (عريض) */
-  --font-quran: "Amiri Quran", "Amiri", serif;
-  /* قارئ المصحف فقط: نصه مرمّز لخط مجمع الملك فهد */
-  --font-mushaf: "KFGQPC Hafs", "Amiri Quran", serif;
+  /* كل الآيات (المصحف، الأذكار، الرقية، الدعاء): نصوصها مرمّزة لخط مجمع الملك فهد */
+  --font-mushaf: "KFGQPC Hafs", "Amiri", serif;
 }
 :root {
   --brand-ink: #0F4C5C;
@@ -460,7 +459,7 @@ body.onboarding .tabbar { display: none; }
 .dhikr { font-family: var(--font-dhikr); font-size: 21px; line-height: 2.1; }
 /* الآيات: خط مصحفي، بلا مط ولا تقطيع */
 .ayah {
-  font-family: var(--font-quran); font-size: 24px; line-height: 2.2; color: var(--tint);
+  font-family: var(--font-mushaf); font-size: 24px; line-height: 2.2; color: var(--tint);
   text-align: center; margin: 0 8px 18px; word-spacing: .05em;
 }
 .ayah .ref { display: block; font-family: var(--font-ui); font-size: 12.5px; line-height: 1.4; color: var(--muted); }
@@ -1473,9 +1472,8 @@ html[dir="ltr"] .sec-switch.part::after { transform: translateX(10px); }
 .rq-head small { font-size: 12px; color: var(--muted); }
 .rq-basmala { margin: 0 0 6px; text-align: center; font-size: calc(var(--dk-fs, 19px) * 1.05); line-height: 2;
   font-family: var(--font-mushaf); color: var(--text); }
-.rq-text { font-family: var(--font-quran); font-weight: 400; line-height: 2.2; }
-/* الرقية: نص المجمع، فخطه (الأدعية القرآنية في dua.js ما زالت بنص تنزيل وخط Amiri) */
-.rq-quran .rq-text { font-family: var(--font-mushaf); }
+/* آيات الرقية والدعاء: نص المجمع وخطه */
+.rq-text { font-family: var(--font-mushaf); font-weight: 400; line-height: 2.2; }
 /* آيات داخل نص الذكر (حصن المسلم) بنص المجمع وخطه، والذكر حولها بالنسخ */
 .q-inline { font-family: var(--font-mushaf); font-weight: 400; font-synthesis: none; font-size: 1.08em; line-height: 2.2; }
 .rq-num { color: var(--tint); font-size: .85em; white-space: nowrap; }
@@ -1723,6 +1721,40 @@ html[dir="ltr"] .sec-switch.part::after { transform: translateX(10px); }
 /* ---------- القرآن الكريم ---------- */
 .q-search { margin-bottom: 14px; }
 .q-pos { margin-bottom: 12px; }
+/* وضع الحفظ: الكلمات خطوط باهتة، والأرقام ظاهرة */
+.q-pop-wrap { position: relative; display: inline-flex; }
+.q-aa { font-size: 13px; font-weight: 700; }
+.q-aa-menu { position: absolute; top: calc(100% + 8px); left: 50%; transform: translateX(-50%); z-index: 20; display: flex; gap: 6px; padding: 6px;
+  background: var(--cell); border-radius: 99px; border: .5px solid var(--sep); box-shadow: 0 8px 24px rgba(0, 0, 0, .16); }
+.q-rm svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.q-hz svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.q-hz[aria-pressed="true"] { background: color-mix(in srgb, var(--tint) 16%, transparent); color: var(--tint); }
+.q-hifz-on .qa:not(.shown) { color: transparent; background: color-mix(in srgb, var(--text) 9%, transparent); border-radius: 6px; }
+.q-hifz-on .qa:not(.shown) .qn { color: var(--tint); }
+.q-hifz-on .ml .qa:not(.shown) { margin-inline: 1px; }
+.q-hifz-on .qa.shown { animation: qReveal .25s ease-out; }
+@keyframes qReveal { from { opacity: .2; } to { opacity: 1; } }
+.q-hz-bar { display: flex; align-items: center; gap: 10px; margin: 0 2px 6px; flex-wrap: wrap; }
+.q-hz-bar small { flex: 1; min-width: 140px; font-size: 12px; color: var(--muted); }
+.q-hz-bar .link-btn { font-size: 13px; }
+.q-hz-done { border: 0; border-radius: 99px; padding: 5px 12px; font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer;
+  background: var(--fill); color: var(--text); }
+.q-hz-done[aria-pressed="true"] { background: color-mix(in srgb, var(--accent) 24%, transparent); color: color-mix(in srgb, var(--accent) 55%, var(--text)); }
+/* تنزيل التلاوة */
+.q-dl-wrap { position: relative; display: inline-flex; }
+.q-dl svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.q-dl.on { background: color-mix(in srgb, var(--tint) 14%, transparent); color: var(--tint); }
+.q-dl.busy .q-dl-ring { width: 20px; height: 20px; transform: rotate(-90deg); }
+.q-dl.busy .q-dl-ring circle:first-child { stroke: var(--sep); }
+.q-dl.busy .q-dl-ring circle:last-child { stroke: var(--accent); stroke-width: 2.6; transition: stroke-dasharray .3s; }
+.q-dl-menu {
+  position: absolute; top: calc(100% + 8px); left: 0; z-index: 20; width: 230px; padding: 12px; display: grid; gap: 10px;
+  background: var(--cell); border-radius: 16px; border: .5px solid var(--sep); box-shadow: 0 10px 30px rgba(0, 0, 0, .18);
+  animation: qUp .18s var(--ease-out, ease) both; text-align: start;
+}
+.q-dl-menu small { font-size: 12.5px; line-height: 1.7; color: var(--text); }
+.q-dl-menu button { border: 0; border-radius: 12px; padding: 9px; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer;
+  background: color-mix(in srgb, #d0453a 12%, transparent); color: #b3372d; }
 /* ---------- النوافل ---------- */
 .tl-nf { margin-top: 10px; }
 .nf-intro { background: var(--cell); border-radius: 20px; padding: 14px 16px; margin: 4px 0 14px; border-inline-start: 3px solid var(--accent); }
@@ -1738,6 +1770,22 @@ html[dir="ltr"] .sec-switch.part::after { transform: translateX(10px); }
 .nf-facts b { font-size: 14px; line-height: 1.6; }
 .nf-h { margin: 18px 2px 8px; font-family: var(--font-display); font-size: 18px; color: var(--tint); }
 .nf-how { margin: 0 2px; font-size: 15.5px; line-height: 1.95; color: var(--text); }
+.nf-done { font-style: normal; font-size: 11px; font-weight: 600; color: color-mix(in srgb, var(--accent) 60%, var(--text));
+  background: color-mix(in srgb, var(--accent) 18%, transparent); border-radius: 99px; padding: 1px 7px; margin-inline-start: 4px; }
+.nf-today { background: var(--cell); border-radius: 18px; padding: 10px 6px 4px; margin: 10px 0 0; }
+.nf-today.all { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--accent) 55%, transparent); }
+.nf-today-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding: 0 10px 6px; }
+.nf-today-head b { font-size: 14px; color: var(--tint); }
+.nf-today-head small { font-size: 11.5px; color: var(--muted); }
+.nf-today-row { display: flex; align-items: center; gap: 10px; width: 100%; border: 0; background: none; font: inherit; color: var(--text);
+  padding: 10px; border-top: .5px solid var(--sep); text-align: start; cursor: pointer; }
+.nf-today-row > span:nth-child(2) { flex: 1; font-size: 14.5px; }
+.nf-today-row > span:nth-child(2) small { color: var(--muted); font-size: 12px; }
+.nf-today-row > small { font-size: 12px; color: var(--muted); }
+.nf-dot { width: 22px; height: 22px; border-radius: 50%; flex: none; display: grid; place-items: center; font-size: 12px; font-weight: 700;
+  border: 1.5px solid color-mix(in srgb, var(--muted) 50%, transparent); color: var(--on-accent, #fff); }
+.nf-today-row.done .nf-dot { background: var(--accent); border-color: var(--accent); }
+.nf-today-row.done > small { color: color-mix(in srgb, var(--accent) 60%, var(--text)); font-weight: 600; }
 .nf-hadith { cursor: default; margin-bottom: 10px; }
 .nf-hadith:active { transform: none; }
 .nf-ref { align-items: flex-start; }

@@ -1,7 +1,7 @@
 'use strict';
 /*
  * رفيق — الدعاء
- * - أبواب الأدعية: من القرآن (نص تنزيل العثماني)، ومن السنة والمناسبات (حصن المسلم) — النصوص كما هي حرفاً بحرف.
+ * - أبواب الأدعية: من القرآن (نص مجمع الملك فهد وخطه)، ومن السنة والمناسبات (حصن المسلم) — النصوص كما هي حرفاً بحرف.
  * - أدعية الأنبياء عليهم السلام من القرآن، تُعرض الآية كاملة كما في المصحف.
  * - دعاء ليلة القدر ليس في حصن المسلم: مكتوب يدوياً مع مرجعه (موضَّح في البطاقة).
  * - زر نسخ لكل دعاء، وحجم الخط مشترك مع الأذكار.
@@ -52,7 +52,7 @@ let duaData = null, duaLoading = null, duaError = false;
 function loadDuas() {
   if (duaData) return Promise.resolve(duaData);
   if (duaLoading) return duaLoading;
-  duaLoading = fetch('data/duas.json?v=1').then(r => (r.ok ? r.json() : Promise.reject(r.status)))
+  duaLoading = fetch('data/duas.json?v=2').then(r => (r.ok ? r.json() : Promise.reject(r.status)))
     .then(d => { duaData = d; return d; })
     .catch(e => { duaLoading = null; throw e; });
   return duaLoading;
@@ -68,13 +68,13 @@ function verseCardHTML(key) {
   const v = duaData.verses[key];
   return `<div class="dk-card rq-quran du-card" data-copy-key="v:${key}">
     <div class="rq-head"><b>سورة ${esc(v.surah)}</b><small>الآية ${AR_NUM(v.n)}</small></div>
-    <p class="dk-text rq-text">${esc(v.text)} <span class="rq-num">﴿${AR_NUM(v.n)}﴾</span></p>
+    <p class="dk-text rq-text">${esc(v.text)} <span class="qn" aria-label="آية ${v.n}">${AR_NUM(v.n)}</span></p>
     <div class="dk-foot"><button class="link-btn du-copy" data-du-copy="v:${key}">${COPY_ICON}نسخ</button></div>
   </div>`;
 }
 function hisnCardHTML(it) {
   return `<div class="dk-card du-card">
-    <p class="dk-text">${esc(it.text)}</p>
+    <p class="dk-text">${quranInlineHTML(it.text, it.q)}</p>
     <div class="dk-foot">${it.repeat > 1 ? `<span class="dk-count">${AR_NUM(it.repeat)} مرات</span>` : ''}
       <button class="link-btn du-copy" data-du-copy="h:${it.id}">${COPY_ICON}نسخ</button></div>
   </div>`;
@@ -132,7 +132,7 @@ function renderDuaHome() {
   <div class="dk-list du-list">${DUA_CATS.map(row).join('')}</div>
   <h2 class="dk-sec">أدعية الأنبياء عليهم السلام</h2>
   <div class="du-prophets">${prophets}</div>
-  <p class="footnote">${esc(duaData.source.quran)} — <a href="${duaData.source.quranLink}" target="_blank" rel="noopener">tanzil.net</a><br>
+  <p class="footnote">${esc(duaData.source.quran)} — <a href="${duaData.source.quranLink}" target="_blank" rel="noopener">qurancomplex.gov.sa</a><br>
     وأدعية السنة من كتاب «${esc(duaData.source.hisn)}».</p>`;
 }
 
@@ -148,7 +148,7 @@ function renderDuaCat(cat) {
   }).join('');
   const src = cat.hisn ? `من كتاب «${esc(duaData.source.hisn)}».`
     : cat.manual ? 'هذا الدعاء ليس في «حصن المسلم»، ونصه مكتوب مع مرجعه.'
-    : `${esc(duaData.source.quran)} — <a href="${duaData.source.quranLink}" target="_blank" rel="noopener">tanzil.net</a>`;
+    : `${esc(duaData.source.quran)} — <a href="${duaData.source.quranLink}" target="_blank" rel="noopener">qurancomplex.gov.sa</a>`;
   // وضع الصفحات: كل دعاء في صفحة (مع اسم الباب أعلى أول دعاء منه)
   let pagesView = '';
   if (readMode() === 'pages') {

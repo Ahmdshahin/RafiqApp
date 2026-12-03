@@ -6,9 +6,11 @@
  * - الخطوط ومكتبة Supabase: من المحفوظ فوراً مع تحديثها في الخلفية.
  * - طلبات Supabase نفسها (الدخول والمزامنة): لا تُخزَّن أبداً.
  */
-const CACHE = 'rafiq-v45';
+const CACHE = 'rafiq-v50';
+const AUDIO = 'rafiq-audio';   // تلاوات نزّلها المستخدم — تبقى عبر التحديثات
 const SHELL = [
   './', 'index.html', 'styles.css', 'app.js', 'motion.js', 'auth.js', 'sync.js', 'notify.js', 'tools.js', 'qibla.js', 'adhkar.js', 'pager.js', 'data/adhkar.json', 'mosque.js', 'ruqyah.js', 'data/ruqyah.json', 'times.js', 'tasbeeh.js', 'dua.js', 'data/duas.json', 'names.js', 'data/names.json', 'nawawi.js', 'data/nawawi.json', 'nawafil.js', 'data/nawafil.json', 'hijri.js', 'zakat.js', 'quran.js', 'data/quran.json', 'data/quran-lines.json', 'data/quran-search.json', 'data/tafsir.json', 'fonts/kfgqpc-hafs.woff2', 'library.js', 'data/seerah.json', 'data/book-shamail.json', 'data/book-fusul.json', 'manifest.webmanifest',
+  'fonts/ui/fonts.css', 'fonts/ui/Alexandria-500-arabic.woff2', 'fonts/ui/Alexandria-500-latin.woff2', 'fonts/ui/Amiri-400-arabic.woff2', 'fonts/ui/Amiri-400-latin.woff2', 'fonts/ui/Amiri-700-arabic.woff2', 'fonts/ui/Amiri-700-latin.woff2', 'fonts/ui/IBMPlexSansArabic-400-arabic.woff2', 'fonts/ui/IBMPlexSansArabic-400-latin.woff2', 'fonts/ui/IBMPlexSansArabic-500-arabic.woff2', 'fonts/ui/IBMPlexSansArabic-500-latin.woff2', 'fonts/ui/IBMPlexSansArabic-600-arabic.woff2', 'fonts/ui/IBMPlexSansArabic-600-latin.woff2', 'fonts/ui/IBMPlexSansArabic-700-arabic.woff2', 'fonts/ui/IBMPlexSansArabic-700-latin.woff2', 'fonts/ui/NotoNaskhArabic-400-arabic.woff2', 'fonts/ui/NotoNaskhArabic-400-latin.woff2',
   'icons/rafiq-symbol.svg', 'icons/rafiq-app-icon.svg', 'icons/pattern-arches.svg',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png',
 ];
@@ -22,7 +24,7 @@ self.addEventListener('install', e => {
 
 self.addEventListener('activate', e => {
   e.waitUntil(caches.keys()
-    .then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k))))
+    .then(keys => Promise.all(keys.filter(k => k !== CACHE && k !== AUDIO).map(k => caches.delete(k))))
     .then(() => self.clients.claim()));
 });
 
@@ -33,6 +35,12 @@ self.addEventListener('fetch', e => {
 
   // الدخول والمزامنة: الشبكة فقط
   if (url.hostname.endsWith('supabase.co')) return;
+
+  // التلاوة: السورة المنزّلة من الجهاز، وغيرها من الشبكة (لا تُحفظ تلقائياً)
+  if (url.hostname === 'everyayah.com') {
+    e.respondWith(caches.open(AUDIO).then(async c => (await c.match(req.url)) || fetch(req)));
+    return;
+  }
 
   // الخطوط ومكتبة Supabase من الـ CDN: المحفوظ فوراً + تحديث في الخلفية
   if (/(^|\.)fonts\.(googleapis|gstatic)\.com$/.test(url.hostname) || url.hostname === 'cdn.jsdelivr.net') {

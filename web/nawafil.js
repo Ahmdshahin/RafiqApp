@@ -9,12 +9,24 @@ let nfData = null, nfLoading = null, nfError = false;
 function loadNawafil() {
   if (nfData) return Promise.resolve(nfData);
   if (nfLoading) return nfLoading;
-  nfLoading = fetch('data/nawafil.json?v=1').then(r => (r.ok ? r.json() : Promise.reject(r.status)))
+  nfLoading = fetch('data/nawafil.json?v=2').then(r => (r.ok ? r.json() : Promise.reject(r.status)))
     .then(d => { nfData = d; return d; })
     .catch(e => { nfLoading = null; throw e; });
   return nfLoading;
 }
 const nfState = { id: null };
+// النوافل التي يتابعها جدول اليوم (معرّفات بنود app.js)
+const NF_TRACK = {
+  rawatib: ['fajr_sunnah', 'dhuhr_pre', 'dhuhr_post', 'maghrib_post', 'isha_post'],
+  fajr: ['fajr_sunnah'], duha: ['duha'], layl: ['qiyam'], witr: ['witr'], ramadan: ['taraweeh'],
+};
+// بنود اليوم الظاهرة في جدولك لهذه النافلة، مع حالتها
+function nfToday(id) {
+  const k = todayKey(), day = getDay(k);
+  return (NF_TRACK[id] || []).map(i => BY_ID[i]).filter(it => it && visibleOn(it, k) && applicable(it, day))
+    .map(it => ({ it, done: isDone(it, day.v[it.id]) }));
+}
+const nfDoneToday = id => { const t = nfToday(id); return t.length > 0 && t.every(x => x.done); };
 const nfOpen = () => view === 'tools' && toolState.open === 'nawafil';
 
 const NF_IC = {
@@ -40,7 +52,7 @@ const nfHadithHTML = h => `<div class="dk-card du-card nf-hadith">
 function renderNawafilList() {
   const rows = nfData.items.map((it, i) => `<button class="dk-cat nw-row" data-nf-open="${it.id}" aria-label="${esc(it.name)}">
       <span class="nw-n">${AR_NUM(i + 1)}</span>
-      <span class="dk-cat-text"><b>${esc(it.name)}</b><small>${esc(it.rakat)} · ${esc(it.short)}</small></span>
+      <span class="dk-cat-text"><b>${esc(it.name)}${nfDoneToday(it.id) ? ' <i class="nf-done">✓ اليوم</i>' : ''}</b><small>${esc(it.rakat)} · ${esc(it.short)}</small></span>
       <span class="tl-chev" aria-hidden="true">‹</span></button>`).join('');
   const q = nfData.intro[0];
   return `${nfTop('data-tool-back', false)}
@@ -55,6 +67,19 @@ function renderNawafilList() {
   <p class="footnote">${esc(nfData.source.note)}<br>${esc(nfData.source.from)} — <a href="${nfData.source.link}" target="_blank" rel="noopener">hadith-api</a></p>`;
 }
 
+// بطاقة «اليوم»: حالة النافلة في جدولك، والضغط يفتح بندها في شاشة اليوم
+function nfTodayHTML(id) {
+  if (!NF_TRACK[id]) return '';
+  const rows = nfToday(id);
+  if (!rows.length) return '';
+  const all = rows.every(x => x.done);
+  return `<div class="nf-today${all ? ' all' : ''}">
+    <div class="nf-today-head"><b>${all ? '✓ أدّيتها اليوم — تقبّل الله' : 'في جدول اليوم'}</b><small>اضغط لتسجيلها في شاشة اليوم</small></div>
+    ${rows.map(({ it, done }) => `<button class="nf-today-row${done ? ' done' : ''}" data-nf-track="${it.id}">
+      <span class="nf-dot" aria-hidden="true">${done ? '✓' : ''}</span><span>${esc(it.name)}${it.id.endsWith('_pre') || it.id.endsWith('_post') ? ` <small>(${esc(SECTIONS.find(s => s.items.includes(it)).name)})</small>` : ''}</span>
+      <small>${done ? 'أُدّيت' : 'لم تُسجّل'}</small><span class="tl-chev" aria-hidden="true">‹</span></button>`).join('')}
+  </div>`;
+}
 function renderNawafilItem(id) {
   const list = nfData.items, i = list.findIndex(x => x.id === id), it = list[i];
   const prev = list[i - 1], next = list[i + 1];
@@ -65,6 +90,7 @@ function renderNawafilItem(id) {
     <div><span class="nf-ic">${NF_IC.time}</span><small>الوقت</small><b>${esc(it.time)}</b></div>
     <div><span class="nf-ic">${NF_IC.rakat}</span><small>عدد الركعات</small><b>${esc(it.rakat)}</b></div>
   </div>
+  ${nfTodayHTML(it.id)}
   <h2 class="nf-h">كيفيتها</h2>
   <p class="nf-how">${esc(it.how)}</p>
   <h2 class="nf-h">فضلها</h2>
@@ -93,6 +119,8 @@ document.addEventListener('click', e => {
   const o = t.closest('[data-nf-open]');
   if (o) { nfState.id = o.dataset.nfOpen; render(); window.scrollTo(0, 0); return; }
   if (t.closest('[data-nf-back]')) { nfState.id = null; render(); window.scrollTo(0, 0); return; }
+  const tr = t.closest('[data-nf-track]');
+  if (tr) { toolState.open = null; openFromNotice({ card: tr.dataset.nfTrack }); return; }
   const f = t.closest('[data-nf-font]');
   if (f) {
     const i = Math.max(0, Math.min(FONT_SIZES.length - 1, adhkarFont() + Number(f.dataset.nfFont)));
