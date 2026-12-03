@@ -27,7 +27,7 @@ const Sync = (() => {
       case 'syncing': return 'جارٍ المزامنة…';
       case 'synced': {
         const t = new Date(state.at);
-        return `متزامن · آخر مزامنة ${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}${waiting}`;
+        return `متزامن · آخر مزامنة ${typeof FMT_TIME !== 'undefined' ? FMT_TIME.format(t) : `${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}`}${waiting}`;
       }
       case 'offline': return `بلا اتصال — ستتم المزامنة عند عودة الإنترنت${waiting}`;
       case 'setup': return 'قاعدة البيانات لم تُجهَّز بعد: شغّل ملف supabase/schema.sql في Supabase';

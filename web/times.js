@@ -4,7 +4,7 @@
  * - الصلاة القادمة مع عدّ تنازلي حي، ومواقيت اليوم (مع الشروق وبداية الضحى)،
  *   وأوقات الليل (منتصف الليل وبداية الثلث الأخير) لمن يقوم الليل.
  * - التنقل بين الأيام، وجدول الشهر كاملاً.
- * - المواقيت من prayerTimesFor في app.js (Aladhan، وإلا حساب محلي)، والموقع وطريقة الحساب من الإعدادات.
+ * - المواقيت من prayerTimesFor في app.js (Aladhan، وإلا حساب محلي)، والموقع وطريقة الحساب من الإعدادات (لا تظهر في هذه الصفحة).
  * يعتمد على: app.js (prayerTimesFor, prayerTimeline, userLocation, prayerMethod, PRAYER_METHODS,
  * prayerSettingsPanel, timesInfo, FMT_TIME, FMT_HIJRI, FMT_DAY, fmt, todayKey, addDays, dateOf, keyOf,
  * DUHA_AFTER_SUNRISE_MIN, render, esc, view) و tools.js (TOOLS_BY_ID, toolState).
@@ -46,7 +46,8 @@ function countdownText(ms) {
 }
 const tm = d => (d && FMT_TIME ? FMT_TIME.format(d) : '—');
 const FMT_HM = makeFmt('en-US', { hour: 'numeric', minute: '2-digit', hour12: true });
-const tmShort = d => (d && FMT_HM ? FMT_HM.format(d).replace(/\s?[AP]M$/i, '') : '—');   // للجدول: بلا ص/م
+// للجدول: بلا ص/م في نظام ١٢ ساعة، و 17:40 في نظام ٢٤ ساعة
+const tmShort = d => (!d ? '—' : clock24() ? FMT_TIME.format(d) : FMT_HM ? FMT_HM.format(d).replace(/\s?[AP]M$/i, '') : '—');
 
 /* ---------- الشاشة ---------- */
 function renderTimes() {
@@ -110,8 +111,7 @@ function renderTimes() {
   <div class="pt-list">${rows}</div>
   ${night}
   <button class="btn-soft-row" data-times-month aria-expanded="${timesState.month}">${timesState.month ? 'إخفاء جدول الشهر' : 'جدول الشهر كاملاً'}</button>
-  ${month}
-  ${prayerSettingsPanel()}`;
+  ${month}`;   // الموقع وطريقة الحساب في تبويب الإعدادات
 }
 
 function monthTableHTML(k) {
@@ -132,7 +132,6 @@ function monthTableHTML(k) {
     <div class="pt-table-wrap"><table class="pt-table">
       <thead><tr><th scope="col">اليوم</th><th scope="col">الفجر</th><th scope="col">الشروق</th><th scope="col">الظهر</th><th scope="col">العصر</th><th scope="col">المغرب</th><th scope="col">العشاء</th></tr></thead>
       <tbody>${rows}</tbody></table></div>
-    <p class="note">الأوقات بنظام 12 ساعة.</p>
   </div>`;
 }
 

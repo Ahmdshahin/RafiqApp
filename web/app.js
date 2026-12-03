@@ -1684,6 +1684,11 @@ function renderSettings() {
     <p class="ap-hint">${THEME_HINT[theme]}</p>
     <div class="ap-sub"><b>لوحة الألوان</b><small>${palName}</small></div>
     <div class="pal2-grid pv-${theme}">${palettes}</div>
+    <div class="ap-sub"><b>نظام الوقت</b><small>${clock24() ? 'مثال: 17:40' : 'مثال: 5:40 م'}</small></div>
+    <div class="seg wide two" role="group" aria-label="نظام الوقت">
+      <button data-act="clock" data-val="12" aria-pressed="${!clock24()}">١٢ ساعة</button>
+      <button data-act="clock" data-val="24" aria-pressed="${clock24()}">٢٤ ساعة</button>
+    </div>
   </div>
 
   ${prayerSettingsPanel()}
@@ -2023,6 +2028,10 @@ document.addEventListener('click', e => {
     case 'notify-test':
       testNotify();
       return;
+    case 'clock':
+      S.settings.clock = el.dataset.val === '24' ? '24' : '12';
+      save();
+      break;
     case 'theme':
       S.settings.theme = el.dataset.val;
       save();
@@ -2376,7 +2385,11 @@ const TZ_DEFAULTS = {
 const DEVICE_TZ = (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone; } catch (e) { return ''; } })();
 const DEFAULT_LOCATION = TZ_DEFAULTS[DEVICE_TZ] || TZ_DEFAULTS['Africa/Cairo'];
 const prayerMethod = () => S.settings.prayerMethod || DEFAULT_LOCATION.method;
-const FMT_TIME = makeFmt('ar-EG-u-nu-latn', { hour: 'numeric', minute: '2-digit' });
+// نظام الوقت من الإعدادات: ١٢ ساعة (٥:٢٤ ص، الافتراضي) أو ٢٤ ساعة (05:24)
+const FMT_TIME12 = makeFmt('ar-EG-u-nu-latn', { hour: 'numeric', minute: '2-digit', hour12: true });
+const FMT_TIME24 = makeFmt('ar-EG-u-nu-latn', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+const clock24 = () => S.settings.clock === '24';
+const FMT_TIME = { format: d => { const f = clock24() ? FMT_TIME24 : FMT_TIME12; return f ? f.format(d) : ''; } };
 
 // أيقونات الصلوات (رسم خاص برفيق): الشمس تتحرك في السماء من الفجر إلى العشاء
 const PRAYER_ICONS = {

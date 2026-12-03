@@ -1723,6 +1723,25 @@ html[dir="ltr"] .sec-switch.part::after { transform: translateX(10px); }
 /* ---------- القرآن الكريم ---------- */
 .q-search { margin-bottom: 14px; }
 .q-pos { margin-bottom: 12px; }
+/* ---------- النوافل ---------- */
+.tl-nf { margin-top: 10px; }
+.nf-intro { background: var(--cell); border-radius: 20px; padding: 14px 16px; margin: 4px 0 14px; border-inline-start: 3px solid var(--accent); }
+.nf-intro small { display: block; font-size: 12px; font-weight: 600; color: var(--tint); margin-bottom: 4px; }
+.nf-intro .dk-text { font-size: 17px; line-height: 2; font-weight: 500; }
+.nf-intro-ref { display: block; margin-top: 6px; font-size: 12px; color: var(--muted); }
+.nf-facts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 12px 0 6px; }
+.nf-facts > div { background: var(--cell); border-radius: 18px; padding: 12px 14px; display: grid; gap: 2px; align-content: start; }
+.nf-ic { width: 32px; height: 32px; border-radius: 10px; display: grid; place-items: center; margin-bottom: 4px;
+  background: color-mix(in srgb, var(--tint) 10%, transparent); color: var(--tint); }
+.nf-ic svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.nf-facts small { font-size: 12px; color: var(--muted); }
+.nf-facts b { font-size: 14px; line-height: 1.6; }
+.nf-h { margin: 18px 2px 8px; font-family: var(--font-display); font-size: 18px; color: var(--tint); }
+.nf-how { margin: 0 2px; font-size: 15.5px; line-height: 1.95; color: var(--text); }
+.nf-hadith { cursor: default; margin-bottom: 10px; }
+.nf-hadith:active { transform: none; }
+.nf-ref { align-items: flex-start; }
+.nf-ref span { flex: 1; font-size: 12.5px; color: var(--muted); line-height: 1.7; }
 /* العلامات */
 .q-bm[aria-pressed="true"] { background: color-mix(in srgb, var(--accent) 24%, transparent); color: color-mix(in srgb, var(--accent) 55%, var(--text)); }
 .q-bm svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; }

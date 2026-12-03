@@ -9,6 +9,8 @@ const TOOL_ICONS = {
   adhkar: '<path d="M15.5 4.5a7.5 7.5 0 1 0 4 12.8A6 6 0 0 1 15.5 4.5Z"/><path d="M18.5 4v2.4M17.3 5.2h2.4"/>',
   dua: '<path d="M7 21v-3.5L4.5 14V8.5a1.4 1.4 0 0 1 2.8 0V12"/><path d="M17 21v-3.5l2.5-3.5V8.5a1.4 1.4 0 0 0-2.8 0V12"/><path d="M7.3 12 10 5.6a1.3 1.3 0 0 1 2.4 1L11 12"/><path d="M16.7 12 14 5.6"/>',
   quran: '<path d="M12 6.5C10 5 7 4.5 4 5v14c3-.5 6 0 8 1.5 2-1.5 5-2 8-1.5V5c-3-.5-6 0-8 1.5Z"/><path d="M12 6.5v14"/>',
+  // سجادة صلاة بمحراب
+  nawafil: '<path d="M6 21V8.5a6 6 0 0 1 12 0V21z"/><path d="M9.5 21v-7a2.5 2.5 0 0 1 5 0v7"/><path d="M4 21h16"/>',
   tasbeeh: '<circle cx="12" cy="9.5" r="5.5"/><path d="M12 15v3"/><circle cx="12" cy="20" r="1.4"/><circle cx="12" cy="4" r=".6" fill="currentColor"/>',
   qibla: '<circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5z"/>',
   mosque: '<path d="M3 21h18"/><path d="M6 21v-6.5a6 6 0 0 1 12 0V21"/><path d="M12 3.5v4"/><path d="M10 21v-3a2 2 0 0 1 4 0v3"/>',
@@ -29,6 +31,7 @@ const TOOL_GROUPS = [
     { id: 'dua', name: 'الدعاء' },
     { id: 'quran', name: 'القرآن الكريم' },
     { id: 'tasbeeh', name: 'المسبحة' },
+    { id: 'nawafil', name: 'النوافل' },
   ]},
   { name: 'الصلاة والمكان', tools: [
     { id: 'qibla', name: 'القبلة' },
@@ -92,6 +95,7 @@ const TOOL_DESC = {
   dua: 'أدعية من القرآن والسنة',
   quran: 'المصحف كاملاً، وتابع وردك',
   tasbeeh: 'عدّاد للتسبيح والاستغفار',
+  nawafil: 'الرواتب والضحى وقيام الليل والوتر: أوقاتها وفضلها',
   mosque: 'المساجد القريبة منك',
   ruqyah: 'آيات وأدعية الرقية من القرآن والسنة',
   library: 'سيرة النبي ﷺ وقصص الصحابة',
@@ -180,6 +184,10 @@ function renderTools() {
 
   <section class="tools-group"><h2>العبادة اليومية</h2>
     <div class="tl-quad">${card('adhkar')}${card('dua')}${card('quran')}${card('tasbeeh')}</div>
+    <button class="tl-wide tl-nf" data-tool="nawafil" aria-label="${ariaOf(T.nawafil)}">
+      <span class="tl-ic lg">${toolIcon('nawafil')}</span>
+      <span class="tl-wide-text">${soonTag(T.nawafil)}<b>النوافل</b><small>${TOOL_DESC.nawafil}</small></span>
+    </button>
   </section>
 
   <section class="tools-group"><h2>الصلاة والمكان</h2>
