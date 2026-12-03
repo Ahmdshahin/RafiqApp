@@ -47,7 +47,7 @@ function pagerMount(state, onChange) {
     const i = pgIndex(), pos = el.parentElement && el.parentElement.querySelector('[data-pg-pos]');
     const changed = state.page !== i;
     state.page = i;
-    if (pos) pos.textContent = `${i + 1} من ${el.children.length}`;
+    if (pos) pos.textContent = state.posLabel ? state.posLabel(i) : `${i + 1} من ${el.children.length}`;
     if (changed && onChange) onChange(i);
   };
   sync();

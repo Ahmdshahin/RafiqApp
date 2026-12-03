@@ -138,8 +138,9 @@ function qStop() {
 // تحديث الآية المضيئة وشريط التشغيل في مكانهما
 function qSyncPlaying(follow = true) {
   document.querySelectorAll('.qa.playing').forEach(x => x.classList.remove('playing'));
-  if (qPlay.on && qState.screen === 'read' && qState.s === qPlay.s && !qPlay.basmala) {
-    const parts = document.querySelectorAll(`.qa[data-a="${qPlay.a}"]`), el = parts[0];
+  if (qPlay.on && qState.screen === 'read' && (qState.s === qPlay.s || pgEl()) && !qPlay.basmala) {
+    if (pgEl() && follow && !qPlay.paused && !document.querySelector(qaSel(qPlay.s, qPlay.a))) { qSetSurah(qPlay.s); qRewindow(qPageOf(qPlay.s, qPlay.a)); }
+    const parts = document.querySelectorAll(qaSel(qPlay.s, qPlay.a)), el = parts[0];
     if (el) {
       parts.forEach(x => x.classList.add('playing'));
       if (follow && !qPlay.paused) {
@@ -209,7 +210,9 @@ function qResultRow(s, a) {
 }
 
 /* ---------- الفهرس ---------- */
-const qState = { screen: 'index', tab: 'surahs', s: 1, mode: 'read', sel: null, q: '', jump: null, wird: null, sheet: null };
+const qState = { screen: 'index', tab: 'surahs', s: 1, mode: 'read', sel: null, q: '', jump: null, wird: null, sheet: null, mp: null };
+// الآية في الصفحة تُعرف بسورتها ورقمها (صفحة المصحف قد تضم أكثر من سورة)
+const qaSel = (s, a) => `.qa[data-s="${s}"][data-a="${a}"]`;
 function qSurahRow(su) {
   return `<button class="dk-cat q-row" data-q-goto="${su.n}:1" aria-label="سورة ${su.name}">
     <span class="nw-n">${AR_NUM(su.n)}</span>
@@ -286,7 +289,7 @@ function renderQuranIndex() {
 /* ---------- القارئ ---------- */
 function qAyahHTML(s, a) {
   const sel = qState.sel === a ? ' sel' : '', pl = qPlay.on && qPlay.s === s && qPlay.a === a && !qPlay.basmala ? ' playing' : '';
-  const txt = `<span class="qa${sel}${pl}" data-a="${a}" role="button" tabindex="0">${esc(qData.text[s - 1][a - 1])} <span class="qn">${AR_NUM(a)}</span></span>`;
+  const txt = `<span class="qa${sel}${pl}" data-s="${s}" data-a="${a}" role="button" tabindex="0">${esc(qData.text[s - 1][a - 1])} <span class="qn">${AR_NUM(a)}</span></span>`;
   const w = qState.wird;
   const end = w && w.end[0] === s && w.end[1] === a
     ? '<button class="q-wird-end" data-q-wird-done>نهاية ورد اليوم — أتممته ✓</button>' : '';
@@ -323,39 +326,83 @@ function qReadBody(s) {
   }
   return out;
 }
-// وضع الصفحات: كل صفحة من مصحف المدينة في شاشة واحدة، بسطورها الخمسة عشر كما طُبعت (data/quran-lines.json)
-// ما في الصفحة من سور أخرى يظهر كذلك، والضغط عليه يفتح سورته. والأخيرة للسورة التالية.
+// وضع الصفحات: المصحف كله صفحةً صفحة كما طُبع (data/quran-lines.json)، بلا فاصل بين السور.
+// نرسم نافذة من الصفحات حول الصفحة الحالية، وتتحرك النافذة عند الاقتراب من طرفها؛ والشريط العلوي يتبع سورة الصفحة الظاهرة.
 const qTokC = {};
 const qTok = (s, a) => qTokC[s * 1000 + a] || (qTokC[s * 1000 + a] = qData.text[s - 1][a - 1].split(' '));
-function qMushafLineHTML(L, s) {
+const QW = 6;   // صفحات على كل جانب
+let qWinT = 0;
+function qMushafLineHTML(L) {
   if (!L) return '<div class="ml"></div>';
   if (L[0] === 'h') return `<div class="ml mh"><b>سورة ${qSurah(L[1]).name}</b></div>`;
   if (L[0] === 'b') return `<div class="ml mb">${esc(qData.basmala)}</div>`;
   let h = '';
-  for (const [rs, a, w0, w1] of L) {
-    const toks = qTok(rs, a), mine = rs === s;
-    const cls = mine
-      ? `qa${qState.sel === a ? ' sel' : ''}${qPlay.on && qPlay.s === s && qPlay.a === a && !qPlay.basmala ? ' playing' : ''}`
-      : 'qo';
+  for (const [s, a, w0, w1] of L) {
+    const toks = qTok(s, a);
+    const cls = `qa${qState.s === s && qState.sel === a ? ' sel' : ''}${qPlay.on && qPlay.s === s && qPlay.a === a && !qPlay.basmala ? ' playing' : ''}`;
     for (let k = w0; k <= w1; k++) {
-      const attr = mine ? `data-a="${a}"${k === 0 ? ' role="button" tabindex="0"' : ''}` : `data-qo="${rs}:${a}"`;
-      h += `<span class="${cls}" ${attr}>${k < toks.length ? esc(toks[k]) : `<i class="qn">${AR_NUM(a)}</i>`}</span>`;
+      h += `<span class="${cls}" data-s="${s}" data-a="${a}"${k === 0 ? ' role="button" tabindex="0"' : ''}>${k < toks.length ? esc(toks[k]) : `<i class="qn">${AR_NUM(a)}</i>`}</span>`;
     }
   }
   return `<div class="ml">${h}</div>`;
 }
-function qPagesHTML(s) {
-  const su = qSurah(s), pages = [], w = qState.wird;
-  const wEnd = w && w.end[0] === s ? qPageOf(s, w.end[1]) : 0;
-  for (let p = qPageOf(s, 1); p <= qPageOf(s, su.count); p++) {
-    const lines = qLines.pages[p - 1], first = lines.find(L => L && Array.isArray(L[0]))[0];
-    pages.push({ html: `<i class="q-pgmeta" data-j="${qJuzOf(first[0], first[1])}" data-p="${p}" hidden></i>
-      <div class="mp${p <= 2 ? ' mp-open' : ''}" data-mp="${p}">${lines.map(L => qMushafLineHTML(L, s)).join('')}</div>`, cls: 'q-pg q-mp' });
-    if (p === wEnd) pages.push({ html: '<button class="q-wird-end" data-q-wird-done>نهاية ورد اليوم — أتممته ✓</button>', cls: 'pg-end' });
+// سور الصفحة بترتيبها (من رؤوس السور والآيات)
+function qPageSurahs(p) {
+  const ss = [];
+  for (const L of qLines.pages[p - 1]) {
+    if (!L) continue;
+    if (L[0] === 'h') { if (!ss.includes(L[1])) ss.push(L[1]); continue; }
+    if (L[0] === 'b') continue;
+    for (const r of L) if (!ss.includes(r[0])) ss.push(r[0]);
   }
-  if (s < 114) pages.push({ html: `<div class="dk-finish"><b>صدق الله العظيم</b><span>انتهت سورة ${su.name}</span></div>
-    <button class="nw-step pg-next" data-q-goto="${s + 1}:1"><small>السورة التالية</small><b>${qSurah(s + 1).name}</b></button>`, cls: 'pg-end' });
+  return ss;
+}
+function qPagesHTML() {
+  let p = qState.mp;
+  if (!p || !qPageSurahs(p).includes(qState.s)) p = qState.mp = qPageOf(qState.s, 1);
+  const p0 = Math.max(1, p - QW), p1 = Math.min(604, p + QW), w = qState.wird;
+  const wEnd = w ? qPageOf(w.end[0], w.end[1]) : 0;
+  const pages = [], ids = [];
+  for (let q = p0; q <= p1; q++) {
+    const lines = qLines.pages[q - 1], first = lines.find(L => L && Array.isArray(L[0]))[0];
+    pages.push({ html: `<i class="q-pgmeta" data-j="${qJuzOf(first[0], first[1])}" data-p="${q}" data-ss="${qPageSurahs(q).join(',')}" hidden></i>
+      <div class="mp${q <= 2 ? ' mp-open' : ''}" data-mp="${q}">${lines.map(qMushafLineHTML).join('')}</div>`, cls: 'q-pg q-mp' });
+    ids.push(q);
+    if (q === wEnd) { pages.push({ html: '<button class="q-wird-end" data-q-wird-done>نهاية ورد اليوم — أتممته ✓</button>', cls: 'pg-end' }); ids.push('w'); }
+  }
+  qState.win = [p0, p1];
+  qState.winPages = ids;
+  qState.page = ids.indexOf(p);
+  qState.posLabel = i => (ids[i] === 'w' ? 'نهاية الورد' : `صفحة ${AR_NUM(ids[i])} من ${AR_NUM(604)}`);
   return pagerHTML(pages, { cls: 'q-pager q-mushaf' });
+}
+// تحريك النافذة حول الصفحة الحالية في مكانها (بلا إعادة رسم الشاشة)
+function qRewindow(target) {
+  const pg = pgEl();
+  if (!pg || !pg.classList.contains('q-mushaf') || !qOpen()) return;
+  const cur = qState.winPages && qState.winPages[pgIndex()];
+  if (target) qState.mp = target; else if (typeof cur === 'number') qState.mp = cur;
+  const tmp = document.createElement('div');
+  tmp.innerHTML = qPagesHTML();
+  pg.replaceChildren(...tmp.querySelector('[data-pager]').children);
+  qFitMushaf();
+  pgGo(qState.page, false);
+  // نفس رقم الموضع في النافذة الجديدة لا يُطلق حدث تمرير: نحدّث الشريطين يدوياً
+  const pos = pg.parentElement && pg.parentElement.querySelector('[data-pg-pos]');
+  if (pos) pos.textContent = qState.posLabel(qState.page);
+  if (qState.syncHead) qState.syncHead(qState.page);
+}
+// تغيّر سورة الشريط العلوي (عند التقليب إلى سورة أخرى أو الضغط على آية منها)
+function qSetSurah(s) {
+  if (!s || s === qState.s) return;
+  if (qState.sel) { document.querySelectorAll('.qa.sel').forEach(x => x.classList.remove('sel')); qState.sel = null; qState.sheet = null; qRedrawSheet(); }
+  qState.s = s;
+  const su = qSurah(s), name = document.querySelector('.qh-name'), small = document.querySelector('.qh-side small');
+  if (name) name.textContent = `سورة ${su.name}`;
+  if (small) {
+    const pn = document.getElementById('qhPage');
+    small.innerHTML = `${su.type === 'm' ? 'مكية' : 'مدنية'} · ${AR_NUM(su.count)} آية · صفحة <span id="qhPage">${pn ? pn.textContent : AR_NUM(qPageOf(s, 1))}</span>`;
+  }
 }
 // حجم الخط: أطول سطر يملأ العرض، والسطور الخمسة عشر تملأ الارتفاع. السطر القصير (آخر سورة) يُوسَّط ولا يُمطّ.
 // عرض كل سطر يُقاس مرة بخط المصحف على canvas ويُحفظ لكل صفحة.
@@ -434,7 +481,7 @@ function renderQuranRead() {
       <span class="qh-juz">الجزء <span id="qhJuz">${AR_NUM(qJuzOf(s, 1))}</span></span>
     </span>
   </div>
-  ${qState.mode === 'read' && readMode() === 'pages' ? qPagesHTML(s) : `<div class="q-body" style="--q-fs:${fs + 5}px">
+  ${qState.mode === 'read' && readMode() === 'pages' ? qPagesHTML() : `<div class="q-body" style="--q-fs:${fs + 5}px">
     ${s !== 1 && s !== 9 ? `<p class="q-basmala">${esc(qData.basmala)}</p>` : ''}
     ${qReadBody(s)}
   </div>
@@ -470,10 +517,11 @@ pagerReset.quran = () => {
   qState.page = 0;
   const l = qStore().last;
   if (qState.screen === 'read' && l && l.s === qState.s && l.a > 1) qState.jump = l.a;
+  qState.mp = l && l.s === qState.s ? qPageOf(l.s, l.a) : qPageOf(qState.s, 1);
 };
 const qOpen = () => view === 'tools' && toolState.open === 'quran';
 function qGo(s, a, opts) {
-  qState.screen = 'read'; qState.s = s; qState.sel = null; qState.sheet = null;
+  qState.screen = 'read'; qState.s = s; qState.sel = null; qState.sheet = null; qState.mp = qPageOf(s, a || 1);
   qState.jump = a > 1 || (opts && opts.flash) ? a : null;
   qState.page = 0;
   if (!(opts && opts.wird)) qState.wird = null;
@@ -485,7 +533,7 @@ function qRedrawSheet() { const el = document.getElementById('qSheet'); if (el) 
 function qSelect(a) {
   document.querySelectorAll('.qa.sel').forEach(x => x.classList.remove('sel'));
   qState.sel = qState.sel === a ? null : a; qState.sheet = null;
-  if (qState.sel) document.querySelectorAll(`.qa[data-a="${a}"]`).forEach(x => x.classList.add('sel'));
+  if (qState.sel) document.querySelectorAll(qaSel(qState.s, a)).forEach(x => x.classList.add('sel'));
   qRedrawSheet();
 }
 function qWirdDone() {
@@ -560,15 +608,13 @@ document.addEventListener('click', e => {
     }
     return;
   }
-  const other = t.closest('[data-qo]');
-  if (other && qState.screen === 'read') { const [s, a] = other.dataset.qo.split(':').map(Number); qGo(s, a, { flash: true }); return; }
   const ay = t.closest('.qa');
-  if (ay && qState.screen === 'read') qSelect(Number(ay.dataset.a));
+  if (ay && qState.screen === 'read') { qSetSurah(Number(ay.dataset.s)); qSelect(Number(ay.dataset.a)); }
 });
 document.addEventListener('keydown', e => {
   if (!qOpen() || (e.key !== 'Enter' && e.key !== ' ')) return;
   const ay = e.target.closest && e.target.closest('.qa');
-  if (ay) { e.preventDefault(); qSelect(Number(ay.dataset.a)); }
+  if (ay) { e.preventDefault(); qSetSurah(Number(ay.dataset.s)); qSelect(Number(ay.dataset.a)); }
 });
 document.addEventListener('input', e => {
   if (!qOpen() || !qData || e.target.id !== 'qSearch') return;
@@ -609,12 +655,12 @@ Object.assign(TOOLS_BY_ID.quran, {
       if (document.fonts && !document.fonts.check(QM_FONT)) document.fonts.load(QM_FONT).then(qFitMushaf);
     }
     if (qState.jump && qState.screen === 'read') {
-      const el = document.querySelector(`.qa[data-a="${qState.jump}"]`);
+      const el = document.querySelector(qaSel(qState.s, qState.jump));
       qState.jump = null;
       if (el) {
         if (pgEl()) qState.page = Math.max(0, pgPageOf(el));
         else el.scrollIntoView({ block: 'center' });
-        const parts = document.querySelectorAll(`.qa[data-a="${el.dataset.a}"]`);
+        const parts = document.querySelectorAll(qaSel(qState.s, el.dataset.a));
         parts.forEach(x => x.classList.add('flash')); setTimeout(() => parts.forEach(x => x.classList.remove('flash')), 1800);
       }
     }
@@ -624,14 +670,21 @@ Object.assign(TOOLS_BY_ID.quran, {
       const syncHead = i => {
         const pg = pgEl(), sec = pg && pg.children[i], meta = sec && sec.querySelector('.q-pgmeta');
         if (!meta) return;
+        const ss = meta.dataset.ss.split(',').map(Number);
+        if (!ss.includes(qState.s)) qSetSurah(ss[0]);
+        qState.mp = Number(meta.dataset.p);
         const j = document.getElementById('qhJuz'), pn = document.getElementById('qhPage');
         if (j) j.textContent = AR_NUM(Number(meta.dataset.j));
         if (pn) pn.textContent = AR_NUM(Number(meta.dataset.p));
       };
+      qState.syncHead = syncHead;
       pagerMount(qState, i => {
         syncHead(i);
-        const pg = pgEl(), first = pg && pg.children[i] && pg.children[i].querySelector('.qa');
+        const pg = pgEl(), first = pg && pg.children[i] && pg.children[i].querySelector(`.qa[data-s="${qState.s}"]`);
         if (first) { const a = Number(first.dataset.a), s = qState.s; qUpdate(o => { o.last = { s, a }; }); }
+        if (pg && qState.win && ((i <= 1 && qState.win[0] > 1) || (i >= pg.children.length - 2 && qState.win[1] < 604))) {
+          clearTimeout(qWinT); qWinT = setTimeout(() => { if (pgIndex() === i) qRewindow(); }, 350);
+        }
       });
       if (pgEl()) syncHead(qState.page || 0);
     }
