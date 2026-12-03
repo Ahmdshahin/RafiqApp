@@ -6,11 +6,12 @@
  * - الخطوط ومكتبة Supabase: من المحفوظ فوراً مع تحديثها في الخلفية.
  * - طلبات Supabase نفسها (الدخول والمزامنة): لا تُخزَّن أبداً.
  */
-const CACHE = 'rafiq-v50';
+const CACHE = 'rafiq-v54';
 const AUDIO = 'rafiq-audio';   // تلاوات نزّلها المستخدم — تبقى عبر التحديثات
 const SHELL = [
   './', 'index.html', 'styles.css', 'app.js', 'motion.js', 'auth.js', 'sync.js', 'notify.js', 'tools.js', 'qibla.js', 'adhkar.js', 'pager.js', 'data/adhkar.json', 'mosque.js', 'ruqyah.js', 'data/ruqyah.json', 'times.js', 'tasbeeh.js', 'dua.js', 'data/duas.json', 'names.js', 'data/names.json', 'nawawi.js', 'data/nawawi.json', 'nawafil.js', 'data/nawafil.json', 'hijri.js', 'zakat.js', 'quran.js', 'data/quran.json', 'data/quran-lines.json', 'data/quran-search.json', 'data/tafsir.json', 'fonts/kfgqpc-hafs.woff2', 'library.js', 'data/seerah.json', 'data/book-shamail.json', 'data/book-fusul.json', 'manifest.webmanifest',
   'fonts/ui/fonts.css', 'fonts/ui/Alexandria-500-arabic.woff2', 'fonts/ui/Alexandria-500-latin.woff2', 'fonts/ui/Amiri-400-arabic.woff2', 'fonts/ui/Amiri-400-latin.woff2', 'fonts/ui/Amiri-700-arabic.woff2', 'fonts/ui/Amiri-700-latin.woff2', 'fonts/ui/IBMPlexSansArabic-400-arabic.woff2', 'fonts/ui/IBMPlexSansArabic-400-latin.woff2', 'fonts/ui/IBMPlexSansArabic-500-arabic.woff2', 'fonts/ui/IBMPlexSansArabic-500-latin.woff2', 'fonts/ui/IBMPlexSansArabic-600-arabic.woff2', 'fonts/ui/IBMPlexSansArabic-600-latin.woff2', 'fonts/ui/IBMPlexSansArabic-700-arabic.woff2', 'fonts/ui/IBMPlexSansArabic-700-latin.woff2', 'fonts/ui/NotoNaskhArabic-400-arabic.woff2', 'fonts/ui/NotoNaskhArabic-400-latin.woff2',
+  'privacy.html', 'terms.html', 'legal.css',
   'icons/rafiq-symbol.svg', 'icons/rafiq-app-icon.svg', 'icons/pattern-arches.svg',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png',
 ];
@@ -81,6 +82,16 @@ self.addEventListener('fetch', e => {
     const hit = await c.match(req);
     const net = fromNet(c).catch(() => hit || fallback(c));
     return hit || net;
+  }));
+});
+
+// إشعار من الخادم (Web Push): يصل والتطبيق مغلق
+self.addEventListener('push', e => {
+  let d = {};
+  try { d = e.data ? e.data.json() : {}; } catch (err) { d = { title: 'رفيق', body: e.data ? e.data.text() : '' }; }
+  e.waitUntil(self.registration.showNotification(d.title || 'رفيق', {
+    body: d.body || '', tag: d.tag || 'rafiq', dir: 'rtl', lang: 'ar',
+    icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', data: { card: d.card || null, day: d.day || null },
   }));
 });
 

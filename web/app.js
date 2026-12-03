@@ -242,7 +242,7 @@ function setVal(k, id, val) {
 function cleanup(k) {
   if (S.session) return; // نُبقي اليوم الفارغ ليُرفع مسحه للخادم
   const d = S.days[k];
-  if (d && !Object.keys(d.v).length && !d.excuse && !d.travel) delete S.days[k];
+  if (d && !Object.keys(d.v).length && !d.excuse && !d.travel && !d.r) delete S.days[k];
 }
 
 /* ============================================================
@@ -426,7 +426,9 @@ let pk = weekStart(todayKey());           // بداية الفترة المعر�
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-const pct = r => (r === null ? '—' : Math.round(r * 100) + '%');
+// إخفاء النسب لمن يريد (الإعدادات ← الأوضاع): تبقى الأشرطة وتختفي الأرقام
+const hidePct = () => !!S.settings.hidePct;
+const pct = r => (hidePct() ? '' : r === null ? '—' : Math.round(r * 100) + '%');
 const TICK = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7"/></svg>';
 
 function render() {
@@ -645,7 +647,7 @@ function renderAuth() {
   const passField = (id, label, auto, ph, extra = '') => `<div class="field af">
       <span class="af-label"><label for="${id}">${label}</label>${extra}</span>
       <span class="af-input">${AF_IC.lock}
-        <input class="text-input" id="${id}" type="password" dir="ltr" autocomplete="${auto}" placeholder="${ph}" ${dis}>
+        <input class="text-input" id="${id}" type="password" dir="ltr" autocomplete="${auto}" placeholder="${ph}" value="${id === 'authPass' ? esc(authPassDraft) : ''}" ${dis}>
         <button type="button" class="af-eye" data-act="auth-eye" data-val="${id}" aria-label="إظهار كلمة المرور" aria-pressed="false">${AF_IC.eye}</button>
       </span></div>`;
   // الدخول برقم الهاتف موقوف حالياً: البريد فقط (الكود باقٍ لإعادته لاحقاً بإظهار الرابط)
@@ -665,6 +667,8 @@ function renderAuth() {
         <button type="button" role="tab" data-act="auth-mode" data-val="signup" aria-selected="${signup}" aria-pressed="${signup}" ${dis}>حساب جديد</button>
       </div>
       ${err}
+      ${signup ? `<label class="field"><span>اسمك</span>
+        <input class="text-input" id="authName" type="text" autocomplete="name" maxlength="40" placeholder="مثال: أحمد" value="${esc([a.signupFirst, a.signupLast].filter(Boolean).join(' '))}" ${dis}></label>` : ''}
       <div class="field af">
         <span class="af-label"><label for="authEmail">البريد الإلكتروني</label></span>
         <span class="af-input">${AF_IC.mail}
@@ -672,14 +676,6 @@ function renderAuth() {
             placeholder="اكتب بريدك الإلكتروني" value="${esc(a.email)}" ${dis}></span></div>
       ${passField('authPass', 'كلمة المرور', signup ? 'new-password' : 'current-password', signup ? '8 أحرف على الأقل' : 'اكتب كلمة المرور',
         signup ? '' : `<button type="button" class="link-btn af-forgot" data-act="auth-forgot" ${dis}>نسيت كلمة المرور؟</button>`)}
-      ${signup ? `${passField('authPass2', 'تأكيد كلمة المرور', 'new-password', 'أعد كتابة كلمة المرور')}
-      ${nameFields('auth', a.signupFirst, a.signupLast, dis)}
-      <div class="field"><span>نوع الحساب</span>
-        <div class="seg wide two" role="radiogroup" aria-label="نوع الحساب">
-          ${[['male', 'ذكر'], ['female', 'أنثى']].map(([v, l]) => `<button type="button" role="radio" data-act="signup-gender" data-val="${v}" aria-pressed="${a.signupGender === v}" aria-checked="${a.signupGender === v}" ${dis}>${l}</button>`).join('')}
-        </div>
-        <small class="field-hint">يُحدَّد مرة واحدة عند إنشاء الحساب، لإظهار ما يناسبك فقط، ولا يراه أحد.</small>
-      </div>` : ''}
       ${signup ? '' : `<label class="auth-remember"><input type="checkbox" id="authRemember" ${Auth.remembered && !Auth.remembered() ? '' : 'checked'} ${dis}><span>تذكّرني على هذا الجهاز</span></label>`}
       <button class="primary auth-submit" type="submit" ${dis}>${a.busy === 'email' ? 'لحظة…' : signup ? 'إنشاء الحساب' : 'تسجيل الدخول'}</button>
       ${methodSwitch}
@@ -712,7 +708,7 @@ function renderAuth() {
     ${form}
     <div class="divider"><span>أو</span></div>
     <div class="oauth">${providers}</div>
-    <p class="terms">بالمتابعة فإنك توافق على شروط الاستخدام وسياسة الخصوصية.</p>
+    <p class="terms">بالمتابعة فإنك توافق على <a href="terms.html">شروط الاستخدام</a> و<a href="privacy.html">سياسة الخصوصية</a>.</p>
     ${demo}
   </section>`;
 }
@@ -731,6 +727,8 @@ function afterAuthRender() {
   }, 1000);
 }
 
+// كلمة المرور المكتوبة تبقى في الذاكرة فقط بين رسائل الخطأ (لا تُحفظ)، حتى لا يعيد المستخدم كتابتها
+let authPassDraft = '';
 function authFail(msg) {
   authState.busy = '';
   authState.error = msg;
@@ -738,6 +736,7 @@ function authFail(msg) {
 }
 
 function signedIn(user) {
+  authPassDraft = '';
   if (storeKey !== userKey(user.id)) switchToUser(user);
   const prev = S.session && S.session.user && S.session.user.id === user.id ? S.session.user : null;
   S.session = { user: { ...user, name: user.name || (prev && prev.name) || '' }, at: Date.now() };
@@ -785,19 +784,17 @@ document.addEventListener('submit', e => {
   if (form.dataset.form === 'email') {
     const email = $('#authEmail').value.trim();
     const pass = $('#authPass').value;
+    authPassDraft = pass;
     a.email = email;
     if (!EMAIL_RE.test(email)) return authFail('اكتب بريداً إلكترونياً صحيحاً.');
     if (a.mode === 'signup') {
       if (pass.length < 8) return authFail('كلمة المرور يجب أن تكون 8 أحرف على الأقل.');
-      if (pass !== $('#authPass2').value) return authFail('كلمتا المرور غير متطابقتين.');
-      a.signupFirst = ($('#authFirst').value || '').trim(); a.signupLast = ($('#authLast').value || '').trim();
-      const nm = readName('auth');
-      if (nm.error) return authFail(nm.error);
-      if (!a.signupGender) return authFail('اختر نوع الحساب: ذكر أو أنثى.');
+      const parts = ($('#authName').value || '').trim().split(/\s+/).filter(Boolean);
+      a.signupFirst = (parts[0] || '').slice(0, 24); a.signupLast = parts.slice(1).join(' ').slice(0, 24);
+      if (a.signupFirst.length < 2) { authFail('اكتب اسمك (حرفان على الأقل).'); const n = $('#authName'); if (n) n.focus(); return; }
       if (Auth.setRemember) Auth.setRemember(true);
       return runAuth('email', async () => {
-        const res = await Auth.signUpEmail(email, pass, { firstName: nm.first, lastName: nm.last, gender: a.signupGender });
-        S.settings.gender = a.signupGender;
+        const res = await Auth.signUpEmail(email, pass, { firstName: a.signupFirst, lastName: a.signupLast });
         if (res.user) return signedIn(res.user);
         Object.assign(a, { step: 'confirm', busy: '' });
         render();
@@ -946,13 +943,13 @@ function renderToday() {
 
     <div class="hero">
       <div class="hero-top">
-        <div class="ring" role="img" aria-label="تقدم اليوم ${pct}%">
+        <div class="ring${hidePct() ? ' no-pct' : ''}" role="img" aria-label="${hidePct() ? 'تقدم اليوم' : `تقدم اليوم ${pct}%`}">
           <svg viewBox="0 0 72 72"><circle class="track" cx="36" cy="36" r="30"/>
             <circle class="bar" cx="36" cy="36" r="30" stroke-dasharray="${C}" stroke-dashoffset="${C * (1 - ratio)}"/></svg>
-          <b>${pct}%</b>
+          <b>${hidePct() ? (pct >= 100 ? '✓' : '') : `${pct}%`}</b>
         </div>
         <div class="hero-text">
-          <strong>${p.total ? `أنجزت ${p.done} من ${p.total}` : 'تقدم اليوم'}</strong>
+          <strong>${hidePct() ? 'يومك مع الله' : p.total ? `أنجزت ${p.done} من ${p.total}` : 'تقدم اليوم'}</strong>
           <span>${cheer}</span>
         </div>
       </div>
@@ -972,9 +969,98 @@ function renderToday() {
     ${afterItems.length ? `<button class="bulk" data-act="bulk-after" aria-pressed="${allAfter}">
       ${allAfter ? '✓ أتممت أذكار بعد الصلوات' : 'أتممت أذكار بعد الصلوات — تأشير الكل'}</button>` : ''}
   </header>
+  ${weeklyHTML(k)}${intentHTML(k)}
   ${sections}
+  ${reflectHTML(k)}
   ${k !== t ? '<button class="today-fab" data-act="go-today">العودة لليوم</button>' : ''}`;
 }
+/* ============================================================
+ * محاسبة الليل والملخص الأسبوعي
+ * - كل يوم: سؤالان قبل النوم (ما أحمد الله عليه، وما أريد تحسينه غداً) يُحفظان في سجل اليوم (day.r)
+ *   ويُزامَنان مع حسابك فقط. نية الأمس تظهر صباح اليوم التالي.
+ * - يوم الجمعة: ملخص هادئ للأسبوع الماضي (السبعة أيام قبل اليوم)، يُغلق ولا يعود حتى الجمعة القادمة.
+ * ============================================================ */
+// نص الحديث من صحيح مسلم (٧٨٣) كما في مكتبة hadith-api حرفاً بحرف
+const DAWAM_HADITH = 'أَحَبُّ الأَعْمَالِ إِلَى اللَّهِ تَعَالَى أَدْوَمُهَا وَإِنْ قَلَّ';
+const REFLECT_Q = { g: 'ما أكثر ما تحمد الله عليه اليوم؟', i: 'ما الذي تريد تحسينه غداً؟' };
+const reflectT = {};   // مؤقّت لكل سؤال حتى لا يضيع أحدهما عند الانتقال للآخر
+function setReflect(k, f, val) {
+  const day = editDay(k), r = { ...(day.r || {}) };
+  const v = String(val || '').slice(0, 500);
+  if (v.trim()) r[f] = v; else delete r[f];
+  if (Object.keys(r).length) day.r = r; else delete day.r;
+  markDirty(k);
+  save();
+}
+function reflectHTML(k) {
+  if (k > todayKey()) return '';
+  const r = getDay(k).r || {}, done = r.g && r.i;
+  const field = f => `<label class="rf-q"><span>${REFLECT_Q[f]}</span>
+      <textarea rows="2" maxlength="500" data-reflect="${f}" placeholder="${f === 'g' ? 'نعمة، أو لحظة، أو عمل يسّره الله لك…' : 'عادة واحدة صغيرة تبدأ بها غداً…'}">${esc(r[f] || '')}</textarea></label>`;
+  return `<section class="reflect${done ? ' done' : ''}" id="card-reflect" aria-label="محاسبة الليل">
+    <div class="rf-head"><b>محاسبة الليل</b><small>${done ? '✓ كتبتها — تقبّل الله' : 'دقيقة قبل النوم، بينك وبين الله'}</small></div>
+    ${field('g')}${field('i')}
+    <p class="rf-note">تُحفظ تلقائياً، ولا يراها غيرك.</p>
+  </section>`;
+}
+// صباحاً: ما نويت تحسينه أمس
+function intentHTML(k) {
+  if (k !== todayKey()) return '';
+  const y = getDay(addDays(k, -1)).r;
+  if (!y || !y.i) return '';
+  return `<div class="rf-intent"><small>نيّتك لهذا اليوم</small><p>${esc(y.i)}</p><span>اللهم أعنّا على ذكرك وشكرك وحسن عبادتك</span></div>`;
+}
+// الجمعة: ملخص الأيام السبعة الماضية
+const WEEKLY_KEY = 'rafiq.weekly';
+function weeklyHTML(k) {
+  if (k !== todayKey() || dateOf(k).getDay() !== 5) return '';
+  try { if (localStorage.getItem(WEEKLY_KEY) === k) return ''; } catch (e) { /* لا شيء */ }
+  let prayed = 0, possible = 0, jamaa = 0, pages = 0, adhkarDays = 0, nightDays = 0, active = 0;
+  const thanks = [];
+  for (let i = 7; i >= 1; i--) {
+    const dk = addDays(k, -i);
+    if (dk < S.startDate) continue;
+    const day = getDay(dk);
+    if (Object.keys(day.v || {}).length) active++;
+    PRAYERS.forEach(pid => {
+      const it = BY_ID[pid];
+      if (!counts(it, dk, day)) return;
+      possible++;
+      const v = day.v[pid];
+      if (v && v !== 'missed') prayed++;
+      if (v === 'first' || v === 'jamaa') jamaa++;
+    });
+    pages += Number(day.v.quran) || 0;
+    if (day.v.morning && day.v.evening) adhkarDays++;
+    if (day.v.qiyam || day.v.witr) nightDays++;
+    if (day.r && day.r.g) thanks.push(day.r.g);
+  }
+  if (!active) return '';
+  const line = (ok, txt) => (ok ? `<li>${txt}</li>` : '');
+  return `<section class="weekly" aria-label="ملخص الأسبوع">
+    <div class="wk-head"><b>أسبوعك مع الله</b><button class="link-btn" data-act="weekly-close" aria-label="إغلاق الملخص">إغلاق</button></div>
+    <ul>
+      ${line(possible, `صلّيت <b>${prayed}</b> من <b>${possible}</b> فريضة${jamaa ? `، منها <b>${jamaa}</b> في جماعة` : ''}`)}
+      ${line(pages, `قرأت <b>${pages}</b> ${pages <= 10 && pages > 2 ? 'صفحات' : 'صفحة'} من القرآن`)}
+      ${line(adhkarDays, `حافظت على أذكار الصباح والمساء <b>${adhkarDays}</b> ${adhkarDays <= 10 && adhkarDays > 2 ? 'أيام' : 'يوماً'}`)}
+      ${line(nightDays, `قمت من الليل أو أوترت <b>${nightDays}</b> ${nightDays <= 10 && nightDays > 2 ? 'ليالٍ' : 'ليلة'}`)}
+    </ul>
+    ${thanks.length ? `<div class="wk-thanks"><small>مما حمدت الله عليه هذا الأسبوع</small>${thanks.slice(-3).map(t => `<p>«${esc(t)}»</p>`).join('')}</div>` : ''}
+    <p class="wk-hadith">قال رسول الله ﷺ: «${DAWAM_HADITH}» <small>رواه مسلم (٧٨٣)</small></p>
+  </section>`;
+}
+document.addEventListener('input', e => {
+  const ta = e.target.closest && e.target.closest('[data-reflect]');
+  if (!ta || view !== 'today') return;
+  const k = cur, f = ta.dataset.reflect, val = ta.value;
+  clearTimeout(reflectT[f]);
+  reflectT[f] = setTimeout(() => {
+    setReflect(k, f, val);
+    const sec = ta.closest('.reflect'), r = getDay(k).r || {};
+    if (sec) { sec.classList.toggle('done', !!(r.g && r.i)); const sm = sec.querySelector('.rf-head small'); if (sm) sm.textContent = r.g && r.i ? '✓ كتبتها — تقبّل الله' : 'دقيقة قبل النوم، بينك وبين الله'; }
+  }, 500);
+});
+
 
 function cardHTML(it, day) {
   const v = day.v[it.id];
@@ -1004,13 +1090,13 @@ function cardHTML(it, day) {
 
     case 'pages': {
       const n = v || 0;
-      return `<div class="${cls}"><span class="name">${it.name}<span class="sub">الهدف: ${S.settings.quranTarget} صفحة يومياً</span></span>${stepper(it, n, 'صفحة')}</div>`;
+      return `<div class="${cls}" id="card-${it.id}"><span class="name">${it.name}<span class="sub">الهدف: ${S.settings.quranTarget} صفحة يومياً</span></span>${stepper(it, n, 'صفحة')}</div>`;
     }
 
     case 'counter': {
       const on = !!(v && v.d);
       const n = v && v.n ? v.n : '';
-      return `<div class="${cls}"><span class="name">${it.name}</span>
+      return `<div class="${cls}" id="card-${it.id}"><span class="name">${it.name}</span>
         <span class="counter-row">
           <input type="number" inputmode="numeric" min="0" placeholder="العدد" value="${n}" data-act="counter-n" data-id="${it.id}" aria-label="عدد ${it.name} (اختياري)">
           <button class="tick${on ? ' on' : ''}" data-act="counter" data-id="${it.id}" aria-pressed="${on}" aria-label="${it.name}">${TICK}</button>
@@ -1019,7 +1105,7 @@ function cardHTML(it, day) {
 
     case 'times': {
       const n = v || 0;
-      return `<div class="${cls}"><span class="name">${it.name}</span>${stepper(it, n, 'مرة')}</div>`;
+      return `<div class="${cls}" id="card-${it.id}"><span class="name">${it.name}</span>${stepper(it, n, 'مرة')}</div>`;
     }
   }
   return '';
@@ -1046,6 +1132,7 @@ function stepValue(it, n, delta) {
 
 /* ---------- المؤشرات ---------- */
 function deltaHTML(r, prev, show) {
+  if (hidePct()) return '';
   if (!show || r === null || r === undefined || prev === null || prev === undefined) return '<span class="delta none">—</span>';
   const d = Math.round((r - prev) * 100);
   if (d >= 5) return `<span class="delta up">↑ ${d}</span>`;
@@ -1328,7 +1415,7 @@ function nameFields(prefix, first, last, dis = '') {
   return `<div class="name-row">
     <label class="field"><span>الاسم الأول</span>
       <input class="text-input" id="${prefix}First" type="text" autocomplete="given-name" maxlength="24" value="${esc(first || '')}" ${dis}></label>
-    <label class="field"><span>اسم العائلة</span>
+    <label class="field"><span>اسم العائلة <small>(اختياري)</small></span>
       <input class="text-input" id="${prefix}Last" type="text" autocomplete="family-name" maxlength="24" value="${esc(last || '')}" ${dis}></label>
   </div>`;
 }
@@ -1337,7 +1424,7 @@ function readName(prefix) {
   const first = ($('#' + prefix + 'First').value || '').trim().slice(0, 24);
   const last = ($('#' + prefix + 'Last').value || '').trim().slice(0, 24);
   if (first.length < 2) return { error: 'اكتب اسمك الأول (حرفان على الأقل).', focus: prefix + 'First' };
-  if (last.length < 2) return { error: 'اكتب اسم العائلة (حرفان على الأقل).', focus: prefix + 'Last' };
+  if (last.length === 1) return { error: 'اسم العائلة حرفان على الأقل، أو اتركه فارغاً.', focus: prefix + 'Last' };
   return { first, last };
 }
 
@@ -1705,10 +1792,14 @@ function renderSettings() {
     <div class="set-group">
       <label class="check-row"><span>وضع رمضان تلقائياً<small>بتقويم أم القرى — الشهر الحالي: ${esc(fmt(FMT_HMONTH_NAME, t))}</small></span>
         ${sw('data-set="ramadanAuto" aria-label="وضع رمضان تلقائياً"', st.ramadanAuto)}</label>
+      <label class="check-row"><span>إخفاء النسب المئوية<small>تبقى الأشرطة وتختفي الأرقام، لمن يحب ألا تتحول عبادته إلى أرقام</small></span>
+        ${sw('data-set="hidePct" aria-label="إخفاء النسب المئوية"', st.hidePct)}</label>
+      <label class="check-row"><span>«تقبّل الله» عند التسجيل<small>كلمة خفيفة تظهر على البند ثم تختفي</small></span>
+        ${sw('data-set="bless" aria-label="رسالة تقبل الله عند التسجيل"', st.bless !== false)}</label>
     </div>
   </div>
 
-  <p class="footnote">رفيق — نموذج أولي للمرحلة الأولى (محاسبة النفس).</p>`;
+  <p class="footnote">رفيق — تطبيق مجاني بلا إعلانات لمحاسبة النفس.<br><a href="privacy.html">سياسة الخصوصية</a> · <a href="terms.html">شروط الاستخدام</a></p>`;
 }
 
 /* ============================================================
@@ -1766,6 +1857,7 @@ document.addEventListener('click', e => {
   const it = id ? BY_ID[id] : null;
   const k = cur;
   if (['check', 'prayer', 'step', 'counter', 'bulk-after', 'mode'].includes(act)) haptic();
+  const wasDone = it && ['check', 'prayer', 'step', 'counter'].includes(act) ? isDone(it, getDay(k).v[id]) : null;
 
   switch (act) {
     case 'tab':
@@ -2023,6 +2115,14 @@ document.addEventListener('click', e => {
     case 'notify-test':
       testNotify();
       return;
+    case 'asr-school':
+      S.settings.asrSchool = el.dataset.val === 'hanafi' ? 'hanafi' : 'std';
+      save();
+      toast(asrHanafi() ? 'وقت العصر على المذهب الحنفي' : 'وقت العصر على قول الجمهور');
+      break;
+    case 'weekly-close':
+      try { localStorage.setItem(WEEKLY_KEY, todayKey()); } catch (err) { /* لا شيء */ }
+      break;
     case 'clock':
       S.settings.clock = el.dataset.val === '24' ? '24' : '12';
       save();
@@ -2063,7 +2163,22 @@ document.addEventListener('click', e => {
     default: return;
   }
   render();
+  if (wasDone === false && isDone(it, getDay(k).v[id])) blessItem(id, it);
 });
+
+// كلمة خفيفة على البند الذي سجّلته للتو، ثم تختفي (لا تُحفظ ولا تتكرر للبند نفسه حتى يُلغى ويُعاد)
+const BLESS = { prayer: 'تقبّل الله صلاتك', sadaqa: 'تقبّل الله صدقتك', fast_vol: 'تقبّل الله صيامك', fast_ramadan: 'تقبّل الله صيامك' };
+function blessItem(id, it) {
+  if (S.settings.bless === false) return;
+  const card = document.getElementById('card-' + id);
+  if (!card) return;
+  const b = document.createElement('span');
+  b.className = 'bless';
+  b.setAttribute('role', 'status');
+  b.textContent = BLESS[id] || BLESS[it.type] || 'تقبّل الله';
+  card.appendChild(b);
+  setTimeout(() => b.remove(), 1700);
+}
 
 document.addEventListener('change', e => {
   const el = e.target;
@@ -2412,9 +2527,11 @@ const TIMES_KEY = 'rafiq.times';
 const timesPending = {};
 
 function timesCache() { try { return JSON.parse(localStorage.getItem(TIMES_KEY)) || {}; } catch (e) { return {}; } }
+// وقت العصر: الجمهور (ظل الشيء مثله، الافتراضي) أو الحنفية (مثلاه) — school في Aladhan و madhab في الحساب المحلي
+const asrHanafi = () => S.settings.asrSchool === 'hanafi';
 function timesCacheKey(k) {
   const loc = userLocation();
-  return `${loc.lat.toFixed(3)},${loc.lng.toFixed(3)}|${ALADHAN_METHOD[prayerMethod()] || 5}|${k.slice(0, 7)}`;
+  return `${loc.lat.toFixed(3)},${loc.lng.toFixed(3)}|${ALADHAN_METHOD[prayerMethod()] || 5}${asrHanafi() ? '|h' : ''}|${k.slice(0, 7)}`;
 }
 const timesInfo = { source: '', fetchedAt: 0 };
 
@@ -2423,7 +2540,7 @@ function fetchMonthTimes(k) {
   const key = timesCacheKey(k);
   if (timesPending[key] || !navigator.onLine) return;
   const loc = userLocation(), [y, m] = k.split('-');
-  const url = `https://api.aladhan.com/v1/calendar/${y}/${+m}?latitude=${loc.lat}&longitude=${loc.lng}&method=${ALADHAN_METHOD[prayerMethod()] || 5}&iso8601=true`;
+  const url = `https://api.aladhan.com/v1/calendar/${y}/${+m}?latitude=${loc.lat}&longitude=${loc.lng}&method=${ALADHAN_METHOD[prayerMethod()] || 5}&school=${asrHanafi() ? 1 : 0}&iso8601=true`;
   timesPending[key] = fetch(url).then(r => r.ok ? r.json() : Promise.reject(r.status)).then(json => {
     if (json.code !== 200 || !Array.isArray(json.data)) throw new Error('bad');
     const days = {};
@@ -2456,6 +2573,7 @@ function prayerTimesFor(k) {
   try {
     const loc = userLocation(), mname = LOCAL_FALLBACK[prayerMethod()] || prayerMethod();
     const params = (A.CalculationMethod[mname] || A.CalculationMethod.Egyptian)();
+    if (asrHanafi() && A.Madhab) params.madhab = A.Madhab.Hanafi;
     const pt = new A.PrayerTimes(new A.Coordinates(loc.lat, loc.lng), dateOf(k), params);
     Object.assign(timesInfo, { source: 'local', fetchedAt: 0 });
     return { fajr: pt.fajr, sunrise: pt.sunrise, dhuhr: pt.dhuhr, asr: pt.asr, maghrib: pt.maghrib, isha: pt.isha };
@@ -2638,6 +2756,11 @@ function prayerSettingsPanel() {
         <select class="text-input select-sm" data-act-change="method">
           ${PRAYER_METHODS.map(([id, name]) => `<option value="${id}" ${method === id ? 'selected' : ''}>${name}</option>`).join('')}
         </select></label>
+      <div class="field-row"><span>وقت العصر<small>${asrHanafi() ? 'الحنفية: ظل الشيء مثلاه' : 'الجمهور: ظل الشيء مثله'}</small></span>
+        <div class="seg two clock-seg" role="group" aria-label="مذهب حساب وقت العصر">
+          <button data-act="asr-school" data-val="std" aria-pressed="${!asrHanafi()}">الجمهور</button>
+          <button data-act="asr-school" data-val="hanafi" aria-pressed="${asrHanafi()}">الحنفي</button>
+        </div></div>
       <div class="field-row"><span>نظام الوقت<small>${clock24() ? 'مثال: 17:40' : 'مثال: 5:40 م'}</small></span>
         <div class="seg two clock-seg" role="group" aria-label="نظام الوقت">
           <button data-act="clock" data-val="12" aria-pressed="${!clock24()}">١٢ ساعة</button>

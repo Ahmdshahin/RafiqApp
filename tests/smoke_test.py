@@ -131,6 +131,14 @@ def ui_checks(base, headed):
               return { n: lines.length, over: lines.filter(l => l.scrollWidth > l.clientWidth + 1).length }; }""")
             check(res['n'] == 15 and res['over'] == 0, f"صفحة المصحف: {res['n']} سطراً، ويخرج منها {res['over']}")
             ctx.close()
+        # صفحتا الخصوصية والشروط
+        ctx = browser.new_context(service_workers='block')
+        ctx.route('**/*', lambda r: r.continue_() if r.request.url.startswith(base) else r.abort())
+        page = ctx.new_page()
+        for f in ('privacy.html', 'terms.html'):
+            resp = page.goto(base + f)
+            check(resp.ok and page.locator('h1').count() == 1 and page.locator('a[href="./"]').count() > 0, f'{f} تُفتح ولها رابط العودة')
+        ctx.close()
         browser.close()
 
 

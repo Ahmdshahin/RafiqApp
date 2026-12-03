@@ -14,10 +14,10 @@
 const MIN = 60000;
 
 const NOTIFY_LEVELS = {
-  quiet: { prayerTime: false, prayerLog: true, adhkar: false, nawafil: false, missed: false },
-  balanced: { prayerTime: false, prayerLog: true, adhkar: true, nawafil: false, missed: true },
-  close: { prayerTime: true, prayerLog: true, adhkar: true, nawafil: true, missed: true },
-  off: { prayerTime: false, prayerLog: false, adhkar: false, nawafil: false, missed: false },
+  quiet: { prayerTime: false, prayerLog: true, adhkar: false, nawafil: false, reflect: false, missed: false },
+  balanced: { prayerTime: false, prayerLog: true, adhkar: true, nawafil: false, reflect: true, missed: true },
+  close: { prayerTime: true, prayerLog: true, adhkar: true, nawafil: true, reflect: true, missed: true },
+  off: { prayerTime: false, prayerLog: false, adhkar: false, nawafil: false, reflect: false, missed: false },
 };
 const NOTIFY_LEVEL_NAMES = [['quiet', 'هادئ'], ['balanced', 'متوازن'], ['close', 'رفيق قريب'], ['off', 'إيقاف']];
 const NOTIFY_LEVEL_DESC = {
@@ -29,10 +29,12 @@ const NOTIFY_LEVEL_DESC = {
 };
 const NOTIFY_TYPES = [
   ['prayerTime', 'دخول وقت الصلاة', 'مع الأذان حسب موقعك'],
-  ['prayerLog', 'تسجيل الصلاة', 'بعد الأذان بحوالي 25 دقيقة، لو لسه ما سجّلتها'],
+  ['prayerLog', 'تسجيل الصلاة', 'بعد الأذان بنحو ٢٥ دقيقة إن لم تسجّلها بعد'],
   ['adhkar', 'أذكار الصباح والمساء', 'بعد الشروق، وبعد العصر'],
   ['nawafil', 'الضحى والوتر', 'في وقتهما، لو من بنودك المستهدفة'],
-  ['missed', 'يوم ما اتسجّلش', 'رسالة واحدة صباح اليوم التالي'],
+  ['reflect', 'محاسبة الليل', 'بعد العشاء بساعتين، سؤالان لدقيقة'],
+  ['lastThird', 'الثلث الأخير من الليل', 'يصل والتطبيق مغلق (إشعارات الخادم)', 'push'],
+  ['missed', 'يوم لم يُسجَّل', 'رسالة واحدة لطيفة صباح اليوم التالي'],
 ];
 const PRAYER_LABEL = { fajr: 'الفجر', dhuhr: 'الظهر', asr: 'العصر', maghrib: 'المغرب', isha: 'العشاء' };
 
@@ -104,26 +106,29 @@ function dueReminders(now, log, pt, synced) {
     const next = PRAYERS[i + 1] ? pt[PRAYERS[i + 1]] : t(at.getTime() + 4 * 60 * MIN);
     const end = pid === 'fajr' ? pt.sunrise : next;
     add('prayerTime', `time-${pid}`, at, t(at.getTime() + 20 * MIN),
-      `دخل وقت ${PRAYER_LABEL[pid]}`, `ربنا يتقبّل منك${ya}.`, { card: pid });
+      `حان وقت ${PRAYER_LABEL[pid]}`, `حيّ على الصلاة${ya}، تقبّل الله منك.`, { card: pid });
     if (synced && !day.v[pid]) {
       add('prayerLog', `log-${pid}`, t(at.getTime() + 25 * MIN), end,
-        `صلّيت ${PRAYER_LABEL[pid]}؟`, 'سجّلها بضغطة عشان يكمل يومك.', { card: pid, action: 'سجّل' });
+        `هل صلّيت ${PRAYER_LABEL[pid]}؟`, 'سجّلها بضغطة واحدة ليكتمل يومك.', { card: pid, action: 'سجّل' });
     }
   });
 
   if (synced) {
     const due = id => { const it = BY_ID[id]; return it && counts(it, k, day) && !isDone(it, day.v[id]); };
     if (due('morning')) add('adhkar', 'adhkar-morning', t(pt.sunrise.getTime() + 20 * MIN), pt.dhuhr,
-      `صباح الخير${ya}`, 'أذكار الصباح مستنياك — خمس دقايق تحفظ يومك.', { card: 'morning', action: 'افتح' });
+      `صباح الخير${ya}`, 'أذكار الصباح في انتظارك، دقائق يسيرة تحفظ يومك بإذن الله.', { card: 'morning', action: 'افتح' });
     if (due('evening')) add('adhkar', 'adhkar-evening', t(pt.asr.getTime() + 30 * MIN), pt.maghrib,
-      'أذكار المساء', `قبل المغرب، خد دقايق لأذكار المساء${ya}.`, { card: 'evening', action: 'افتح' });
+      'أذكار المساء', `قبل المغرب، خذ دقائق لأذكار المساء${ya}.`, { card: 'evening', action: 'افتح' });
     if (due('duha')) add('nawafil', 'duha', t(pt.duha.getTime() + 30 * MIN), t(pt.dhuhr.getTime() - 15 * MIN),
-      'صلاة الضحى', 'دخل وقت الضحى — ركعتين يكفوا.', { card: 'duha', action: 'افتح' });
+      'صلاة الضحى', 'دخل وقت الضحى، وركعتان تكفيان صدقةً عن مفاصلك كلها.', { card: 'duha', action: 'افتح' });
     const nightAt = t(pt.isha.getTime() + 90 * MIN), nightEnd = t(pt.isha.getTime() + 5 * 60 * MIN);
     if (due('witr')) add('nawafil', 'witr', nightAt, nightEnd,
-      'الوتر قبل النوم', `اختم يومك بركعة وتر${ya}.`, { card: 'witr', action: 'افتح' });
+      'الوتر قبل النوم', `اختم يومك بركعة وتر${ya}، فإن الله وترٌ يحب الوتر.`, { card: 'witr', action: 'افتح' });
     else if (due('qiyam')) add('nawafil', 'qiyam', nightAt, nightEnd,
-      'قيام الليل', `ركعتين في جوف الليل${ya}، ولو قليل.`, { card: 'qiyam', action: 'افتح' });
+      'قيام الليل', `ركعتان في جوف الليل${ya}، ولو قليلاً.`, { card: 'qiyam', action: 'افتح' });
+
+    if (!(day.r && day.r.g && day.r.i)) add('reflect', 'reflect', t(pt.isha.getTime() + 120 * MIN), t(pt.isha.getTime() + 5 * 60 * MIN),
+      'محاسبة الليل', `قبل أن تنام${ya}: ما أكثر ما تحمد الله عليه اليوم؟`, { card: 'reflect', action: 'اكتب' });
 
     // يوم ما اتسجّلش: رسالة واحدة صباح اليوم التالي
     const y = addDays(k, -1), yd = getDay(y);
@@ -132,7 +137,7 @@ function dueReminders(now, log, pt, synced) {
       const one = new Date(now); one.setHours(13, 0, 0, 0);   // رسالة صباحية فقط
       const at = new Date(Math.max(pt.fajr.getTime() + 60 * MIN, eight.getTime()));
       add('missed', `missed-${y}`, at, one,
-        `وحشتنا امبارح${ya}`, 'لو صلّيت وما سجّلتش، تقدر تسجّل يوم امبارح دلوقتي.', { day: y, action: 'سجّل امبارح' });
+        `يوم جديد${ya}`, 'كل يوم بداية جديدة. وإن كنت صليت أمس ولم تسجّل، فيمكنك تسجيله الآن.', { day: y, action: 'سجّل أمس' });
     }
   }
 
@@ -255,7 +260,7 @@ function maybeAskNotify() {
         requestNotifPermission().then(p => {
           st.asked = { state: p, at: Date.now() };
           saveNotifyStore(st);
-          toast(p === 'granted' ? 'تمام، هفكّرك بإذن الله.' : 'تقدر تفعّل التذكيرات بعدين من الإعدادات.');
+          toast(p === 'granted' ? 'تم، سنذكّرك بإذن الله.' : 'يمكنك تفعيل التذكيرات لاحقاً من الإعدادات.');
           if (view === 'settings') render();
         }).catch(() => {});
       } else {
@@ -266,11 +271,11 @@ function maybeAskNotify() {
     });
   }
   el.innerHTML = `
-    <b>تحب أفكّرك بالصلاة الجاية؟</b>
-    <p>هفكّرك بلطف بمواعيد الصلاة والأذكار، وتقدر تتحكم في كل ده من الإعدادات.</p>
+    <b>هل تحب أن نذكّرك بالصلاة القادمة؟</b>
+    <p>نذكّرك بلطف بمواقيت الصلاة والأذكار، ويمكنك التحكم في ذلك كله من الإعدادات.</p>
     <div class="notify-ask-actions">
-      <button class="primary" data-ask="yes">نعم، فكّرني</button>
-      <button class="btn-ghost" data-ask="later">مش دلوقتي</button>
+      <button class="primary" data-ask="yes">نعم، ذكّرني</button>
+      <button class="btn-ghost" data-ask="later">ليس الآن</button>
     </div>`;
   el.classList.add('show');
 }
@@ -294,7 +299,7 @@ function notifySettingsPanel() {
   }[perm];
   const levels = NOTIFY_LEVEL_NAMES.map(([v, l]) =>
     `<button type="button" data-act="notify-level" data-val="${v}" aria-pressed="${n.level === v}">${l}</button>`).join('');
-  const types = n.level === 'off' ? '' : `<div class="set-group">${NOTIFY_TYPES.map(([id, name, desc]) => `
+  const types = n.level === 'off' ? '' : `<div class="set-group">${NOTIFY_TYPES.filter(t => t[3] !== 'push' || pushReady()).map(([id, name, desc]) => `
       <label class="check-row"><span>${name}<small>${desc}</small></span>
         <span class="switch"><input type="checkbox" data-notify-type="${id}" ${n.types[id] ? 'checked' : ''} aria-label="${name}"><i></i></span></label>`).join('')}
     </div>
@@ -324,6 +329,7 @@ function setNotifyLevel(level) {
   if (!NOTIFY_LEVELS[level]) return;
   S.settings.notify = { ...S.settings.notify, level, types: { ...NOTIFY_LEVELS[level] } };
   save();
+  setTimeout(pushSync, 300);
 }
 
 function enableNotifyFromSettings() {
@@ -339,7 +345,7 @@ function enableNotifyFromSettings() {
 
 function testNotify() {
   const u = S.session ? S.session.user : null, nm = u ? addressName(u) : '';
-  const r = { id: 'test', title: `السلام عليكم${nm ? ' يا ' + nm : ''}`, body: 'كده هتوصلك التذكيرات — بلطف، وفي وقتها.' };
+  const r = { id: 'test', title: `السلام عليكم${nm ? ' يا ' + nm : ''}`, body: 'هكذا ستصلك التذكيرات، بلطف وفي وقتها.' };
   showNotice(r);
   // ومعه تنبيه نظام حقيقي إن كان الإذن مفعّلاً، لتتأكد أنه يصل على جهازك
   if (notifPermission() === 'granted') systemNotify({ ...r, body: 'تنبيه تجريبي من رفيق — التنبيهات مفعّلة على هذا الجهاز.' });
@@ -352,11 +358,13 @@ document.addEventListener('change', e => {
     S.settings.notify = { ...S.settings.notify, types, level: notifyLevelOf(types) };
     save();
     render();
+    setTimeout(pushSync, 300);
     return;
   }
   if (el.dataset.notify === 'quietFrom') {
     S.settings.notify = { ...S.settings.notify, quietFrom: el.value === '' ? null : Number(el.value) };
     save();
+    setTimeout(pushSync, 300);
     return;
   }
   if (el.dataset.notify === 'cap') {
@@ -373,6 +381,45 @@ if ('serviceWorker' in navigator) {
   });
 }
 setInterval(tickNotify, 30000);
+
+/* ---------- إشعارات الخادم (Web Push): تصل والتطبيق مغلق ----------
+ * معطّلة حتى يوضع المفتاح العام هنا بعد إعداد الخادم (supabase/push-setup.md).
+ * حين تُفعَّل: كل جهاز أذن بالتنبيهات يُشترك، ويُرسَل للخادم ما يلزم لحساب المواعيد فقط
+ * (الموقع، طريقة الحساب، المنطقة الزمنية، أنواع التذكيرات، ساعة الهدوء، الاسم الأول للتحية). */
+const PUSH_PUBLIC_KEY = '';
+const PUSH_KEY = 'rafiq.push';
+const pushReady = () => !!PUSH_PUBLIC_KEY && 'PushManager' in window && 'serviceWorker' in navigator;
+function b64ToBytes(b) {
+  const s = atob((b + '='.repeat((4 - b.length % 4) % 4)).replace(/-/g, '+').replace(/_/g, '/'));
+  return Uint8Array.from(s, c => c.charCodeAt(0));
+}
+async function pushSync() {
+  if (!pushReady() || !S.session || notifPermission() !== 'granted' || !Auth.client) return;
+  try {
+    const nset = S.settings.notify || {}, reg = await navigator.serviceWorker.ready;
+    let sub = await reg.pushManager.getSubscription();
+    if (nset.level === 'off') {
+      if (sub) { await Auth.client.from('push_subscriptions').delete().eq('endpoint', sub.endpoint); await sub.unsubscribe(); }
+      localStorage.removeItem(PUSH_KEY);
+      return;
+    }
+    if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToBytes(PUSH_PUBLIC_KEY) });
+    const j = sub.toJSON(), loc = userLocation(), u = S.session.user;
+    const row = {
+      endpoint: j.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth,
+      tz: (Intl.DateTimeFormat().resolvedOptions().timeZone) || 'Africa/Cairo', lat: loc.lat, lng: loc.lng,
+      method: prayerMethod(), asr_school: asrHanafi() ? 'hanafi' : 'std', types: nset.types || {},
+      quiet_from: nset.quietFrom ?? null, name: (u.firstName || addressName(u) || '').slice(0, 30) || null,
+    };
+    const h = JSON.stringify(row);
+    if (localStorage.getItem(PUSH_KEY) === h) return;
+    const { error } = await Auth.client.from('push_subscriptions').upsert(row, { onConflict: 'endpoint' });
+    if (!error) localStorage.setItem(PUSH_KEY, h);
+  } catch (e) { /* نعيد المحاولة في الدورة القادمة */ }
+}
+// مزامنة الاشتراك عند الفتح، وكل ١٠ دقائق (تغيّر الموقع أو الإعدادات)
+setTimeout(pushSync, 6000);
+setInterval(pushSync, 10 * 60000);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') setTimeout(tickNotify, 1500); });
 window.addEventListener('focus', () => setTimeout(tickNotify, 800));
 setTimeout(tickNotify, 4000);
