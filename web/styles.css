@@ -1723,6 +1723,24 @@ html[dir="ltr"] .sec-switch.part::after { transform: translateX(10px); }
 /* ---------- القرآن الكريم ---------- */
 .q-search { margin-bottom: 14px; }
 .q-pos { margin-bottom: 12px; }
+/* العلامات */
+.q-bm[aria-pressed="true"] { background: color-mix(in srgb, var(--accent) 24%, transparent); color: color-mix(in srgb, var(--accent) 55%, var(--text)); }
+.q-bm svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; }
+.q-bm[aria-pressed="true"] svg { fill: var(--accent); }
+.q-mk-head { display: flex; align-items: baseline; justify-content: space-between; margin: 4px 4px 6px; }
+.q-mk-head b { font-family: var(--font-display); font-size: 16px; color: var(--tint); }
+.q-mk-head small { font-size: 12px; color: var(--muted); }
+.q-mk { cursor: pointer; }
+.q-mk-ic { color: color-mix(in srgb, var(--accent) 55%, var(--text)); background: color-mix(in srgb, var(--accent) 18%, transparent) !important; }
+.q-mk-ic svg { fill: var(--accent); }
+.q-unmark { flex: none; border: 0; background: none; color: var(--muted); font-size: 22px; line-height: 1; padding: 4px 8px; cursor: pointer; }
+.q-mp { position: relative; }
+.q-ribbon {
+  position: absolute; top: 0; left: 1px; width: 10px; height: 38px; z-index: 1; pointer-events: none;   /* في هامش الصفحة، لا فوق الكلمات */
+  background: var(--accent); clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 80%, 0 100%);
+  filter: drop-shadow(0 2px 3px rgba(0,0,0,.18)); animation: qRibbon .35s var(--ease-out, ease-out);
+}
+@keyframes qRibbon { from { transform: translateY(-100%); } to { transform: none; } }
 .q-row .nw-n, .q-row .tl-ic { flex: none; }
 .dk-list .q-row + .q-row::before { inset-inline-start: 62px; }
 .q-tabs, .q-mode { grid-template-columns: 1fr 1fr; margin: 16px 0 10px; }

@@ -73,8 +73,12 @@ function qStore() {
   o = o && typeof o === 'object' ? o : {};
   const pos = x => (x && Number.isInteger(x.s) && x.s >= 1 && x.s <= 114 && Number.isInteger(x.a) && x.a >= 1 ? x : null);
   const kh = o.kh && typeof o.kh === 'object' ? o.kh : {};
+  // العلامات: { k: 'p', p } صفحة، أو { k: 'a', s, a } آية؛ t وقت الحفظ
+  let marks = Array.isArray(o.marks) ? o.marks.filter(m => m && Number.isFinite(m.t) && (m.k === 'p'
+    ? Number.isInteger(m.p) && m.p >= 1 && m.p <= 604 : m.k === 'a' && pos(m))) : [];
+  if (!Array.isArray(o.marks) && pos(o.mark)) marks = [{ k: 'a', s: o.mark.s, a: o.mark.a, t: Date.now() }];
   return {
-    last: pos(o.last), mark: pos(o.mark),
+    last: pos(o.last), marks,
     kh: { page: Number.isInteger(kh.page) && kh.page >= 1 && kh.page <= 604 ? kh.page : 1, done: Number.isInteger(kh.done) && kh.done > 0 ? kh.done : 0 },
     reciter: QR_RECITERS.some(r => r.id === o.reciter) ? o.reciter : QR_RECITERS[0].id,
   };
@@ -266,7 +270,6 @@ function renderQuranIndex() {
       <span class="tl-chev" aria-hidden="true">‹</span></button>`;
   const rows = [
     st.last ? posRow(st.last, `تابع القراءة · صفحة ${AR_NUM(qPageOf(st.last.s, st.last.a))}`, '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6.5C10 5 7 4.5 4 5v14c3-.5 6 0 8 1.5 2-1.5 5-2 8-1.5V5c-3-.5-6 0-8 1.5Z"/><path d="M12 6.5v14"/></svg>') : '',
-    st.mark ? posRow(st.mark, 'العلامة', '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h10v16l-5-3.5L7 20z"/></svg>') : '',
   ].join('');
   return `<div class="topbar"><button class="circle-btn" data-tool-back aria-label="رجوع لأدوات الرحلة">›</button><span></span><span style="width:44px"></span></div>
   <h1 class="large-title">القرآن الكريم</h1>
@@ -274,6 +277,7 @@ function renderQuranIndex() {
     <input type="search" id="qSearch" placeholder="ابحث عن سورة أو كلمة أو 2:255" value="${esc(qState.q)}" aria-label="ابحث في القرآن الكريم"></label>
   <div id="qHome"${qState.q.trim() ? ' hidden' : ''}>
     ${rows ? `<div class="dk-list q-pos">${rows}</div>` : ''}
+    ${qMarksHTML()}
     ${qWirdHTML()}
     <div class="seg q-tabs" role="group" aria-label="الفهرس">
       <button data-q-tab="surahs" aria-pressed="${qState.tab === 'surahs'}">السور</button>
@@ -448,7 +452,7 @@ window.addEventListener('resize', () => { clearTimeout(qResizeT); qResizeT = set
 function qSheetHTML() {
   const s = qState.s, a = qState.sel;
   if (!a) return '<div id="qSheet" hidden></div>';
-  const st = qStore(), marked = st.mark && st.mark.s === s && st.mark.a === a;
+  const marked = qMarkAt('a', s, a) >= 0;
   const tf = qState.sheet === 'tafsir'
     ? `<div class="q-sheet-tf">${qTafsir ? esc(qTafsir.text[s - 1][a - 1]) : 'جارٍ تحميل التفسير…'}</div>` : '';
   return `<div id="qSheet" class="q-sheet" role="dialog" aria-label="خيارات الآية">
@@ -459,7 +463,7 @@ function qSheetHTML() {
       <button data-q-act="play"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z"/></svg>استمع من هنا</button>
       <button data-q-act="tafsir"${qState.sheet === 'tafsir' ? ' aria-pressed="true"' : ''}><svg viewBox="0 0 24 24"><path d="M5 4h11l3 3v13H5z"/><path d="M8 10h8M8 14h8M8 18h5"/></svg>التفسير</button>
       <button data-q-act="copy">${COPY_ICON}نسخ</button>
-      <button data-q-act="mark"${marked ? ' aria-pressed="true"' : ''}><svg viewBox="0 0 24 24"><path d="M7 4h10v16l-5-3.5L7 20z"/></svg>${marked ? 'العلامة هنا' : 'ضع علامة'}</button>
+      <button data-q-act="mark"${marked ? ' aria-pressed="true"' : ''}><svg viewBox="0 0 24 24"><path d="M7 4h10v16l-5-3.5L7 20z"/></svg>${marked ? 'محفوظة' : 'ضع علامة'}</button>
     </div>
   </div>`;
 }
@@ -473,6 +477,7 @@ function renderQuranRead() {
       ${qState.mode === 'read' ? readModeHTML() : ''}
       ${readMode() === 'pages' ? '' : `<button class="circle-btn sm" data-q-font="-1" aria-label="تصغير الخط">ـأ</button>
       <button class="circle-btn sm" data-q-font="1" aria-label="تكبير الخط">أ+</button>`}
+      <button class="circle-btn sm q-bm" data-q-bm aria-label="علامة" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h10v16l-5-3.5L7 20z"/></svg></button>
       <button class="circle-btn sm q-playbtn" data-q-playsurah aria-label="استمع للسورة"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z"/></svg></button>
     </div>
   </div>
@@ -512,6 +517,63 @@ function renderQuran() {
       <p class="subtitle">${qError ? 'تعذّر تحميل المصحف الآن. تحقق من الاتصال وحاول مرة أخرى.' : 'جارٍ تحميل المصحف…'}</p>`;
   }
   return qState.screen === 'read' ? renderQuranRead() : renderQuranIndex();
+}
+
+/* ---------- العلامات ---------- */
+// علامة صفحة (زر أعلى القارئ في وضع الصفحات) أو آية (لوحة الآية، والزر في وضع التمرير)
+function qMarkAt(k, s, a) {
+  return qStore().marks.findIndex(m => m.k === k && (k === 'p' ? m.p === s : m.s === s && m.a === a));
+}
+function qToggleMark(k, s, a) {
+  const i = qMarkAt(k, s, a);
+  qUpdate(o => {
+    if (i >= 0) o.marks.splice(i, 1);
+    else o.marks.unshift(k === 'p' ? { k, p: s, t: Date.now() } : { k, s, a, t: Date.now() });
+  });
+  toast(i >= 0 ? 'أُزيلت العلامة' : k === 'p' ? `حُفظت صفحة ${AR_NUM(s)} في العلامات` : `حُفظت الآية ${AR_NUM(a)} من سورة ${qSurah(s).name} في العلامات`);
+  qSyncMarkBtn();
+  return i < 0;
+}
+// الصفحة الظاهرة (وضع الصفحات)، أو أول آية ظاهرة (وضع التمرير)
+function qMarkHere() {
+  if (pgEl()) { if (qState.mp) qToggleMark('p', qState.mp); return; }
+  const first = [...document.querySelectorAll('.q-body .qa')].find(x => x.getBoundingClientRect().bottom > 90);
+  if (first) qToggleMark('a', Number(first.dataset.s), Number(first.dataset.a));
+}
+// زر العلامة والشريط على الصفحة الظاهرة
+function qSyncMarkBtn() {
+  const btn = document.querySelector('[data-q-bm]');
+  const pg = pgEl(), on = !!(pg && qState.mp && qMarkAt('p', qState.mp) >= 0);
+  if (btn) btn.setAttribute('aria-pressed', String(on));
+  if (pg) pg.querySelectorAll('.mp').forEach(mp => {
+    const want = qMarkAt('p', Number(mp.dataset.mp)) >= 0, has = mp.parentElement.querySelector('.q-ribbon');
+    if (want && !has) mp.insertAdjacentHTML('beforebegin', '<i class="q-ribbon" aria-hidden="true"></i>');
+    else if (!want && has) has.remove();
+  });
+}
+function qWhen(t) {
+  const d = new Date(t), now = new Date(), day = 86400000;
+  const days = Math.round((new Date(now.toDateString()) - new Date(d.toDateString())) / day);
+  if (days <= 0) return 'اليوم';
+  if (days === 1) return 'أمس';
+  if (days < 7) return `قبل ${AR_NUM(days)} ${days === 2 ? 'يومين' : 'أيام'}`.replace('قبل ٢ يومين', 'قبل يومين');
+  return d.toLocaleDateString('ar-SA-u-nu-arab-ca-gregory', { day: 'numeric', month: 'long' });
+}
+function qMarksHTML() {
+  const marks = qStore().marks;
+  if (!marks.length) return '<div id="qMarks"></div>';
+  const rows = marks.map((m, i) => {
+    const [s, a] = m.k === 'p' ? qIdx.pageFirst[m.p] : [m.s, m.a];
+    const p = m.k === 'p' ? m.p : qPageOf(s, a);
+    const title = m.k === 'p' ? `صفحة ${AR_NUM(p)} · سورة ${qSurah(s).name}` : `سورة ${qSurah(s).name} · الآية ${AR_NUM(a)}`;
+    const sub = `${m.k === 'p' ? '' : `صفحة ${AR_NUM(p)} · `}الجزء ${AR_NUM(qJuzOf(s, a))} · ${qWhen(m.t)}`;
+    return `<div class="dk-cat q-row q-mk" data-q-goto="${s}:${a}" role="button" tabindex="0" aria-label="${title}">
+      <span class="tl-ic q-mk-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h10v16l-5-3.5L7 20z"/></svg></span>
+      <span class="dk-cat-text"><b>${title}</b><small>${sub}</small></span>
+      <button class="q-unmark" data-q-unmark="${i}" aria-label="حذف العلامة">×</button></div>`;
+  }).join('');
+  return `<div id="qMarks"><div class="q-mk-head"><b>العلامات</b><small>${AR_NUM(marks.length)} ${marks.length === 1 ? 'علامة' : marks.length === 2 ? 'علامتان' : marks.length <= 10 ? 'علامات' : 'علامة'}</small></div>
+    <div class="dk-list q-pos">${rows}</div></div>`;
 }
 
 /* ---------- التفاعل ---------- */
@@ -573,6 +635,13 @@ document.addEventListener('click', e => {
     return;
   }
   if (!qOpen() || !qData) return;
+  const um = t.closest('[data-q-unmark]');
+  if (um) {
+    const i = Number(um.dataset.qUnmark);
+    qUpdate(o => { o.marks.splice(i, 1); });
+    const box = document.getElementById('qMarks'); if (box) box.outerHTML = qMarksHTML();
+    toast('حُذفت العلامة'); return;
+  }
   const go = t.closest('[data-q-goto]');
   if (go && !t.closest('select')) { const [s, a] = go.dataset.qGoto.split(':').map(Number); qGo(s, a, { flash: a > 1 }); return; }
   if (t.closest('[data-q-back]')) { qState.screen = 'index'; qState.sel = null; qState.wird = null; render(); window.scrollTo(0, 0); return; }
@@ -595,6 +664,7 @@ document.addEventListener('click', e => {
     qUpdate(o => { o.kh.page = v; }); toast('تم حفظ موضع الختمة'); render(); return;
   }
   if (t.closest('[data-q-playsurah]')) { qStart(qState.s, 1); return; }
+  if (t.closest('[data-q-bm]')) { qMarkHere(); return; }
   if (t.closest('[data-q-pause]')) { qPauseToggle(); return; }
   if (t.closest('[data-q-stop]')) { qStop(); return; }
   if (t.closest('[data-q-unsel]')) { qSelect(qState.sel); return; }
@@ -603,7 +673,7 @@ document.addEventListener('click', e => {
     const s = qState.s, a = qState.sel;
     if (act.dataset.qAct === 'play') { qStart(s, a); qSelect(a); }
     else if (act.dataset.qAct === 'copy') qCopy(s, a);
-    else if (act.dataset.qAct === 'mark') { qUpdate(o => { o.mark = { s, a }; }); toast('وُضعت العلامة'); qRedrawSheet(); }
+    else if (act.dataset.qAct === 'mark') { qToggleMark('a', s, a); qRedrawSheet(); }
     else if (act.dataset.qAct === 'tafsir') {
       qState.sheet = qState.sheet === 'tafsir' ? null : 'tafsir'; qRedrawSheet();
       if (qState.sheet && !qTafsir) loadTafsir().then(qRedrawSheet).catch(() => toast('تعذّر تحميل التفسير — تحقق من الاتصال'));
@@ -678,6 +748,7 @@ Object.assign(TOOLS_BY_ID.quran, {
         const j = document.getElementById('qhJuz'), pn = document.getElementById('qhPage');
         if (j) j.textContent = AR_NUM(Number(meta.dataset.j));
         if (pn) pn.textContent = AR_NUM(Number(meta.dataset.p));
+        qSyncMarkBtn();
       };
       qState.syncHead = syncHead;
       pagerMount(qState, i => {
