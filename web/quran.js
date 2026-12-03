@@ -44,7 +44,7 @@ function loadSearch() {
 }
 
 /* ---------- فهارس محسوبة ---------- */
-const qIdx = { pageFirst: [], juzFirst: [], cum: [] };
+const qIdx = { pageFirst: [], juzFirst: [], hizbFirst: [], cum: [] };
 function qIndex() {
   let g = 0;
   qData.surahs.forEach((su, s) => {
@@ -52,6 +52,8 @@ function qIndex() {
     g += su.count;
     qData.page[s].forEach((p, i) => { if (!qIdx.pageFirst[p]) qIdx.pageFirst[p] = [s + 1, i + 1]; });
     qData.juz[s].forEach((j, i) => { if (!qIdx.juzFirst[j]) qIdx.juzFirst[j] = [s + 1, i + 1]; });
+    // hq = ربع الحزب (١–٢٤٠)؛ الحزب h يبدأ مع الربع 4h−3
+    qData.hq[s].forEach((q, i) => { const h = (q + 3) / 4; if (Number.isInteger(h) && !qIdx.hizbFirst[h]) qIdx.hizbFirst[h] = [s + 1, i + 1]; });
   });
 }
 const qSurah = s => qData.surahs[s - 1];
@@ -174,8 +176,10 @@ function qPlayerHTML() {
       : '<svg viewBox="0 0 24 24"><path d="M8 5h3v14H8zM13 5h3v14h-3z"/></svg>'}</button>
     <div class="q-pinfo">
       <button data-q-goto="${qPlay.s}:${qPlay.a}">سورة ${qSurah(qPlay.s).name} · ${qPlay.basmala ? 'البسملة' : `الآية ${AR_NUM(qPlay.a)}`}</button>
-      <select data-q-reciter aria-label="القارئ">${QR_RECITERS.map(r => `<option value="${r.id}"${r.id === st.reciter ? ' selected' : ''}>${r.name}</option>`).join('')}</select>
+      <button class="q-rc" data-q-rc aria-haspopup="listbox" aria-expanded="${!!qState.rcOpen}">${(QR_RECITERS.find(r => r.id === st.reciter) || QR_RECITERS[0]).name}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg></button>
     </div>
+    ${qState.rcOpen ? `<div class="q-rc-menu" role="listbox" aria-label="اختر القارئ"><small>القارئ</small>${QR_RECITERS.map(r => `
+      <button role="option" aria-selected="${r.id === st.reciter}" data-q-rc-pick="${r.id}"><span>${r.name}</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></button>`).join('')}</div>` : ''}
     <button class="q-pbtn ghost" data-q-stop aria-label="إيقاف التلاوة"><svg viewBox="0 0 24 24"><path d="M7 7h10v10H7z"/></svg></button>
   </div>`;
 }
@@ -230,10 +234,29 @@ function qJuzRow(j) {
     <span class="dk-cat-text"><b>الجزء ${AR_NUM(j)}</b><small>يبدأ من سورة ${qSurah(s).name} · الآية ${AR_NUM(a)} · صفحة ${AR_NUM(qPageOf(s, a))}</small></span>
     <span class="tl-chev" aria-hidden="true">‹</span></button>`;
 }
+function qHizbRow(h) {
+  const [s, a] = qIdx.hizbFirst[h];
+  return `<button class="dk-cat q-row" data-q-goto="${s}:${a}">
+    <span class="nw-n">${AR_NUM(h)}</span>
+    <span class="dk-cat-text"><b>الحزب ${AR_NUM(h)}</b><small>الجزء ${AR_NUM(Math.ceil(h / 2))} · يبدأ من سورة ${qSurah(s).name} · الآية ${AR_NUM(a)} · صفحة ${AR_NUM(qPageOf(s, a))}</small></span>
+    <span class="tl-chev" aria-hidden="true">‹</span></button>`;
+}
+// الصفحات: شبكة أرقام مقسّمة على الأجزاء، وتحت كل رقم سورة أول آية فيه
+function qPagesGridHTML() {
+  let h = '', j = 0;
+  for (let p = 1; p <= 604; p++) {
+    const [s, a] = qIdx.pageFirst[p], pj = qJuzOf(s, a);
+    if (pj !== j) { h += `${j ? '</div>' : ''}<h3 class="q-pg-juz">الجزء ${AR_NUM(pj)}</h3><div class="q-pg-grid">`; j = pj; }
+    h += `<button class="q-pg-tile" data-q-goto="${s}:${a}" aria-label="صفحة ${p}، سورة ${qSurah(s).name}"><b>${AR_NUM(p)}</b><small>${qSurah(s).name}</small></button>`;
+  }
+  return h + '</div>';
+}
 function qListHTML() {
   if (qState.q.trim()) return qSearchHTML();
+  if (qState.tab === 'pages') return `<div class="q-pages-list">${qPagesGridHTML()}</div>`;
   return `<div class="dk-list">${qState.tab === 'juz'
     ? Array.from({ length: 30 }, (_, i) => qJuzRow(i + 1)).join('')
+    : qState.tab === 'hizb' ? Array.from({ length: 60 }, (_, i) => qHizbRow(i + 1)).join('')
     : qData.surahs.map(qSurahRow).join('')}</div>`;
 }
 
@@ -282,6 +305,8 @@ function renderQuranIndex() {
     <div class="seg q-tabs" role="group" aria-label="الفهرس">
       <button data-q-tab="surahs" aria-pressed="${qState.tab === 'surahs'}">السور</button>
       <button data-q-tab="juz" aria-pressed="${qState.tab === 'juz'}">الأجزاء</button>
+      <button data-q-tab="hizb" aria-pressed="${qState.tab === 'hizb'}">الأحزاب</button>
+      <button data-q-tab="pages" aria-pressed="${qState.tab === 'pages'}">الصفحات</button>
     </div>
   </div>
   <div id="qList">${qListHTML()}</div>
@@ -593,6 +618,7 @@ function qGo(s, a, opts) {
   render();
   if (!qState.jump) window.scrollTo(0, 0);
 }
+function qRedrawPlayer() { const el = document.getElementById('qPlayer'); if (el) el.outerHTML = qPlayerHTML(); }
 function qRedrawSheet() { const el = document.getElementById('qSheet'); if (el) el.outerHTML = qSheetHTML(); }
 function qSelect(a) {
   document.querySelectorAll('.qa.sel').forEach(x => x.classList.remove('sel'));
@@ -663,6 +689,16 @@ document.addEventListener('click', e => {
     if (!(v >= 1 && v <= 604)) { toast('اكتب رقم صفحة من ١ إلى ٦٠٤'); return; }
     qUpdate(o => { o.kh.page = v; }); toast('تم حفظ موضع الختمة'); render(); return;
   }
+  if (qState.rcOpen && !t.closest('.q-rc-menu') && !t.closest('[data-q-rc]')) { qState.rcOpen = false; qRedrawPlayer(); }
+  if (t.closest('[data-q-rc]')) { qState.rcOpen = !qState.rcOpen; qRedrawPlayer(); return; }
+  const pick = t.closest('[data-q-rc-pick]');
+  if (pick) {
+    const id = pick.dataset.qRcPick, changed = id !== qStore().reciter;
+    qUpdate(o => { o.reciter = id; });
+    qState.rcOpen = false;
+    if (changed && qPlay.on) qPlayCurrent(); else qRedrawPlayer();
+    return;
+  }
   if (t.closest('[data-q-playsurah]')) { qStart(qState.s, 1); return; }
   if (t.closest('[data-q-bm]')) { qMarkHere(); return; }
   if (t.closest('[data-q-pause]')) { qPauseToggle(); return; }
@@ -684,6 +720,7 @@ document.addEventListener('click', e => {
   if (ay && qState.screen === 'read') { qSetSurah(Number(ay.dataset.s)); qSelect(Number(ay.dataset.a)); }
 });
 document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && qState.rcOpen) { qState.rcOpen = false; qRedrawPlayer(); return; }
   if (!qOpen() || (e.key !== 'Enter' && e.key !== ' ')) return;
   const ay = e.target.closest && e.target.closest('.qa');
   if (ay) { e.preventDefault(); qSetSurah(Number(ay.dataset.s)); qSelect(Number(ay.dataset.a)); }

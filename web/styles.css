@@ -1744,6 +1744,20 @@ html[dir="ltr"] .sec-switch.part::after { transform: translateX(10px); }
 .q-row .nw-n, .q-row .tl-ic { flex: none; }
 .dk-list .q-row + .q-row::before { inset-inline-start: 62px; }
 .q-tabs, .q-mode { grid-template-columns: 1fr 1fr; margin: 16px 0 10px; }
+.q-tabs { grid-template-columns: repeat(4, 1fr); }
+.q-tabs button { min-height: 34px; font-size: 14px; }
+/* فهرس الصفحات */
+.q-pg-juz { margin: 14px 4px 8px; font-family: var(--font-display); font-size: 15px; color: var(--tint); }
+.q-pg-juz:first-child { margin-top: 0; }
+.q-pg-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: 6px; }
+.q-pg-tile {
+  display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 8px 2px 6px; border: 0; border-radius: 12px;
+  background: var(--cell); color: var(--text); font: inherit; cursor: pointer; min-width: 0;
+}
+.q-pg-tile b { font-size: 16px; font-weight: 600; }
+.q-pg-tile small { font-size: 10.5px; color: var(--muted); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.q-pg-tile:active { transform: scale(.96); }
+.q-pages-list { content-visibility: auto; }
 .q-wird { background: var(--cell); border-radius: 20px; padding: 14px 16px; display: grid; gap: 8px; }
 .q-wird-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
 .q-wird-head b { font-size: 17px; }
@@ -1814,7 +1828,28 @@ html[dir="ltr"] .sec-switch.part::after { transform: translateX(10px); }
 .q-pbtn.ghost { background: var(--fill); color: var(--text); }
 .q-pinfo { flex: 1; min-width: 0; display: grid; gap: 1px; }
 .q-pinfo button { border: 0; background: none; padding: 0; font: inherit; font-size: 14px; font-weight: 600; color: var(--text); text-align: start; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.q-pinfo select { border: 0; background: none; padding: 0; font: inherit; font-size: 12px; color: var(--muted); max-width: 100%; }
+/* اختيار القارئ: زر صغير وقائمة بهوية التطبيق بدل قائمة المتصفح */
+.q-rc {
+  justify-self: start; display: inline-flex !important; align-items: center; gap: 2px; max-width: 100%;
+  font-size: 12px !important; font-weight: 500 !important; color: var(--tint) !important;
+}
+.q-rc svg { flex: none; width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; transition: transform .2s; }
+.q-rc[aria-expanded="true"] svg { transform: rotate(180deg); }
+.q-player { position: fixed; }
+.q-rc-menu {
+  position: absolute; bottom: calc(100% + 8px); inset-inline: 0; padding: 6px; display: grid; gap: 2px;
+  background: var(--cell); border-radius: 18px; border: .5px solid var(--sep); box-shadow: 0 10px 30px rgba(0, 0, 0, .2);
+  max-height: 50vh; overflow: auto; animation: qUp .18s var(--ease-out, ease) both;
+}
+.q-rc-menu small { padding: 6px 10px 4px; font-size: 11.5px; font-weight: 600; color: var(--muted); }
+.q-rc-menu button {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; border: 0; border-radius: 12px;
+  background: none; color: var(--text); font: inherit; font-size: 14.5px; padding: 11px 12px; text-align: start; cursor: pointer;
+}
+.q-rc-menu button:active { background: var(--fill); }
+.q-rc-menu button svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; opacity: 0; }
+.q-rc-menu button[aria-selected="true"] { background: color-mix(in srgb, var(--accent) 18%, transparent); font-weight: 600; }
+.q-rc-menu button[aria-selected="true"] svg { opacity: 1; color: color-mix(in srgb, var(--accent) 60%, var(--text)); }
 
 /* ---------- مكتبة السيرة ---------- */
 .lib-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 4px; }
