@@ -1684,11 +1684,6 @@ function renderSettings() {
     <p class="ap-hint">${THEME_HINT[theme]}</p>
     <div class="ap-sub"><b>لوحة الألوان</b><small>${palName}</small></div>
     <div class="pal2-grid pv-${theme}">${palettes}</div>
-    <div class="ap-sub"><b>نظام الوقت</b><small>${clock24() ? 'مثال: 17:40' : 'مثال: 5:40 م'}</small></div>
-    <div class="seg wide two" role="group" aria-label="نظام الوقت">
-      <button data-act="clock" data-val="12" aria-pressed="${!clock24()}">١٢ ساعة</button>
-      <button data-act="clock" data-val="24" aria-pressed="${clock24()}">٢٤ ساعة</button>
-    </div>
   </div>
 
   ${prayerSettingsPanel()}
@@ -2643,6 +2638,11 @@ function prayerSettingsPanel() {
         <select class="text-input select-sm" data-act-change="method">
           ${PRAYER_METHODS.map(([id, name]) => `<option value="${id}" ${method === id ? 'selected' : ''}>${name}</option>`).join('')}
         </select></label>
+      <div class="field-row"><span>نظام الوقت<small>${clock24() ? 'مثال: 17:40' : 'مثال: 5:40 م'}</small></span>
+        <div class="seg two clock-seg" role="group" aria-label="نظام الوقت">
+          <button data-act="clock" data-val="12" aria-pressed="${!clock24()}">١٢ ساعة</button>
+          <button data-act="clock" data-val="24" aria-pressed="${clock24()}">٢٤ ساعة</button>
+        </div></div>
     </div>
     <p class="note" style="margin-top:10px">${prayerTimesFor(todayKey()) && timesInfo.source === 'aladhan'
       ? `المصدر: Aladhan · حُفظت مواقيت الشهر على جهازك (${esc(fmt(FMT_SHORT, keyOf(new Date(timesInfo.fetchedAt))))})`
