@@ -2097,6 +2097,8 @@ html[dir="ltr"] .sec-switch.part::after { transform: translateX(10px); }
 .q-pager .q-pno { margin-top: auto; padding-top: 8px; }
 /* صفحة المصحف: ١٥ سطراً تملأ الشاشة، وكل سطر يمتد بعرضها كالمطبوع (quran.js: qFitMushaf) */
 .q-mushaf .q-mp { padding: 4px 12px 6px; }
+/* لا يُحسب تخطيط الصفحات غير الظاهرة ولا تُرسم حتى تقترب من الشاشة */
+.q-mushaf .dkp-page { content-visibility: auto; contain-intrinsic-size: auto 100vw auto 70vh; }
 .q-mushaf .q-mp .dkp-body { padding: 0; overflow: hidden; }
 .mp { flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: center; }
 .ml {

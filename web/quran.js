@@ -330,7 +330,7 @@ function qReadBody(s) {
 // نرسم نافذة من الصفحات حول الصفحة الحالية، وتتحرك النافذة عند الاقتراب من طرفها؛ والشريط العلوي يتبع سورة الصفحة الظاهرة.
 const qTokC = {};
 const qTok = (s, a) => qTokC[s * 1000 + a] || (qTokC[s * 1000 + a] = qData.text[s - 1][a - 1].split(' '));
-const QW = 6;   // صفحات على كل جانب
+const QW = 3;   // صفحات على كل جانب (أقل رسماً عند الفتح؛ النافذة تتحرك مع التقليب)
 let qWinT = 0;
 function qMushafLineHTML(L) {
   if (!L) return '<div class="ml"></div>';
@@ -416,7 +416,9 @@ function qFitMushaf() {
   if (!pg || !pg.classList.contains('q-mushaf')) return;
   pgFit();
   const mps = [...pg.querySelectorAll('.mp')];
-  if (!mps.length || !mps[0].clientHeight) return;
+  // الصفحات خارج الشاشة لا تُرسم (content-visibility)، فالقياس من الصفحة الظاهرة
+  const vis = (pg.children[pgIndex()] || pg.children[qState.page || 0] || pg).querySelector('.mp') || mps[0];
+  if (!mps.length || !vis || !vis.clientHeight) return;
   const ready = !document.fonts || document.fonts.check(QM_FONT);
   qMeasure.font = QM_FONT;
   for (const mp of mps) {
@@ -427,7 +429,7 @@ function qFitMushaf() {
     mp._ws = ws;
   }
   // عرض السطور بخط الحاسوب يتفاوت عن المطبوع: الحجم مضبوط على السطر المعتاد، والأعرض منه يُصغَّر وحده
-  const W = mps[0].clientWidth * .985, lineH = mps[0].clientHeight / 15;
+  const W = vis.clientWidth * .985, lineH = vis.clientHeight / 15;
   const fs = Math.min(lineH / 1.55, 20 * W / QM_REF);
   pg.style.setProperty('--mfs', fs.toFixed(2) + 'px');
   pg.style.setProperty('--mlh', lineH.toFixed(2) + 'px');

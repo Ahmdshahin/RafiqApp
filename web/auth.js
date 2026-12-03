@@ -80,15 +80,15 @@ const Auth = (() => {
     // يستعيد الجلسة الحالية ويشترك في تغيّراتها. onChange(event, user)
     async init(onChange) {
       if (!sb) return null;
-      try {
-        const res = await fetch(SUPABASE_URL + '/auth/v1/settings', { headers: { apikey: SUPABASE_KEY } });
-        const ext = (await res.json()).external || {};
-        for (const k of Object.keys(enabled)) enabled[k] = !!ext[k];
-      } catch (e) { /* نُبقي القيم الافتراضية */ }
+      // إعدادات طرق الدخول واستعادة الجلسة معاً، لا واحدة بعد الأخرى (أسرع عند الفتح)
+      const settings = fetch(SUPABASE_URL + '/auth/v1/settings', { headers: { apikey: SUPABASE_KEY } })
+        .then(res => res.json())
+        .then(j => { const ext = j.external || {}; for (const k of Object.keys(enabled)) enabled[k] = !!ext[k]; })
+        .catch(() => { /* نُبقي القيم الافتراضية */ });
       sb.auth.onAuthStateChange((event, session) => {
         setTimeout(() => onChange(event, session ? toUser(session.user) : null), 0);
       });
-      const { data } = await sb.auth.getSession();
+      const [{ data }] = await Promise.all([sb.auth.getSession(), settings]);
       return data && data.session ? toUser(data.session.user) : null;
     },
 

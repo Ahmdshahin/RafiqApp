@@ -1,10 +1,12 @@
 /*
  * رفيق — عامل الخدمة: يجعل التطبيق يعمل بلا إنترنت (لتسجيل الفجر وقيام الليل مثلاً).
- * - ملفات التطبيق: الشبكة أولاً (لتصلك آخر نسخة)، والنسخة المحفوظة عند انقطاع الإنترنت.
+ * - الملفات ذات رقم النسخة (?v=): من الجهاز فوراً؛ رقم جديد في index.html = طلب جديد من الشبكة.
+ * - الصفحة نفسها (index.html): الشبكة أولاً لتصلك آخر نسخة، والمحفوظ إن تأخرت الشبكة 3 ثوانٍ أو انقطعت.
+ * - بقية ملفات التطبيق (الأيقونات...): المحفوظ فوراً مع تحديثه في الخلفية.
  * - الخطوط ومكتبة Supabase: من المحفوظ فوراً مع تحديثها في الخلفية.
  * - طلبات Supabase نفسها (الدخول والمزامنة): لا تُخزَّن أبداً.
  */
-const CACHE = 'rafiq-v38';
+const CACHE = 'rafiq-v39';
 const SHELL = [
   './', 'index.html', 'styles.css', 'app.js', 'motion.js', 'auth.js', 'sync.js', 'notify.js', 'tools.js', 'qibla.js', 'adhkar.js', 'pager.js', 'data/adhkar.json', 'mosque.js', 'ruqyah.js', 'data/ruqyah.json', 'times.js', 'tasbeeh.js', 'dua.js', 'data/duas.json', 'names.js', 'data/names.json', 'nawawi.js', 'data/nawawi.json', 'hijri.js', 'zakat.js', 'quran.js', 'data/quran.json', 'data/quran-lines.json', 'data/quran-search.json', 'data/tafsir.json', 'fonts/kfgqpc-hafs.woff2', 'library.js', 'data/seerah.json', 'data/book-shamail.json', 'data/book-fusul.json', 'manifest.webmanifest',
   'icons/rafiq-symbol.svg', 'icons/rafiq-app-icon.svg', 'icons/pattern-arches.svg',
@@ -42,18 +44,36 @@ self.addEventListener('fetch', e => {
     return;
   }
 
-  // ملفات التطبيق: الشبكة أولاً، والمحفوظ عند الانقطاع
-  if (url.origin === self.location.origin) {
-    e.respondWith(fetch(req).then(res => {
-      if (res.ok) caches.open(CACHE).then(c => c.put(req, res.clone()));
-      return res;
-    }).catch(async () => {
-      const c = await caches.open(CACHE);
-      return (await c.match(req, { ignoreSearch: true }))
-        || (req.mode === 'navigate' ? c.match('index.html') : undefined)
-        || Response.error();
+  if (url.origin !== self.location.origin) return;
+  const fromNet = c => fetch(req).then(res => { if (res.ok) c.put(req, res.clone()); return res; });
+  const fallback = async c => (await c.match(req, { ignoreSearch: true }))
+    || (req.mode === 'navigate' ? c.match('index.html') : undefined)
+    || Response.error();
+
+  // الصفحة: الشبكة أولاً بمهلة، حتى لا تنتظر شبكة بطيئة
+  if (req.mode === 'navigate') {
+    e.respondWith(caches.open(CACHE).then(c => {
+      const net = fromNet(c);
+      // بعد 3 ثوانٍ: المحفوظ إن وُجد، وإلا ننتظر الشبكة (أول فتح)
+      const slow = new Promise(resolve => setTimeout(resolve, 3000))
+        .then(async () => (await c.match(req, { ignoreSearch: true })) || (await c.match('index.html')) || net);
+      return Promise.race([net.catch(() => fallback(c)), slow]);
     }));
+    return;
   }
+
+  // ملف برقم نسخة: لا يتغير محتواه، فالمحفوظ أولاً بلا انتظار الشبكة
+  if (url.searchParams.has('v')) {
+    e.respondWith(caches.open(CACHE).then(async c => (await c.match(req)) || fromNet(c).catch(() => fallback(c))));
+    return;
+  }
+
+  // البقية: المحفوظ فوراً + تحديث في الخلفية
+  e.respondWith(caches.open(CACHE).then(async c => {
+    const hit = await c.match(req);
+    const net = fromNet(c).catch(() => hit || fallback(c));
+    return hit || net;
+  }));
 });
 
 // الضغط على تنبيه: نفتح التطبيق (أو نُظهره إن كان مفتوحاً) ونقفز للبند المقصود
