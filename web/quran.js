@@ -12,14 +12,15 @@
  * يعتمد على: app.js (S, render, esc, toast, view, todayKey, getDay, setVal, isTargeted, BY_ID)
  *           و tools.js و adhkar.js (FONT_SIZES) و dua.js (AR_NUM, COPY_ICON).
  */
-let qData = null, qLoading = null, qError = false;
+let qData = null, qLoading = null, qError = false, qLines = null;
 let qTafsir = null, qTafsirLoading = null;
 let qSearchText = null, qSearchLoading = null;
 const qFetch = url => fetch(url).then(r => (r.ok ? r.json() : Promise.reject(r.status)));
 function loadQuran() {
   if (qData) return Promise.resolve(qData);
   if (!qLoading) {
-    qLoading = qFetch('data/quran.json?v=2').then(d => { qData = d; qIndex(); return d; })
+    qLoading = Promise.all([qFetch('data/quran.json?v=2'), qFetch('data/quran-lines.json?v=1')])
+      .then(([d, l]) => { qLines = l; qData = d; qIndex(); return d; })
       .catch(e => { qLoading = null; throw e; });
   }
   return qLoading;
@@ -138,9 +139,9 @@ function qStop() {
 function qSyncPlaying(follow = true) {
   document.querySelectorAll('.qa.playing').forEach(x => x.classList.remove('playing'));
   if (qPlay.on && qState.screen === 'read' && qState.s === qPlay.s && !qPlay.basmala) {
-    const el = document.querySelector(`.qa[data-a="${qPlay.a}"]`);
+    const parts = document.querySelectorAll(`.qa[data-a="${qPlay.a}"]`), el = parts[0];
     if (el) {
-      el.classList.add('playing');
+      parts.forEach(x => x.classList.add('playing'));
       if (follow && !qPlay.paused) {
         if (pgEl()) { const i = pgPageOf(el); if (i >= 0 && i !== pgIndex()) pgGo(i); }
         else el.scrollIntoView({ block: 'center', behavior: 'smooth' });
@@ -322,59 +323,78 @@ function qReadBody(s) {
   }
   return out;
 }
-// وضع الصفحات: كل صفحة من صفحات المصحف في شاشة، والأخيرة للسورة التالية
-function qPagesHTML(s, fs) {
-  const su = qSurah(s), pages = [];
-  let a = 1;
-  while (a <= su.count) {
-    const p = qPageOf(s, a), first = a === 1;
-    let spans = '';
-    for (; a <= su.count && qPageOf(s, a) === p; a++) spans += qAyahHTML(s, a) + ' ';
-    pages.push({ html: `<i class="q-pgmeta" data-j="${qJuzOf(s, a - 1)}" data-p="${p}" hidden></i>
-      ${first && s !== 1 && s !== 9 ? `<p class="q-basmala">${esc(qData.basmala)}</p>` : ''}
-      <p class="q-text">${spans}</p>`, cls: 'q-pg' });   // رقم الصفحة في الشريط العلوي
+// وضع الصفحات: كل صفحة من مصحف المدينة في شاشة واحدة، بسطورها الخمسة عشر كما طُبعت (data/quran-lines.json)
+// ما في الصفحة من سور أخرى يظهر كذلك، والضغط عليه يفتح سورته. والأخيرة للسورة التالية.
+const qTokC = {};
+const qTok = (s, a) => qTokC[s * 1000 + a] || (qTokC[s * 1000 + a] = qData.text[s - 1][a - 1].split(' '));
+function qMushafLineHTML(L, s) {
+  if (!L) return '<div class="ml"></div>';
+  if (L[0] === 'h') return `<div class="ml mh"><b>سورة ${qSurah(L[1]).name}</b></div>`;
+  if (L[0] === 'b') return `<div class="ml mb">${esc(qData.basmala)}</div>`;
+  let h = '';
+  for (const [rs, a, w0, w1] of L) {
+    const toks = qTok(rs, a), mine = rs === s;
+    const cls = mine
+      ? `qa${qState.sel === a ? ' sel' : ''}${qPlay.on && qPlay.s === s && qPlay.a === a && !qPlay.basmala ? ' playing' : ''}`
+      : 'qo';
+    for (let k = w0; k <= w1; k++) {
+      const attr = mine ? `data-a="${a}"${k === 0 ? ' role="button" tabindex="0"' : ''}` : `data-qo="${rs}:${a}"`;
+      h += `<span class="${cls}" ${attr}>${k < toks.length ? esc(toks[k]) : `<i class="qn">${AR_NUM(a)}</i>`}</span>`;
+    }
+  }
+  return `<div class="ml">${h}</div>`;
+}
+function qPagesHTML(s) {
+  const su = qSurah(s), pages = [], w = qState.wird;
+  const wEnd = w && w.end[0] === s ? qPageOf(s, w.end[1]) : 0;
+  for (let p = qPageOf(s, 1); p <= qPageOf(s, su.count); p++) {
+    const lines = qLines.pages[p - 1], first = lines.find(L => L && Array.isArray(L[0]))[0];
+    pages.push({ html: `<i class="q-pgmeta" data-j="${qJuzOf(first[0], first[1])}" data-p="${p}" hidden></i>
+      <div class="mp${p <= 2 ? ' mp-open' : ''}" data-mp="${p}">${lines.map(L => qMushafLineHTML(L, s)).join('')}</div>`, cls: 'q-pg q-mp' });
+    if (p === wEnd) pages.push({ html: '<button class="q-wird-end" data-q-wird-done>نهاية ورد اليوم — أتممته ✓</button>', cls: 'pg-end' });
   }
   if (s < 114) pages.push({ html: `<div class="dk-finish"><b>صدق الله العظيم</b><span>انتهت سورة ${su.name}</span></div>
     <button class="nw-step pg-next" data-q-goto="${s + 1}:1"><small>السورة التالية</small><b>${qSurah(s + 1).name}</b></button>`, cls: 'pg-end' });
-  return pagerHTML(pages, { style: `--q-fs:${fs + 5}px`, cls: 'q-pager' });
+  return pagerHTML(pages, { cls: 'q-pager q-mushaf' });
 }
-// التقليب على الهاتف: صفحة المصحف التي لا تسعها الشاشة تُقسم على أكثر من شاشة عند حدود الآيات
-// (آية واحدة أطول من الشاشة تبقى بتمرير داخل صفحتها)
-const qOverflows = sec => { const b = sec.querySelector('.dkp-body'); return b && b.scrollHeight > b.clientHeight + 2 && sec.querySelectorAll('.qa').length > 1; };
-function qSplitPages() {
+// حجم الخط: أطول سطر يملأ العرض، والسطور الخمسة عشر تملأ الارتفاع. السطر القصير (آخر سورة) يُوسَّط ولا يُمطّ.
+// عرض كل سطر يُقاس مرة بخط المصحف على canvas ويُحفظ لكل صفحة.
+const qMeasure = document.createElement('canvas').getContext('2d');
+const qLineW = {};
+const QM_FONT = '20px "KFGQPC Hafs"';
+// عرض السطر المعتاد بهذا الخط عند 20px (النسبة ٩٠٪ من سطور المصحف كلها، قيس مرة): حجم واحد لكل السور
+const QM_REF = 370;
+function qFitMushaf() {
   const pg = pgEl();
-  if (!pg || !pg.classList.contains('q-pager')) return;
+  if (!pg || !pg.classList.contains('q-mushaf')) return;
   pgFit();
-  [...pg.querySelectorAll('.q-pg')].forEach(sec => {
-    let cur = sec;
-    for (let guard = 0; guard < 30 && qOverflows(cur); guard++) {
-      const txt = cur.querySelector('.q-text'), body = cur.querySelector('.dkp-body');
-      const next = cur.cloneNode(false);
-      next.innerHTML = `<div class="dkp-body">${cur.querySelector('.q-pgmeta').outerHTML}<p class="q-text"></p></div>`;
-      cur.after(next);
-      const ntxt = next.querySelector('.q-text');
-      // ننقل الآيات من آخر الصفحة (مع ما بعدها كزر نهاية الورد) حتى تسعها الشاشة
-      while (body.scrollHeight > body.clientHeight + 2 && txt.querySelectorAll('.qa').length > 1) {
-        const qa = txt.querySelectorAll('.qa'), frag = document.createDocumentFragment();
-        for (let n = qa[qa.length - 1]; n;) { const nx = n.nextSibling; frag.appendChild(n); n = nx; }
-        ntxt.insertBefore(frag, ntxt.firstChild);
-      }
-      cur = next;
-    }
-  });
-  [...pg.children].forEach((sec, i) => { sec.dataset.pg = i; });
-}
-// إعادة التقسيم إن تغيّر المقاس أو وصل الخط بعد القياس، مع البقاء عند نفس الآية
-function qResplit(force) {
-  const pg = pgEl();
-  if (!qOpen() || qState.screen !== 'read' || !pg || !pg.classList.contains('q-pager')) return;
-  if (!force && ![...pg.querySelectorAll('.q-pg')].some(qOverflows)) return;
-  const sec = pg.children[pgIndex()], first = sec && sec.querySelector('.qa');
-  qState.anchor = first ? Number(first.dataset.a) : null;
-  render();
+  const mps = [...pg.querySelectorAll('.mp')];
+  if (!mps.length || !mps[0].clientHeight) return;
+  const ready = !document.fonts || document.fonts.check(QM_FONT);
+  qMeasure.font = QM_FONT;
+  for (const mp of mps) {
+    const p = Number(mp.dataset.mp);
+    const ws = qLineW[p] || [...mp.children].map(l => (l.classList.contains('mh') || l.classList.contains('mb') ? 0
+      : qMeasure.measureText([...l.children].map(x => x.textContent).join(' ')).width));
+    if (ready) qLineW[p] = ws;
+    mp._ws = ws;
+  }
+  // عرض السطور بخط الحاسوب يتفاوت عن المطبوع: الحجم مضبوط على السطر المعتاد، والأعرض منه يُصغَّر وحده
+  const W = mps[0].clientWidth * .985, lineH = mps[0].clientHeight / 15;
+  const fs = Math.min(lineH / 1.55, 20 * W / QM_REF);
+  pg.style.setProperty('--mfs', fs.toFixed(2) + 'px');
+  pg.style.setProperty('--mlh', lineH.toFixed(2) + 'px');
+  for (const mp of mps) {
+    const p = Number(mp.dataset.mp);
+    [...mp.children].forEach((l, i) => {
+      const w = mp._ws[i] * fs / 20;
+      l.style.fontSize = w > W ? (fs * W / w).toFixed(2) + 'px' : '';
+      l.classList.toggle('c', p <= 2 || (mp._ws[i] > 0 && mp._ws[i] < QM_REF * .55));   // سطر قصير في آخر سورة
+    });
+  }
 }
 let qResizeT = 0;
-window.addEventListener('resize', () => { clearTimeout(qResizeT); qResizeT = setTimeout(() => qResplit(true), 250); });
+window.addEventListener('resize', () => { clearTimeout(qResizeT); qResizeT = setTimeout(qFitMushaf, 120); });
 
 function qSheetHTML() {
   const s = qState.s, a = qState.sel;
@@ -402,8 +422,8 @@ function renderQuranRead() {
     <button class="circle-btn" data-q-back aria-label="رجوع للفهرس">›</button>
     <div class="dk-font" role="group" aria-label="أدوات القراءة">
       ${qState.mode === 'read' ? readModeHTML() : ''}
-      <button class="circle-btn sm" data-q-font="-1" aria-label="تصغير الخط">ـأ</button>
-      <button class="circle-btn sm" data-q-font="1" aria-label="تكبير الخط">أ+</button>
+      ${readMode() === 'pages' ? '' : `<button class="circle-btn sm" data-q-font="-1" aria-label="تصغير الخط">ـأ</button>
+      <button class="circle-btn sm" data-q-font="1" aria-label="تكبير الخط">أ+</button>`}
       <button class="circle-btn sm q-playbtn" data-q-playsurah aria-label="استمع للسورة"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z"/></svg></button>
     </div>
   </div>
@@ -414,7 +434,7 @@ function renderQuranRead() {
       <span class="qh-juz">الجزء <span id="qhJuz">${AR_NUM(qJuzOf(s, 1))}</span></span>
     </span>
   </div>
-  ${qState.mode === 'read' && readMode() === 'pages' ? qPagesHTML(s, fs) : `<div class="q-body" style="--q-fs:${fs + 5}px">
+  ${qState.mode === 'read' && readMode() === 'pages' ? qPagesHTML(s) : `<div class="q-body" style="--q-fs:${fs + 5}px">
     ${s !== 1 && s !== 9 ? `<p class="q-basmala">${esc(qData.basmala)}</p>` : ''}
     ${qReadBody(s)}
   </div>
@@ -465,7 +485,7 @@ function qRedrawSheet() { const el = document.getElementById('qSheet'); if (el) 
 function qSelect(a) {
   document.querySelectorAll('.qa.sel').forEach(x => x.classList.remove('sel'));
   qState.sel = qState.sel === a ? null : a; qState.sheet = null;
-  if (qState.sel) { const el = document.querySelector(`.qa[data-a="${a}"]`); if (el) el.classList.add('sel'); }
+  if (qState.sel) document.querySelectorAll(`.qa[data-a="${a}"]`).forEach(x => x.classList.add('sel'));
   qRedrawSheet();
 }
 function qWirdDone() {
@@ -515,7 +535,6 @@ document.addEventListener('click', e => {
     const i = Math.max(0, Math.min(FONT_SIZES.length - 1, qFont() + Number(f.dataset.qFont)));
     try { localStorage.setItem(QF_KEY, String(i)); } catch (err) { /* لا شيء */ }
     const b = document.querySelector('.q-body'); if (b) b.style.setProperty('--q-fs', FONT_SIZES[i] + 5 + 'px');
-    const pg = pgEl(); if (pg) pg.style.setProperty('--q-fs', FONT_SIZES[i] + 5 + 'px');
     return;
   }
   if (t.closest('[data-q-wird-read]')) { const w = qWird(); qState.wird = { end: w.end }; qGo(w.start[0], w.start[1], { wird: true, flash: true }); return; }
@@ -541,6 +560,8 @@ document.addEventListener('click', e => {
     }
     return;
   }
+  const other = t.closest('[data-qo]');
+  if (other && qState.screen === 'read') { const [s, a] = other.dataset.qo.split(':').map(Number); qGo(s, a, { flash: true }); return; }
   const ay = t.closest('.qa');
   if (ay && qState.screen === 'read') qSelect(Number(ay.dataset.a));
 });
@@ -583,14 +604,9 @@ Object.assign(TOOLS_BY_ID.quran, {
       return;
     }
     if (qState.screen === 'read' && pgEl()) {
-      qSplitPages();
-      if (qState.anchor) {
-        const el = document.querySelector(`.qa[data-a="${qState.anchor}"]`);
-        if (el) qState.page = Math.max(0, pgPageOf(el));
-        qState.anchor = null;
-      }
-      setTimeout(() => qResplit(false), 560);   // بعد حركة دخول الشاشة
-      if (document.fonts && document.fonts.status !== 'loaded') document.fonts.ready.then(() => qResplit(false));
+      qFitMushaf();
+      setTimeout(qFitMushaf, 560);   // بعد حركة دخول الشاشة
+      if (document.fonts && !document.fonts.check(QM_FONT)) document.fonts.load(QM_FONT).then(qFitMushaf);
     }
     if (qState.jump && qState.screen === 'read') {
       const el = document.querySelector(`.qa[data-a="${qState.jump}"]`);
@@ -598,7 +614,8 @@ Object.assign(TOOLS_BY_ID.quran, {
       if (el) {
         if (pgEl()) qState.page = Math.max(0, pgPageOf(el));
         else el.scrollIntoView({ block: 'center' });
-        el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 1800);
+        const parts = document.querySelectorAll(`.qa[data-a="${el.dataset.a}"]`);
+        parts.forEach(x => x.classList.add('flash')); setTimeout(() => parts.forEach(x => x.classList.remove('flash')), 1800);
       }
     }
     // التقليب: حفظ موضع القراءة = أول آية في الصفحة الظاهرة
