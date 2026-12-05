@@ -2261,6 +2261,13 @@ html[dir="ltr"] .sec-switch.part::after { transform: translateX(10px); }
 /* لا يُحسب تخطيط الصفحات غير الظاهرة ولا تُرسم حتى تقترب من الشاشة */
 .q-mushaf .dkp-page { content-visibility: auto; contain-intrinsic-size: auto 100vw auto 70vh; }
 .q-mushaf .q-mp .dkp-body { padding: 0; overflow: hidden; }
+/* خط أكبر من حجم الصفحة: السطر يلتف، والصفحة تُمرَّر لأسفل */
+.q-mushaf.q-big .q-mp .dkp-body { overflow-y: auto; overscroll-behavior: contain; }
+.q-mushaf.q-big .mp { flex: none; justify-content: flex-start; padding: 4px 0 16px; }
+.q-mushaf.q-big .ml { height: auto; min-height: var(--mlh); flex-wrap: wrap; justify-content: center; column-gap: .28em; line-height: 2.1; }
+.q-mushaf.q-big .ml.mh, .q-mushaf.q-big .ml.mb { margin: 6px 0; }
+.q-mfit svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.q-mfit[aria-pressed="true"] { background: color-mix(in srgb, var(--tint) 16%, transparent); color: var(--tint); }
 .mp { flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: center; }
 .ml {
   flex: none; height: var(--mlh, 6.6%); display: flex; justify-content: space-between; align-items: center;

@@ -445,10 +445,20 @@ const qLineW = {};
 const QM_FONT = '20px "KFGQPC Hafs"';
 // عرض السطر المعتاد بهذا الخط عند 20px (النسبة ٩٠٪ من سطور المصحف كلها، قيس مرة): حجم واحد لكل السور
 const QM_REF = 370;
+// حجم خط المصحف في التقليب: ١ = الحجم الذي يُظهر الصفحة كاملة في الشاشة.
+// الأصغر يصغّر الصفحة بسطورها، والأكبر يلفّ كل سطر على أكثر من سطر وتُمرَّر الصفحة لأسفل (الآيات نفسها لا تتغير)
+const QM_SCALES = [0.85, 1, 1.15, 1.3, 1.5, 1.75, 2];
+const QM_SCALE_KEY = 'rafiq.mushafScale';
+function qmScale() {
+  let v;
+  try { v = Number(localStorage.getItem(QM_SCALE_KEY)); } catch (e) { v = 1; }
+  return QM_SCALES.includes(v) ? v : 1;
+}
 function qFitMushaf() {
   const pg = pgEl();
   if (!pg || !pg.classList.contains('q-mushaf')) return;
   pgFit();
+  pg.classList.remove('q-big');   // القياس دائماً على الصفحة بحجمها العادي (لا الممتدة بالخط الكبير)
   const mps = [...pg.querySelectorAll('.mp')];
   // الصفحات خارج الشاشة لا تُرسم (content-visibility)، فالقياس من الصفحة الظاهرة
   const vis = (pg.children[pgIndex()] || pg.children[qState.page || 0] || pg).querySelector('.mp') || mps[0];
@@ -464,14 +474,16 @@ function qFitMushaf() {
   }
   // عرض السطور بخط الحاسوب يتفاوت عن المطبوع: الحجم مضبوط على السطر المعتاد، والأعرض منه يُصغَّر وحده
   const W = vis.clientWidth * .985, lineH = vis.clientHeight / 15;
-  const fs = Math.min(lineH / 1.55, 20 * W / QM_REF);
+  const sc = qmScale(), big = sc > 1;
+  const fs = Math.min(lineH / 1.55, 20 * W / QM_REF) * sc;
+  pg.classList.toggle('q-big', big);
   pg.style.setProperty('--mfs', fs.toFixed(2) + 'px');
-  pg.style.setProperty('--mlh', lineH.toFixed(2) + 'px');
+  pg.style.setProperty('--mlh', (big ? fs * 2.1 : lineH * Math.min(1, sc)).toFixed(2) + 'px');
   for (const mp of mps) {
     const p = Number(mp.dataset.mp);
     [...mp.children].forEach((l, i) => {
       const w = mp._ws[i] * fs / 20;
-      l.style.fontSize = w > W ? (fs * W / w).toFixed(2) + 'px' : '';
+      l.style.fontSize = !big && w > W ? (fs * W / w).toFixed(2) + 'px' : '';
       l.classList.toggle('c', p <= 2 || (mp._ws[i] > 0 && mp._ws[i] < QM_REF * .55));   // سطر قصير في آخر سورة
     });
   }
@@ -510,8 +522,11 @@ function renderQuranRead() {
     <button class="circle-btn" data-q-back aria-label="رجوع للفهرس">›</button>
     <div class="dk-font" role="group" aria-label="أدوات القراءة">
       ${qReadModeBtn()}
-      ${readMode() === 'pages' ? '' : `<span class="q-pop-wrap"><button class="circle-btn sm q-aa" data-q-aa aria-label="حجم الخط" aria-expanded="${!!qState.aaOpen}">Aa</button>${qState.aaOpen ? `<span class="q-aa-menu" role="group" aria-label="حجم الخط">
-        <button class="circle-btn sm" data-q-font="-1" aria-label="تصغير الخط">ـأ</button><button class="circle-btn sm" data-q-font="1" aria-label="تكبير الخط">أ+</button></span>` : ''}</span>`}
+      <span class="q-pop-wrap"><button class="circle-btn sm q-aa" data-q-aa aria-label="حجم الخط" aria-expanded="${!!qState.aaOpen}">Aa</button>${qState.aaOpen ? (readMode() === 'pages'
+        ? `<span class="q-aa-menu" role="group" aria-label="حجم خط المصحف">
+        <button class="circle-btn sm" data-q-mscale="-1" aria-label="تصغير الخط">ـأ</button><button class="circle-btn sm q-mfit" data-q-mscale="0" aria-label="الصفحة كاملة في الشاشة" aria-pressed="${qmScale() === 1}">${READ_IC.pages}</button><button class="circle-btn sm" data-q-mscale="1" aria-label="تكبير الخط">أ+</button></span>`
+        : `<span class="q-aa-menu" role="group" aria-label="حجم الخط">
+        <button class="circle-btn sm" data-q-font="-1" aria-label="تصغير الخط">ـأ</button><button class="circle-btn sm" data-q-font="1" aria-label="تكبير الخط">أ+</button></span>`) : ''}</span>
       <button class="circle-btn sm q-hz" data-q-hifz aria-label="وضع الحفظ: إخفاء الآيات" aria-pressed="${!!qState.hifz}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12s3.3-6 9-6 9 6 9 6-3.3 6-9 6-9-6-9-6Z"/><circle cx="12" cy="12" r="2.6"/><path d="M4 4l16 16"/></svg></button>
       <span class="q-dl-wrap"><button class="circle-btn sm q-dl" data-q-dl aria-label="تنزيل السورة للاستماع بلا إنترنت"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11"/><path d="m7.5 10.5 4.5 4.5 4.5-4.5"/><path d="M5 19.5h14"/></svg></button></span>
       <button class="circle-btn sm q-bm" data-q-bm aria-label="علامة" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h10v16l-5-3.5L7 20z"/></svg></button>
@@ -825,6 +840,17 @@ document.addEventListener('click', e => {
       qState.sheet = qState.sheet === 'tafsir' ? null : 'tafsir'; qRedrawSheet();
       if (qState.sheet && !qTafsir) loadTafsir().then(qRedrawSheet).catch(() => toast('تعذّر تحميل التفسير — تحقق من الاتصال'));
     }
+    return;
+  }
+  const ms = t.closest('[data-q-mscale]');
+  if (ms) {
+    const d = Number(ms.dataset.qMscale), i = QM_SCALES.indexOf(qmScale());
+    const next = d === 0 ? 1 : QM_SCALES[Math.max(0, Math.min(QM_SCALES.length - 1, i + d))];
+    try { localStorage.setItem(QM_SCALE_KEY, String(next)); } catch (err) { /* لا شيء */ }
+    qFitMushaf();
+    const sec = pgEl() && pgEl().children[pgIndex()], body = sec && sec.querySelector('.dkp-body'); if (body) body.scrollTop = 0;
+    const fit = document.querySelector('.q-mfit'); if (fit) fit.setAttribute('aria-pressed', String(next === 1));
+    toast(next === 1 ? 'الصفحة كاملة في الشاشة' : `حجم الخط ${Math.round(next * 100)}٪`, 1200);
     return;
   }
   if (t.closest('[data-q-aa]')) { qState.aaOpen = !qState.aaOpen; render(); return; }
