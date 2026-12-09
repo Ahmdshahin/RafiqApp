@@ -4,7 +4,8 @@
  * - عدّاد كبير: ضغطة في أي مكان على الزر تعدّ، مع اهتزاز خفيف وحلقة تمتلئ نحو الهدف (33 / 99 / 100 / بلا حد).
  * - «تسبيح ختم الصلاة»: 33 تسبيحة ثم 33 تحميدة ثم 33 تكبيرة تنتقل تلقائياً، ثم يُعرض تمام المائة
  *   من «حصن المسلم» (الأذكار بعد الصلاة، البند 69) كما هو.
- * - مجموع اليوم لكل ذكر على هذا الجهاز، وزر لإضافة العدد إلى جدول اليوم (الاستغفار، الصلاة على النبي ﷺ، الذكر والتسبيح).
+ * - مجموع اليوم لكل ذكر على هذا الجهاز. كل تسبيحة تُضاف لبندها في جدول اليوم تلقائياً (الاستغفار، الصلاة على النبي ﷺ،
+ *   الذكر والتسبيح)، ومن أوقف التسجيل التلقائي يضيفها بزر. و«سبّحت خارج التطبيق؟» لإضافة عدد يدوياً.
  * يعتمد على: adhkar.js (loadAdhkar) و tools.js و app.js (S, render, esc, toast, todayKey, getDay, setVal, BY_ID, counts, view).
  */
 const TASBEEH_PHRASES = [
@@ -102,16 +103,21 @@ function renderTasbeeh() {
     <button class="btn-soft-row sm" data-ts-undo ${s.count ? '' : 'disabled'}>تراجع</button>
     <button class="btn-soft-row sm" data-ts-reset ${s.count || s.step ? '' : 'disabled'}>تصفير</button>
   </div>`}
-  <div id="tsSide">${tsSideHTML(s)}</div>`;
+  <div id="tsSide">${tsSideHTML(s)}</div>
+  <div id="tsSheetHost">${tsSheetHTML()}</div>`;
 }
 
 // مجموع اليوم وزر التسجيل في جدول اليوم (يُحدَّث مع كل ضغطة دون إعادة رسم الزر)
 function tsSideHTML(s) {
   const totals = TASBEEH_PHRASES.filter(p => s.totals[p.id]).map(p =>
     `<div class="ts-total"><span>${esc(p.text)}</span><b>${s.totals[p.id]}</b></div>`).join('');
-  const pendingLog = tsPendingLog(s);
+  const auto = autoLogOn();
+  const pendingLog = auto ? [] : tsPendingLog(s);
   const logBtn = pendingLog.length ? `<button class="btn-soft-row" data-ts-log>أضف إلى جدول اليوم (${pendingLog.map(x => `${x.label} ${x.n}`).join('، ')})</button>` : '';
-  return `${totals ? `<h2 class="dk-sec">مجموع اليوم</h2><div class="ts-totals">${totals}</div>` : ''}${logBtn}`;
+  const cur = tsCurrent(s), it = cur.phrase && BY_ID[cur.phrase.track];
+  const live = auto && it && visibleOn(it, todayKey()) ? '<p class="ts-live"><i></i>يُسجَّل في جدول اليوم تلقائياً</p>' : '';
+  return `${live}${totals ? `<h2 class="dk-sec">مجموع اليوم</h2><div class="ts-totals">${totals}</div>` : ''}${logBtn}
+    <button class="ts-add-out" data-ts-add-open>＋ سبّحت خارج التطبيق؟ أضف عدداً</button>`;
 }
 
 /* ---------- جدول اليوم ---------- */
@@ -150,6 +156,7 @@ function tsTap() {
   if (cur.done) return;
   s.count += 1;
   s.totals[cur.phrase.id] = (s.totals[cur.phrase.id] || 0) + 1;
+  if (autoLogOn() && addCount(todayKey(), cur.phrase.track, 1, 'المسبحة')) s.logged[cur.phrase.id] = (s.logged[cur.phrase.id] || 0) + 1;
   const reached = cur.target && s.count % cur.target === 0;
   const canVibrate = navigator.vibrate && (!navigator.userActivation || navigator.userActivation.hasBeenActive);
   if (canVibrate) navigator.vibrate(reached ? [40, 60, 40] : 12);
@@ -195,12 +202,69 @@ document.addEventListener('click', e => {
   if (tg) { Object.assign(s, { target: Number(tg.dataset.tsTarget), count: 0 }); tsSave(s); render(); return; }
   if (t.closest('[data-ts-undo]')) {
     const cur = tsCurrent(s);
-    if (s.count > 0 && cur.phrase) { s.count -= 1; s.totals[cur.phrase.id] = Math.max(0, (s.totals[cur.phrase.id] || 0) - 1); tsSave(s); render(); }
+    if (s.count > 0 && cur.phrase) {
+      const id = cur.phrase.id;
+      s.count -= 1; s.totals[id] = Math.max(0, (s.totals[id] || 0) - 1);
+      // التسبيحة المسجّلة تلقائياً تُنقص من جدول اليوم أيضاً
+      if ((s.logged[id] || 0) > s.totals[id]) { s.logged[id] = s.totals[id]; addCount(todayKey(), cur.phrase.track, -1); }
+      tsSave(s); render();
+    }
     return;
   }
   if (t.closest('[data-ts-reset]') || t.closest('[data-ts-restart]')) { Object.assign(s, { count: 0, step: 0 }); tsSave(s); render(); return; }
-  if (t.closest('[data-ts-log]')) tsLogToday();
+  if (t.closest('[data-ts-log]')) { tsLogToday(); return; }
+  // إضافة عدد من خارج التطبيق
+  if (t.closest('[data-ts-add-open]')) { tsAdd.open = true; tsAdd.track = (tsCurrent(s).phrase || TASBEEH_PHRASES[0]).track; tsAdd.n = 100; tsDrawSheet(); return; }
+  if (t.closest('[data-ts-add-close]') || t.classList.contains('ts-dim')) { tsAdd.open = false; tsDrawSheet(); return; }
+  const tr = t.closest('[data-ts-add-track]');
+  if (tr) { tsAdd.track = tr.dataset.tsAddTrack; tsDrawSheet(); return; }
+  const q = t.closest('[data-ts-add-n]');
+  if (q) { tsAdd.n = Math.max(0, Math.min(100000, (q.dataset.tsAddN.startsWith('+') || q.dataset.tsAddN.startsWith('-') ? tsAdd.n : 0) + Number(q.dataset.tsAddN))); tsDrawSheet(); return; }
+  if (t.closest('[data-ts-add-go]')) {
+    const n = tsAdd.n;
+    if (n > 0 && addCount(todayKey(), tsAdd.track, n, 'يدوي')) {
+      tsAdd.open = false; tsDrawSheet();
+      toast(`أُضيف ${n} إلى ${TRACK_LABEL[tsAdd.track]} في جدول اليوم — تقبّل الله منك`);
+    } else if (n > 0) toast('هذا البند غير مفعّل في جدول اليوم — فعّله من الإعدادات');
+  }
 });
+document.addEventListener('input', e => {
+  if (e.target.id !== 'tsAddN') return;
+  tsAdd.n = Math.max(0, Math.min(100000, parseInt(e.target.value, 10) || 0));
+  const go = document.querySelector('[data-ts-add-go]');
+  if (go) { go.textContent = tsAddGoText(); go.disabled = !tsAdd.n; }
+});
+
+/* ---------- ورقة «أضف عدداً سبّحته» ---------- */
+const tsAdd = { open: false, track: 'dhikr', n: 100 };
+const tsAddGoText = () => (tsAdd.n ? `أضف ${tsAdd.n} إلى جدول اليوم` : 'اكتب العدد');
+function tsSheetHTML() {
+  if (!tsAdd.open) return '';
+  const k = todayKey();
+  const tracks = Object.keys(TRACK_LABEL).filter(id => BY_ID[id] && visibleOn(BY_ID[id], k));
+  if (!tracks.includes(tsAdd.track) && tracks.length) tsAdd.track = tracks[0];
+  return `<div class="ts-dim"></div>
+  <div class="ts-sheet" role="dialog" aria-modal="true" aria-labelledby="tsAddT">
+    <span class="ts-grab" aria-hidden="true"></span>
+    <h3 id="tsAddT">أضف عدداً سبّحته</h3>
+    <p>يُضاف إلى ما سُجّل اليوم في جدولك</p>
+    ${tracks.length ? `<div class="ts-chips" role="group" aria-label="الذكر">${tracks.map(id => `<button class="chip${tsAdd.track === id ? ' on' : ''}" data-ts-add-track="${id}" aria-pressed="${tsAdd.track === id}">${TRACK_LABEL[id]}</button>`).join('')}</div>
+    <div class="ts-numin">
+      <button data-ts-add-n="-1" aria-label="إنقاص">−</button>
+      <input id="tsAddN" type="number" inputmode="numeric" min="0" value="${tsAdd.n || ''}" placeholder="0" aria-label="العدد">
+      <button data-ts-add-n="+1" aria-label="زيادة">+</button>
+    </div>
+    <div class="ts-quick">${[33, 100, 500, 1000].map(n => `<button data-ts-add-n="${n}">${n}</button>`).join('')}</div>
+    <button class="primary" data-ts-add-go ${tsAdd.n ? '' : 'disabled'}>${tsAddGoText()}</button>`
+    : '<p>فعّل بنود الذكر أو الاستغفار أو الصلاة على النبي ﷺ في الإعدادات أولاً.</p>'}
+    <button class="btn-ghost" data-ts-add-close>إلغاء</button>
+  </div>`;
+}
+function tsDrawSheet() {
+  let host = document.getElementById('tsSheetHost');
+  if (!host) return;
+  host.innerHTML = honorifics(tsSheetHTML());
+}
 // على الكمبيوتر: المسافة أو Enter للتسبيح
 document.addEventListener('keydown', e => {
   if (!(view === 'tools' && toolState.open === 'tasbeeh') || (e.key !== ' ' && e.key !== 'Enter')) return;
@@ -215,5 +279,5 @@ document.addEventListener('keydown', e => {
 Object.assign(TOOLS_BY_ID.tasbeeh, {
   ready: true,
   render: renderTasbeeh,
-  onRender: open => { if (open) tsFillReference(); },
+  onRender: open => { if (open) tsFillReference(); else tsAdd.open = false; },
 });

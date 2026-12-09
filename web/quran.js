@@ -542,6 +542,7 @@ function renderQuranRead() {
       <span class="qh-juz">الجزء <span id="qhJuz">${AR_NUM(qJuzOf(s, 1))}</span></span>
     </span>
   </div>
+  ${qrBadgeHTML()}
   ${qState.hifz ? qHifzBarHTML() : ''}
   ${qState.mode === 'read' && readMode() === 'pages' ? qPagesHTML() : `<div class="q-body" style="--q-fs:${fs + 5}px">
     ${s !== 1 && s !== 9 ? `<p class="q-basmala">${esc(qData.basmala)}</p>` : ''}
@@ -752,18 +753,21 @@ function qSelect(a) {
   qRedrawSheet();
 }
 function qWirdDone() {
-  const w = qWird(), pages = w.to - w.from + 1;
+  const w = qWird();
+  // صفحات الورد التي لم تُحسب تلقائياً فقط (لا تُحسب الصفحة مرتين)
+  const read = qrLoad(), fresh = [];
+  for (let p = w.from; p <= w.to; p++) if (!read.p.includes(p)) fresh.push(p);
+  const pages = fresh.length;
+  if (pages) { read.p.push(...fresh); qrSave(read); }
   let finished = false;
   qUpdate(o => {
     o.kh.page = w.to + 1;
     if (o.kh.page > 604) { o.kh.page = 1; o.kh.done = (o.kh.done || 0) + 1; finished = true; }
   });
-  if (isTargeted(BY_ID.quran)) {
-    const k = todayKey();
-    setVal(k, 'quran', (Number(getDay(k).v.quran) || 0) + pages);
-  }
+  if (isTargeted(BY_ID.quran) && pages) addCount(todayKey(), 'quran', pages, 'المصحف');
   qState.wird = null;
   toast(finished ? 'ختمت القرآن الكريم — تقبّل الله منك وجعله حجة لك'
+    : isTargeted(BY_ID.quran) && !pages ? 'صفحات الورد محسوبة في جدول اليوم — تقبّل الله منك'
     : isTargeted(BY_ID.quran) ? `أُضيفت ${pages} ${pages === 1 ? 'صفحة' : pages === 2 ? 'صفحتان' : pages <= 10 ? 'صفحات' : 'صفحة'} إلى جدول اليوم — تقبّل الله` : 'تقبّل الله منك');
   if (qState.screen === 'read') { qState.screen = 'index'; render(); window.scrollTo(0, 0); } else render();
 }
@@ -896,6 +900,47 @@ document.addEventListener('change', e => {
   if (qPlay.on) qPlayCurrent();
 });
 // حفظ موضع القراءة: أول آية ظاهرة أعلى الشاشة
+/* ---------- حساب الصفحات المقروءة تلقائياً ----------
+ * الصفحة التي يبقى عليها القارئ 20 ثانية تُحسب مقروءة، مرة واحدة في اليوم، وتُضاف لبند الورد في جدول اليوم.
+ * وضع الصفحات: الصفحة الظاهرة. وضع التمرير: صفحة الآية التي في منتصف الشاشة. لا يُحسب والتطبيق في الخلفية.
+ */
+const QR_KEY = 'rafiq.qRead', QR_SECS = 20;
+function qrLoad() {
+  try { const o = JSON.parse(localStorage.getItem(QR_KEY)); if (o && o.k === todayKey() && Array.isArray(o.p)) return o; } catch (e) { /* لا شيء */ }
+  return { k: todayKey(), p: [] };
+}
+function qrSave(o) { try { localStorage.setItem(QR_KEY, JSON.stringify(o)); } catch (e) { /* لا شيء */ } }
+const qrOn = () => autoLogOn() && isTargeted(BY_ID.quran);
+function qrBadgeHTML() {
+  if (!qrOn()) return '';
+  const n = Number(getDay(todayKey()).v.quran) || 0, t = Math.max(1, S.settings.quranTarget);
+  return `<span class="q-read${n >= t ? ' full' : ''}" id="qRead" title="يُحسب تلقائياً: الصفحة التي تبقى عليها ٢٠ ثانية">✓ قرأت اليوم ${AR_NUM(n)} من ${AR_NUM(t)}</span>`;
+}
+const qr = { page: 0, secs: 0 };
+function qrCurrentPage() {
+  if (!qOpen() || qState.screen !== 'read' || !qData) return 0;
+  if (pgEl()) return qState.mp || 0;
+  const y = innerHeight * 0.45;
+  const el = [...document.querySelectorAll('.q-body .qa')].find(x => x.getBoundingClientRect().bottom > y);
+  return el ? qPageOf(Number(el.dataset.s), Number(el.dataset.a)) : 0;
+}
+function qrTick() {
+  if (document.hidden || !qrOn()) return;
+  const p = qrCurrentPage();
+  if (p !== qr.page) { qr.page = p; qr.secs = 0; return; }
+  if (!p || ++qr.secs !== QR_SECS) return;
+  const o = qrLoad();
+  if (o.p.includes(p)) return;
+  o.p.push(p); qrSave(o);
+  addCount(todayKey(), 'quran', 1, 'المصحف');
+  const n = Number(getDay(todayKey()).v.quran) || 0, t = Math.max(1, S.settings.quranTarget);
+  const b = document.getElementById('qRead');
+  if (b) { b.outerHTML = qrBadgeHTML(); const nb = document.getElementById('qRead'); if (nb) { nb.classList.add('pop'); setTimeout(() => nb.classList.remove('pop'), 900); } }
+  if (o.p.length === 1) toast('تُحسب الصفحات التي تقرؤها في جدول اليوم تلقائياً');
+  else if (n === t) toast(`أتممت وردك اليوم: ${AR_NUM(t)} ${t === 1 ? 'صفحة' : t === 2 ? 'صفحتان' : t <= 10 ? 'صفحات' : 'صفحة'} — تقبّل الله منك`);
+}
+setInterval(qrTick, 1000);
+
 let qScrollT = 0;
 window.addEventListener('scroll', () => {
   if (!qOpen() || qState.screen !== 'read' || qScrollT) return;

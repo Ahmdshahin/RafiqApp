@@ -239,6 +239,49 @@ function setVal(k, id, val) {
   cleanup(k);
   save();
 }
+/* ---------- التسجيل التلقائي من الأدوات (المسبحة، الأذكار، المصحف) ----------
+ * العدد التلقائي يُضاف إلى ما في جدول اليوم ولا يستبدله، وما يكتبه المستخدم يدوياً يصبح عدد اليوم.
+ * مصدر كل تسجيل (المسبحة، المصحف، يدوي، ووقت الأذكار) يُحفظ على هذا الجهاز لعرضه تحت البند فقط.
+ */
+const autoLogOn = () => S.settings.autoLog !== false;
+const SRC_KEY = 'rafiq.autoSrc';
+function srcAll() { try { return JSON.parse(localStorage.getItem(SRC_KEY)) || {}; } catch (e) { return {}; } }
+function srcOf(k, id) { const o = srcAll(); return (o[k] && o[k][id]) || null; }
+function noteSrc(k, id, from, at) {
+  const o = srcAll();
+  for (const d of Object.keys(o)) if (d < addDays(todayKey(), -7)) delete o[d];   // أسبوع يكفي
+  const day = o[k] || (o[k] = {}), cur = day[id] || { s: [] };
+  if (from === null) delete day[id];
+  else {
+    if (from && !cur.s.includes(from)) cur.s.push(from);
+    if (at) cur.t = at;
+    day[id] = cur;
+  }
+  try { localStorage.setItem(SRC_KEY, JSON.stringify(o)); } catch (e) { /* لا شيء */ }
+}
+// يضيف n (قد يكون سالباً للتراجع) إلى بند عدّاد أو صفحات. يعيد true إن سُجّل.
+function addCount(k, id, n, from) {
+  const it = BY_ID[id], day = getDay(k);
+  if (!it || !n || !visibleOn(it, k)) return false;
+  const v = day.v[id];
+  if (it.type === 'counter') {
+    const next = Math.max(0, ((v && v.n) || 0) + n);
+    setVal(k, id, next ? { d: 1, n: next } : null);
+  } else if (it.type === 'pages') {
+    setVal(k, id, Math.max(0, Math.min(604, (Number(v) || 0) + n)));
+  } else return false;
+  if (n > 0) noteSrc(k, id, from);
+  return true;
+}
+// رسالة سفلية بزر (مثل «تراجع»)؛ تختفي وحدها
+function toastAction(msg, label, fn, ms = 5000) {
+  const el = $('#toast');
+  el.innerHTML = `<span>${esc(msg)}</span><button type="button" class="toast-btn">${esc(label)}</button>`;
+  el.classList.add('show', 'has-btn');
+  el.querySelector('.toast-btn').onclick = () => { el.classList.remove('show'); fn(); };
+  clearTimeout(toast._t);
+  toast._t = setTimeout(() => el.classList.remove('show'), ms);
+}
 function cleanup(k) {
   if (S.session) return; // نُبقي اليوم الفارغ ليُرفع مسحه للخادم
   const d = S.days[k];
@@ -1076,7 +1119,7 @@ function cardHTML(it, day) {
   switch (it.type) {
     case 'check':
       return `<button class="${cls}" id="card-${it.id}" data-act="check" data-id="${it.id}" aria-pressed="${done}">
-        <span class="name">${it.name}${off}</span><span class="tick">${TICK}</span></button>`;
+        <span class="name">${it.name}${off || srcSub(it, v)}</span><span class="tick">${TICK}</span></button>`;
 
     case 'prayer':
       return `<div class="${cls} prayer" id="card-${it.id}"><span class="name">${it.name}${off}</span>
@@ -1094,13 +1137,14 @@ function cardHTML(it, day) {
 
     case 'pages': {
       const n = v || 0;
-      return `<div class="${cls}" id="card-${it.id}"><span class="name">${it.name}<span class="sub">الهدف: ${S.settings.quranTarget} صفحة يومياً</span></span>${stepper(it, n, 'صفحة')}</div>`;
+      const src = srcSub(it, v);
+      return `<div class="${cls}" id="card-${it.id}"><span class="name">${it.name}${src}<span class="sub">الهدف: ${S.settings.quranTarget} صفحة يومياً</span></span>${stepper(it, n, 'صفحة', true)}</div>`;
     }
 
     case 'counter': {
       const on = !!(v && v.d);
       const n = v && v.n ? v.n : '';
-      return `<div class="${cls}" id="card-${it.id}"><span class="name">${it.name}</span>
+      return `<div class="${cls}" id="card-${it.id}"><span class="name">${it.name}${srcSub(it, v)}</span>
         <span class="counter-row">
           <input type="number" inputmode="numeric" min="0" placeholder="العدد" value="${n}" data-act="counter-n" data-id="${it.id}" aria-label="عدد ${it.name} (اختياري)">
           <button class="tick${on ? ' on' : ''}" data-act="counter" data-id="${it.id}" aria-pressed="${on}" aria-label="${it.name}">${TICK}</button>
@@ -1115,9 +1159,20 @@ function cardHTML(it, day) {
   return '';
 }
 
-function stepper(it, n, unit) {
+// مصدر التسجيل تحت البند: من المسبحة، من المصحف، يدوي، تلقائياً · الوقت
+const SRC_TEXT = { 'المسبحة': 'من المسبحة', 'المصحف': 'من المصحف', 'يدوي': 'يدوي', 'تلقائياً': 'تلقائياً' };
+function srcSub(it, v) {
+  if (!v) return '';
+  const r = srcOf(cur, it.id);
+  if (!r || !r.s || !r.s.length || (r.s.length === 1 && r.s[0] === 'يدوي')) return '';   // اليدوي وحده لا يحتاج وصفاً
+  const txt = r.s.map(x => SRC_TEXT[x] || x).join(' + ') + (r.t ? ` · ${r.t}` : '');
+  return `<span class="sub src"><i aria-hidden="true"></i>${esc(txt)}</span>`;
+}
+
+function stepper(it, n, unit, editable) {
   return `<span class="stepper">
-    <output aria-live="polite">${n}<small>${unit}</small></output>
+    ${editable ? `<label class="step-in"><input type="number" inputmode="numeric" min="0" max="604" value="${n || ''}" placeholder="0" data-act="pages-n" data-id="${it.id}" aria-label="عدد صفحات ${it.name}"><small>${unit}</small></label>`
+      : `<output aria-live="polite">${n}<small>${unit}</small></output>`}
     <span class="pill">
       <button data-act="step" data-id="${it.id}" data-delta="1" aria-label="زيادة ${it.name}">+</button>
       <button data-act="step" data-id="${it.id}" data-delta="-1" aria-label="إنقاص ${it.name}" ${n ? '' : 'disabled'}>−</button>
@@ -1801,6 +1856,8 @@ function renderSettings() {
         ${sw('data-set="ramadanAuto" aria-label="وضع رمضان تلقائياً"', st.ramadanAuto)}</label>
       <label class="check-row"><span>إخفاء النسب المئوية<small>تبقى الأشرطة وتختفي الأرقام، لمن يحب ألا تتحول عبادته إلى أرقام</small></span>
         ${sw('data-set="hidePct" aria-label="إخفاء النسب المئوية"', st.hidePct)}</label>
+      <label class="check-row"><span>التسجيل التلقائي من الأدوات<small>ما تسبّحه في المسبحة، وما تتمّه من الأذكار، وما تقرؤه في المصحف يُسجَّل في جدول اليوم وحده</small></span>
+        ${sw('data-set="autoLog" aria-label="التسجيل التلقائي من الأدوات"', st.autoLog !== false)}</label>
       <label class="check-row"><span>«تقبّل الله» عند التسجيل<small>كلمة خفيفة تظهر على البند ثم تختفي</small></span>
         ${sw('data-set="bless" aria-label="رسالة تقبل الله عند التسجيل"', st.bless !== false)}</label>
     </div>
@@ -1815,6 +1872,7 @@ function renderSettings() {
 function toast(msg, ms) {
   const el = $('#toast');
   el.textContent = msg;
+  el.classList.remove('has-btn');
   el.classList.add('show');
   clearTimeout(toast._t);
   toast._t = setTimeout(() => el.classList.remove('show'), ms || Math.max(2200, msg.length * 55));
@@ -1918,6 +1976,7 @@ document.addEventListener('click', e => {
     }
     case 'check':
       setVal(k, id, getDay(k).v[id] ? null : 1);
+      noteSrc(k, id, getDay(k).v[id] ? 'يدوي' : null);
       break;
     case 'prayer': {
       const v = el.dataset.val;
@@ -1928,11 +1987,13 @@ document.addEventListener('click', e => {
     case 'step': {
       const n = getDay(k).v[id] || 0;
       setVal(k, id, stepValue(it, n, +el.dataset.delta));
+      if (it.type === 'pages') noteSrc(k, id, getDay(k).v[id] ? 'يدوي' : null);
       break;
     }
     case 'counter': {
       const v = getDay(k).v[id];
       setVal(k, id, v && v.d ? null : { d: 1, ...(v && v.n ? { n: v.n } : {}) });
+      noteSrc(k, id, getDay(k).v[id] ? 'يدوي' : null);
       break;
     }
     case 'mode': {
@@ -2209,6 +2270,14 @@ document.addEventListener('change', e => {
   if (el.dataset.act === 'counter-n') {
     const n = Math.max(0, parseInt(el.value, 10) || 0);
     setVal(cur, el.dataset.id, n ? { d: 1, n } : null);
+    noteSrc(cur, el.dataset.id, n ? 'يدوي' : null);
+    render();
+    return;
+  }
+  if (el.dataset.act === 'pages-n') {
+    const n = Math.max(0, Math.min(604, parseInt(el.value, 10) || 0));
+    setVal(cur, el.dataset.id, n);
+    noteSrc(cur, el.dataset.id, n ? 'يدوي' : null);
     render();
     return;
   }

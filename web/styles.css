@@ -287,6 +287,14 @@ button.card:active { background: var(--fill); }
 .stepper { display: flex; align-items: center; gap: 10px; flex: none; }
 .stepper output { min-width: 44px; text-align: center; font-weight: 600; font-size: 16px; line-height: 1.1; }
 .stepper output small { display: block; font-size: 11px; color: var(--muted); font-weight: 400; }
+.step-in { display: flex; flex-direction: column; align-items: center; gap: 1px; cursor: text; }
+.step-in input { width: 56px; height: 34px; padding: 2px 4px; border: 0; border-radius: 9px; background: var(--fill); color: var(--text);
+  text-align: center; font: inherit; font-weight: 600; font-size: 16px; -moz-appearance: textfield; }
+.step-in input::-webkit-outer-spin-button, .step-in input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.step-in input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+.step-in small { font-size: 11px; color: var(--muted); }
+.card .sub.src { display: flex; align-items: center; gap: 5px; color: var(--good); font-size: 12px; font-weight: 600; }
+.card .sub.src i { width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex: none; }
 .stepper .pill { display: flex; background: var(--fill); border-radius: 9px; overflow: hidden; }
 .stepper .pill button {
   width: 44px; height: 32px; border: 0; background: transparent; font-size: 20px; line-height: 1; color: var(--text);
@@ -442,6 +450,8 @@ html[dir="ltr"] .switch input:checked + i::after { transform: translateX(20px); 
   opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s; max-width: calc(100% - 32px);
 }
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
+.toast.has-btn { display: flex; align-items: center; gap: 14px; pointer-events: auto; text-align: start; }
+.toast-btn { border: 0; background: none; padding: 4px 2px; font: inherit; font-weight: 700; color: var(--accent); cursor: pointer; white-space: nowrap; }
 
 @media (max-width: 380px) {
   .large-title, .page-title { font-size: 30px; }
@@ -1657,6 +1667,42 @@ html[dir="ltr"] .sec-switch.part::after { transform: translateX(10px); }
 .ts-finish .ts-ref { color: var(--on-hero); font-size: 19px; margin: 4px 0; }
 .ts-finish .primary { background: var(--accent); color: var(--on-accent); }
 .ts-totals { background: var(--cell); border-radius: 20px; overflow: hidden; }
+/* المصحف: عدّاد الصفحات المقروءة اليوم */
+.q-read { display: flex; width: max-content; margin: -4px 0 8px auto; align-items: center; gap: 4px; padding: 2px 9px; border-radius: 99px; font-size: 11.5px; font-weight: 600;
+  background: color-mix(in srgb, var(--good) 12%, transparent); color: var(--good); white-space: nowrap; transition: transform .25s; }
+.q-read.full { background: var(--good); color: #fff; }
+.q-read.pop { transform: scale(1.12); }
+/* الأذكار: ختم التسجيل التلقائي */
+.dk-finish .dk-stamp { opacity: 1; justify-self: center; }
+.dk-stamp { display: inline-flex; align-self: center; align-items: center; gap: 6px; margin-top: 8px; padding: 6px 14px; border-radius: 99px; background: var(--good); color: #fff; font-size: 13px; font-weight: 600; }
+.dk-alt { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px; margin-top: 10px; }
+.dk-alt small { color: var(--on-hero); opacity: .75; font-size: 12.5px; }
+.dk-alt .btn-soft { min-height: 34px; padding: 4px 14px; border-radius: 99px; font-size: 13px; }
+/* التسجيل التلقائي وإضافة عدد من خارج التطبيق */
+.ts-live { display: flex; align-items: center; gap: 8px; width: max-content; max-width: 100%; margin: 14px auto 0; padding: 6px 12px; border-radius: 99px;
+  background: color-mix(in srgb, var(--good) 12%, transparent); color: var(--good); font-size: 12.5px; font-weight: 600; }
+.ts-live i { width: 7px; height: 7px; border-radius: 50%; background: currentColor; flex: none; }
+.ts-add-out { display: block; width: 100%; margin-top: 12px; min-height: 48px; padding: 10px; border-radius: 14px; cursor: pointer;
+  border: 1.5px dashed color-mix(in srgb, var(--tint) 45%, transparent); background: none; color: var(--tint); font: inherit; font-size: 14.5px; font-weight: 600; }
+.ts-dim { position: fixed; inset: 0; z-index: 60; background: rgba(0, 0, 0, .35); animation: tsFade .2s ease; }
+.ts-sheet { position: fixed; z-index: 61; left: 0; right: 0; bottom: 0; max-width: 560px; margin: 0 auto; padding: 10px 18px calc(18px + env(safe-area-inset-bottom));
+  background: var(--cell); border-radius: 22px 22px 0 0; box-shadow: 0 -8px 30px rgba(0, 0, 0, .18); animation: tsUp .25s cubic-bezier(.2, .8, .2, 1); }
+.ts-grab { display: block; width: 38px; height: 5px; border-radius: 3px; background: var(--fill); margin: 0 auto 12px; }
+.ts-sheet h3 { margin: 0 0 2px; font-family: var(--font-display); font-size: 19px; }
+.ts-sheet p { margin: 0 0 12px; font-size: 13px; color: var(--muted); }
+.ts-sheet .ts-chips { margin: 0 -18px; padding-inline: 18px; }
+.ts-sheet .ts-chips .chip { font-family: var(--font-ui); font-size: 14px; font-weight: 600; }
+.ts-numin { display: flex; align-items: center; gap: 10px; margin: 4px 0 10px; padding: 6px; border-radius: 16px; background: var(--fill); }
+.ts-numin input { flex: 1; min-width: 0; height: 52px; border: 0; background: none; text-align: center; font-family: var(--font-display); font-size: 32px; font-weight: 600; color: var(--tint); }
+.ts-numin input:focus { outline: none; }
+.ts-numin button { width: 48px; height: 48px; flex: none; border: 0; border-radius: 12px; background: var(--cell); color: var(--tint); font-size: 22px; cursor: pointer; }
+.ts-quick { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 14px; }
+.ts-quick button { min-height: 40px; border: 0; border-radius: 10px; background: var(--fill); color: var(--text); font: inherit; font-weight: 600; cursor: pointer; }
+.ts-sheet .primary { width: 100%; }
+.ts-sheet .btn-ghost { width: 100%; margin-top: 4px; }
+@keyframes tsUp { from { transform: translateY(100%); } }
+@keyframes tsFade { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .ts-sheet, .ts-dim { animation: none; } }
 .ts-total { position: relative; display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 16px; }
 .ts-total + .ts-total::before { content: ""; position: absolute; top: 0; inset-inline: 16px 0; height: .5px; background: var(--sep); }
 .ts-total span { font-family: var(--font-dhikr); font-weight: 700; font-size: 17px; }

@@ -120,6 +120,46 @@ function suggestedPrayer() {
   return passed.length ? passed[passed.length - 1] : null;
 }
 
+/* ---------- التسجيل التلقائي عند الإتمام ----------
+ * عند إتمام آخر ذكر تُسجَّل الأذكار وحدها في جدول اليوم، مع «تراجع». أذكار بعد الصلاة تُسجَّل لآخر فريضة دخل وقتها
+ * ولم تُسجَّل، ويمكن نقلها لصلاة أخرى من شريط الإتمام.
+ */
+const dkAuto = {};   // { [cat.id]: { k, id, undone } } — ما سُجّل تلقائياً في هذه الجلسة
+const afterPid = id => Object.keys(AFTER_IDS).find(p => AFTER_IDS[p] === id);
+function dkAutoLog(cat) {
+  if (!autoLogOn() || cat.ref || !cat.track) return;
+  const k = trackDay(cat), prev = dkAuto[cat.id];
+  if (prev && prev.k === k) return;   // سُجّلت (أو تراجع عنها المستخدم) في هذه المرة
+  let id = null;
+  if (cat.track === 'after') {
+    const tl = prayerTimeline(k);
+    const passed = PRAYERS.filter(pid => tl.state[pid] === 'past' || tl.state[pid] === 'now').reverse();
+    const pid = passed.find(p => trackable(AFTER_IDS[p], k));
+    id = pid ? AFTER_IDS[pid] : null;
+  } else if (trackable(cat.track, k)) id = cat.track;
+  if (!id) return;
+  setVal(k, id, 1);
+  noteSrc(k, id, 'تلقائياً', FMT_TIME.format(new Date()));
+  dkAuto[cat.id] = { k, id };
+  toastAction(cat.track === 'after' ? `سُجّلت أذكار بعد ${PRAYER_NAME[afterPid(id)]} — تقبّل الله منك` : 'سُجّلت في جدول اليوم — تقبّل الله منك', 'تراجع', () => {
+    const r = dkAuto[cat.id];
+    if (!r) return;
+    setVal(r.k, r.id, null); noteSrc(r.k, r.id, null); r.undone = true;
+    const fin = document.getElementById('dkFinish'); if (fin) fin.innerHTML = finishHTML(cat, true);
+  });
+}
+// شريط الإتمام بعد التسجيل التلقائي: ختم «سُجّلت» وتغيير الصلاة لأذكار بعد الصلاة
+function dkAutoStamp(cat) {
+  const r = dkAuto[cat.id];
+  if (!r || r.undone || r.k !== trackDay(cat) || !BY_ID[r.id] || !isDone(BY_ID[r.id], getDay(r.k).v[r.id])) return '';
+  if (cat.track !== 'after') return `<div class="dk-finish"><b>ما شاء الله، أتممت ${cat.title}</b><span>تقبّل الله منك.</span>
+    <span class="dk-stamp">✓ سُجّلت في جدول اليوم</span></div>`;
+  const alts = PRAYERS.filter(p => AFTER_IDS[p] !== r.id && trackable(AFTER_IDS[p], r.k));
+  return `<div class="dk-finish"><b>تقبّل الله منك</b><span>أتممت أذكار بعد الصلاة.</span>
+    <span class="dk-stamp">✓ سُجّلت لصلاة ${PRAYER_NAME[afterPid(r.id)]}</span>
+    ${alts.length ? `<div class="dk-alt"><small>ليست ${PRAYER_NAME[afterPid(r.id)]}؟</small>${alts.map(p => `<button class="btn-soft" data-adhkar-move="${AFTER_IDS[p]}">${PRAYER_NAME[p]}</button>`).join('')}</div>` : ''}</div>`;
+}
+
 /* ---------- الحالة ---------- */
 const adhkarState = { cat: null, loadError: false, page: 0 };
 
@@ -313,6 +353,8 @@ function adhkarCardHTML(cat, it, left) {
 // شريط الإتمام: للأذكار المتتبَّعة زر تسجيل في جدول اليوم
 function finishHTML(cat, complete) {
   if (!complete || cat.ref) return '';
+  const stamp = dkAutoStamp(cat);
+  if (stamp) return stamp;
   if (cat.track === 'after') {
     const k = todayKey(), sug = suggestedPrayer();
     const opts = PRAYERS.filter(pid => trackable(AFTER_IDS[pid], k));
@@ -334,6 +376,7 @@ function updateCatProgress(cat) {
   const bar = document.getElementById('dkBar'), cnt = document.getElementById('dkCount'), fin = document.getElementById('dkFinish');
   if (bar) bar.style.width = `${all.length ? Math.round(done / all.length * 100) : 0}%`;
   if (cnt) cnt.textContent = `${done} / ${all.length}`;
+  if (all.length && done === all.length) dkAutoLog(cat);
   if (fin) fin.innerHTML = finishHTML(cat, done === all.length);
 }
 
@@ -405,6 +448,18 @@ document.addEventListener('click', e => {
   }
   const all = t.closest('[data-dk-all]');
   if (all) { e.stopPropagation(); setRemaining(cat, Number(all.dataset.dkAll), 0); return; }
+  const move = t.closest('[data-adhkar-move]');
+  if (move) {
+    const r = dkAuto[cat.id];
+    if (r && !r.undone && trackable(move.dataset.adhkarMove, r.k)) {
+      setVal(r.k, r.id, null); noteSrc(r.k, r.id, null);
+      r.id = move.dataset.adhkarMove;
+      setVal(r.k, r.id, 1); noteSrc(r.k, r.id, 'تلقائياً', FMT_TIME.format(new Date()));
+      toast(`نُقلت إلى أذكار بعد ${PRAYER_NAME[afterPid(r.id)]}`);
+    }
+    updateCatProgress(cat);
+    return;
+  }
   const track = t.closest('[data-adhkar-track]');
   if (track) {
     const id = track.dataset.adhkarTrack, k = cat.track === 'sleep' ? trackDay(cat) : todayKey();
