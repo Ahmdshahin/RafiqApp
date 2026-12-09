@@ -375,7 +375,8 @@ function qMushafLineHTML(L) {
     const toks = qTok(s, a);
     const cls = `qa${qState.s === s && qState.sel === a ? ' sel' : ''}${qPlay.on && qPlay.s === s && qPlay.a === a && !qPlay.basmala ? ' playing' : ''}`;
     for (let k = w0; k <= w1; k++) {
-      h += `<span class="${cls}" data-s="${s}" data-a="${a}"${k === 0 ? ' role="button" tabindex="0"' : ''}>${k < toks.length ? esc(toks[k]) : `<i class="qn">${AR_NUM(a)}</i>`}</span>`;
+      // مسافة بعد كل كلمة: يتجاهلها ترتيب السطر المطبوع (flex)، وتلزم حين ينساب النص فقرةً في الخط الكبير
+      h += `<span class="${cls}" data-s="${s}" data-a="${a}"${k === 0 ? ' role="button" tabindex="0"' : ''}>${k < toks.length ? esc(toks[k]) : `<i class="qn">${AR_NUM(a)}</i>`}</span> `;
     }
   }
   return `<div class="ml">${h}</div>`;
