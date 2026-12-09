@@ -10,6 +10,8 @@ const TOOL_ICONS = {
   dua: '<path d="M7 21v-3.5L4.5 14V8.5a1.4 1.4 0 0 1 2.8 0V12"/><path d="M17 21v-3.5l2.5-3.5V8.5a1.4 1.4 0 0 0-2.8 0V12"/><path d="M7.3 12 10 5.6a1.3 1.3 0 0 1 2.4 1L11 12"/><path d="M16.7 12 14 5.6"/>',
   quran: '<path d="M12 6.5C10 5 7 4.5 4 5v14c3-.5 6 0 8 1.5 2-1.5 5-2 8-1.5V5c-3-.5-6 0-8 1.5Z"/><path d="M12 6.5v14"/>',
   // سجادة صلاة بمحراب
+  // مذياع
+  radio: '<rect x="3.5" y="9" width="17" height="11" rx="2.5"/><path d="M7 9 16.5 4"/><circle cx="15.5" cy="14.5" r="2.5"/><path d="M7 13h3M7 16.5h3"/>',
   nawafil: '<path d="M6 21V8.5a6 6 0 0 1 12 0V21z"/><path d="M9.5 21v-7a2.5 2.5 0 0 1 5 0v7"/><path d="M4 21h16"/>',
   tasbeeh: '<circle cx="12" cy="9.5" r="5.5"/><path d="M12 15v3"/><circle cx="12" cy="20" r="1.4"/><circle cx="12" cy="4" r=".6" fill="currentColor"/>',
   qibla: '<circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5z"/>',
@@ -32,6 +34,7 @@ const TOOL_GROUPS = [
     { id: 'quran', name: 'القرآن الكريم' },
     { id: 'tasbeeh', name: 'المسبحة' },
     { id: 'nawafil', name: 'النوافل' },
+    { id: 'radio', name: 'إذاعات القرآن' },
   ]},
   { name: 'الصلاة والمكان', tools: [
     { id: 'qibla', name: 'القبلة' },
@@ -60,7 +63,7 @@ const TOOLS_BY_ID = Object.fromEntries(TOOL_GROUPS.flatMap(g => g.tools).map(t =
 const toolState = { open: null };
 // عدد مرات فتح كل أداة على هذا الجهاز: يرتّب اختصارات «أدواتك» في شاشة اليوم
 const TOOL_USE_KEY = 'rafiq.toolUse';
-const TOOL_DEFAULT_ORDER = ['adhkar', 'quran', 'tasbeeh', 'qibla', 'dua', 'times', 'nawafil', 'ruqyah', 'mosque', 'nawawi', 'names', 'library', 'hijri', 'zakat'];
+const TOOL_DEFAULT_ORDER = ['adhkar', 'quran', 'tasbeeh', 'qibla', 'dua', 'times', 'nawafil', 'radio', 'ruqyah', 'mosque', 'nawawi', 'names', 'library', 'hijri', 'zakat'];
 function toolUse() { try { return JSON.parse(localStorage.getItem(TOOL_USE_KEY)) || {}; } catch (e) { return {}; } }
 function topTools(n) {
   const use = toolUse();
@@ -106,7 +109,8 @@ const TOOL_DESC = {
   dua: 'أدعية من القرآن والسنة',
   quran: 'المصحف كاملاً، وتابع وردك',
   tasbeeh: 'عدّاد للتسبيح والاستغفار',
-  nawafil: 'الرواتب والضحى وقيام الليل والوتر: أوقاتها وفضلها',
+  radio: 'إذاعات الدول العربية وإذاعات القرّاء',
+  nawafil: 'الرواتب والضحى وقيام الليل والوتر',
   mosque: 'المساجد القريبة منك',
   ruqyah: 'آيات وأدعية الرقية من القرآن والسنة',
   library: 'سيرة النبي ﷺ وقصص الصحابة',
@@ -194,11 +198,7 @@ function renderTools() {
   </button>
 
   <section class="tools-group"><h2>العبادة اليومية</h2>
-    <div class="tl-quad">${card('adhkar')}${card('dua')}${card('quran')}${card('tasbeeh')}</div>
-    <button class="tl-wide tl-nf" data-tool="nawafil" aria-label="${ariaOf(T.nawafil)}">
-      <span class="tl-ic lg">${toolIcon('nawafil')}</span>
-      <span class="tl-wide-text">${soonTag(T.nawafil)}<b>النوافل</b><small>${TOOL_DESC.nawafil}</small></span>
-    </button>
+    <div class="tl-quad">${card('adhkar')}${card('dua')}${card('quran')}${card('tasbeeh')}${card('nawafil')}${card('radio', `<span id="tlRadioNow">${typeof rdNowText === 'function' ? esc(rdNowText()) : TOOL_DESC.radio}</span>`)}</div>
   </section>
 
   <section class="tools-group"><h2>الصلاة والمكان</h2>

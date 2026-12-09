@@ -116,6 +116,7 @@ function qAudioEl() {
   return a;
 }
 function qStart(s, a) {
+  if (typeof rdStop === 'function') rdStop();   // لا تلاوتان معاً: توقف الإذاعة
   qPlay.on = true; qPlay.paused = false; qPlay.s = s; qPlay.a = a;
   qPlay.basmala = a === 1 && s !== 1 && s !== 9;     // البسملة قبل أول السورة (تسجيل بسملة الفاتحة)
   qPlayCurrent();
