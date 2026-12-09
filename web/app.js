@@ -96,13 +96,7 @@ const PRAYER_OPTS = [
 /* ============================================================
  * التواريخ (مفاتيح محلية YYYY-MM-DD، والأسبوع من السبت للجمعة)
  * ============================================================ */
-const pad = n => String(n).padStart(2, '0');
-const keyOf = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-const dateOf = k => { const [y, m, d] = k.split('-').map(Number); return new Date(y, m - 1, d); };
-const addDays = (k, n) => { const d = dateOf(k); d.setDate(d.getDate() + n); return keyOf(d); };
-const todayKey = () => keyOf(new Date());
-const weekStart = k => addDays(k, -((dateOf(k).getDay() + 1) % 7));
-const weekDays = ws => Array.from({ length: 7 }, (_, i) => addDays(ws, i));
+// دوال مفاتيح الأيام والفترات في core/dates.js
 
 function makeFmt(locale, opts) {
   try { return new Intl.DateTimeFormat(locale, opts); } catch (e) { return null; }
@@ -291,173 +285,36 @@ function cleanup(k) {
 /* ============================================================
  * قواعد الحساب
  * ============================================================ */
-const isTargeted = it => it.good || S.settings.targets[it.id] !== false;
-const isRamadan = k => !!S.settings.ramadanAuto && hijriMonth(k) === 9;
-const isFemale = () => S.settings.gender === 'female';
-// أيام العذر لا تُطبَّق إلا على حسابات الإناث
-const hasExcuse = day => isFemale() && !!day.excuse;
-const applicable = (it, day) => !(hasExcuse(day) && it.ex) && !(day.travel && it.tr);
-const visibleOn = (it, k) => (!it.ram || isRamadan(k)) && isTargeted(it);
-// هل يدخل البند في نسبة هذا اليوم؟
-const counts = (it, k, day) => !it.good && visibleOn(it, k) && applicable(it, day);
+// القواعد والمقاييس في core/scoring.js — هنا أغلفة رفيعة تمرّر لها حالة الحساب الحالية
+const CATALOG = { DAILY, BY_ID, SECTIONS, PRAYERS };
+// يُقرأ S عند كل استدعاء (يتبدّل عند تغيير الحساب)
+const scoringCtx = () => ({ settings: S.settings, startDate: S.startDate, today: todayKey(), getDay, hijriMonth, catalog: CATALOG });
+const isTargeted = it => Scoring.isTargeted(scoringCtx(), it);
+const isRamadan = k => Scoring.isRamadan(scoringCtx(), k);
+const isFemale = () => Scoring.isFemale(scoringCtx());
+const hasExcuse = day => Scoring.hasExcuse(scoringCtx(), day);
+const applicable = (it, day) => Scoring.applicable(scoringCtx(), it, day);
+const visibleOn = (it, k) => Scoring.visibleOn(scoringCtx(), it, k);
+const counts = (it, k, day) => Scoring.counts(scoringCtx(), it, k, day);
+const isDone = (it, v) => Scoring.isDone(scoringCtx(), it, v);
+const dayProgress = k => Scoring.dayProgress(scoringCtx(), k);
+const inRange = k => Scoring.inRange(scoringCtx(), k);
+const activeKeys = keys => Scoring.activeKeys(scoringCtx(), keys);
+const itemRate = (it, keys) => Scoring.itemRate(scoringCtx(), it, keys);
+const overallRate = keys => Scoring.overallRate(scoringCtx(), keys);
+const prayerStats = keys => Scoring.prayerStats(scoringCtx(), keys);
+const sumTimes = (id, keys) => Scoring.sumTimes(scoringCtx(), id, keys);
+const quranStats = keys => Scoring.quranStats(scoringCtx(), keys);
+const loggedDays = keys => Scoring.loggedDays(scoringCtx(), keys);
+const sectionRates = keys => Scoring.sectionRates(scoringCtx(), keys);
+const weekdayRates = keys => Scoring.weekdayRates(scoringCtx(), keys);
 
-function isDone(it, v) {
-  if (!v) return false;
-  switch (it.type) {
-    case 'count': return v >= (it.full || it.min);   // full: عدد الإكمال إن زاد عن أقل ما يُسجَّل
-    case 'pages': return v >= Math.max(1, S.settings.quranTarget);
-    case 'counter': return !!v.d;
-    case 'times': return v > 0;
-    default: return true;
-  }
-}
-
-function dayProgress(k) {
-  const day = getDay(k);
-  let done = 0, total = 0;
-  for (const it of DAILY) {
-    if (!counts(it, k, day)) continue;
-    total++;
-    if (isDone(it, day.v[it.id])) done++;
-  }
-  return { done, total };
-}
-
-const inRange = k => k >= S.startDate && k <= todayKey();
-
-/* ---------- الفترات: يوم / أسبوع / شهر (ميلادي) ----------
- * الفترة تُمثَّل بتاريخ بدايتها فقط، والبقية تُحسب منه — فيسهل لاحقاً إضافة الشهر الهجري.
- */
+/* ---------- الفترات: يوم / أسبوع / شهر (ميلادي) — أسماء العرض؛ الحساب في core/dates.js ---------- */
 const PERIODS = {
   day: { name: 'يوم', prevName: 'اليوم السابق', thisName: 'هذا اليوم', current: 'اليوم', history: 7 },
   week: { name: 'أسبوع', prevName: 'الأسبوع السابق', thisName: 'هذا الأسبوع', current: 'الأسبوع الحالي', history: 4 },
   month: { name: 'شهر', prevName: 'الشهر السابق', thisName: 'هذا الشهر', current: 'الشهر الحالي', history: 6 },
 };
-function periodStart(kind, k) {
-  if (kind === 'week') return weekStart(k);
-  if (kind === 'month') return k.slice(0, 8) + '01';
-  return k;
-}
-function periodEnd(kind, s) {
-  if (kind === 'week') return addDays(s, 6);
-  if (kind === 'month') { const d = dateOf(s); return keyOf(new Date(d.getFullYear(), d.getMonth() + 1, 0)); }
-  return s;
-}
-function shiftPeriod(kind, s, n) {
-  if (kind === 'week') return addDays(s, 7 * n);
-  if (kind === 'month') { const d = dateOf(s); return keyOf(new Date(d.getFullYear(), d.getMonth() + n, 1)); }
-  return addDays(s, n);
-}
-function periodKeys(kind, s) {
-  const out = [], e = periodEnd(kind, s);
-  for (let k = s; k <= e; k = addDays(k, 1)) out.push(k);
-  return out;
-}
-// أيام الفترة المسجَّلة فعلاً في الحساب (بعد تاريخ البداية وحتى اليوم)
-const activeKeys = keys => keys.filter(inRange);
-
-/* ---------- المقاييس — كلها تأخذ قائمة أيام ---------- */
-function itemRate(it, keys) {
-  let d = 0, t = 0;
-  for (const k of keys) {
-    if (!inRange(k)) continue;
-    const day = getDay(k);
-    if (!counts(it, k, day)) continue;
-    t++;
-    if (isDone(it, day.v[it.id])) d++;
-  }
-  return t ? d / t : null;
-}
-
-function overallRate(keys) {
-  let d = 0, t = 0;
-  for (const k of keys) {
-    if (!inRange(k)) continue;
-    const p = dayProgress(k);
-    d += p.done; t += p.total;
-  }
-  return t ? d / t : null;
-}
-
-function prayerStats(keys) {
-  let app = 0, performed = 0, mosque = 0, qada = 0;
-  const per = Object.fromEntries(PRAYERS.map(pid => [pid, { d: 0, t: 0 }]));
-  for (const k of keys) {
-    if (!inRange(k)) continue;
-    const day = getDay(k);
-    for (const pid of PRAYERS) {
-      const it = BY_ID[pid];
-      if (!counts(it, k, day)) continue;
-      app++; per[pid].t++;
-      const v = day.v[pid];
-      if (!v) continue;
-      performed++; per[pid].d++;
-      if (v === 'first' || v === 'jamaa') mosque++;
-      if (v === 'qada') qada++;
-    }
-  }
-  return {
-    commit: app ? performed / app : null,
-    mosque: performed ? mosque / performed : null,
-    qada, performed, app,
-    per: Object.fromEntries(PRAYERS.map(pid => [pid, per[pid].t ? per[pid].d / per[pid].t : null])),
-  };
-}
-
-function sumTimes(id, keys) {
-  let n = 0;
-  for (const k of keys) {
-    if (!inRange(k)) continue;
-    const v = getDay(k).v[id];
-    if (typeof v === 'number') n += v;
-    else if (v) n += 1;
-  }
-  return n;
-}
-
-function quranStats(keys) {
-  const it = BY_ID.quran;
-  let pages = 0, days = 0;
-  for (const k of keys) {
-    if (!inRange(k)) continue;
-    const day = getDay(k);
-    pages += day.v.quran || 0;
-    if (counts(it, k, day)) days++;
-  }
-  const goal = days * Math.max(1, S.settings.quranTarget);
-  return { pages, goal, rate: goal ? Math.min(1, pages / goal) : null };
-}
-
-// أيام فيها أي تسجيل
-const loggedDays = keys => activeKeys(keys).filter(k => Object.keys(getDay(k).v || {}).length).length;
-
-// التزام كل قسم من أقسام اليوم (الفجر، الضحى، ...)
-function sectionRates(keys) {
-  return SECTIONS.filter(s => !s.good).map(sec => {
-    let d = 0, t = 0;
-    for (const k of keys) {
-      if (!inRange(k)) continue;
-      const day = getDay(k);
-      for (const it of sec.items) {
-        if (!counts(it, k, day)) continue;
-        t++;
-        if (isDone(it, day.v[it.id])) d++;
-      }
-    }
-    return { sec, rate: t ? d / t : null };
-  }).filter(x => x.rate !== null);
-}
-
-// متوسط الالتزام حسب يوم الأسبوع (للشهر): أفضل يوم وأضعفه
-function weekdayRates(keys) {
-  const acc = Array.from({ length: 7 }, () => ({ d: 0, t: 0 }));
-  for (const k of activeKeys(keys)) {
-    const p = dayProgress(k);
-    const w = dateOf(k).getDay();
-    acc[w].d += p.done; acc[w].t += p.total;
-  }
-  return acc.map((a, w) => ({ w, rate: a.t ? a.d / a.t : null })).filter(x => x.rate !== null);
-}
 
 /* ============================================================
  * الحالة والعرض
