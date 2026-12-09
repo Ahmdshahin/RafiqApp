@@ -58,7 +58,18 @@ const TOOLS_BY_ID = Object.fromEntries(TOOL_GROUPS.flatMap(g => g.tools).map(t =
  * (مثلاً لتشغيل الحساسات وإيقافها). الضغط على أي تبويب يُغلق الأداة المفتوحة.
  */
 const toolState = { open: null };
+// عدد مرات فتح كل أداة على هذا الجهاز: يرتّب اختصارات «أدواتك» في شاشة اليوم
+const TOOL_USE_KEY = 'rafiq.toolUse';
+const TOOL_DEFAULT_ORDER = ['adhkar', 'quran', 'tasbeeh', 'qibla', 'dua', 'times', 'nawafil', 'ruqyah', 'mosque', 'nawawi', 'names', 'library', 'hijri', 'zakat'];
+function toolUse() { try { return JSON.parse(localStorage.getItem(TOOL_USE_KEY)) || {}; } catch (e) { return {}; } }
+function topTools(n) {
+  const use = toolUse();
+  return TOOL_DEFAULT_ORDER.filter(id => TOOLS_BY_ID[id] && TOOLS_BY_ID[id].ready)
+    .sort((a, b) => (use[b] || 0) - (use[a] || 0) || TOOL_DEFAULT_ORDER.indexOf(a) - TOOL_DEFAULT_ORDER.indexOf(b))
+    .slice(0, n);
+}
 function openTool(id) {
+  try { const u = toolUse(); u[id] = (u[id] || 0) + 1; localStorage.setItem(TOOL_USE_KEY, JSON.stringify(u)); } catch (e) { /* لا شيء */ }
   toolState.open = id;
   render();
   window.scrollTo(0, 0);

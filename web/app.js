@@ -871,8 +871,6 @@ function renderToday() {
   const rel = k === t ? 'اليوم' : k === addDays(t, -1) ? 'أمس' : '';
   const ram = isRamadan(k);
 
-  const afterItems = DAILY.filter(i => i.after && visibleOn(i, k) && applicable(i, day));
-  const allAfter = afterItems.length > 0 && afterItems.every(i => day.v[i.id]);
 
   let modeNote = '';
   if (hasExcuse(day)) modeNote = 'أيام العذر: الصلوات والسنن وأذكارها خارج النسبة اليوم، ولا يُحسب ذلك تقصيراً.';
@@ -963,14 +961,17 @@ function renderToday() {
       </div>
     </div>
 
-    <div class="modes">
-      ${isFemale() ? `<button class="chip" data-act="mode" data-mode="excuse" aria-pressed="${!!day.excuse}">أيام العذر</button>` : ''}
-      <button class="chip" data-act="mode" data-mode="travel" aria-pressed="${!!day.travel}">مسافر</button>
-      ${ram ? '<span class="chip static">رمضان</span>' : ''}
+    <div class="quick-head"><span>أدواتك</span><small>حسب استخدامك</small></div>
+    <div class="quick" role="group" aria-label="أدواتك وأوضاع اليوم">${(() => {
+      const excuse = isFemale() ? `<button class="qk mode" data-act="mode" data-mode="excuse" aria-pressed="${!!day.excuse}">أيام العذر</button>` : '';
+      const travel = `<button class="qk mode" data-act="mode" data-mode="travel" aria-pressed="${!!day.travel}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 13.5 21 6l-4.5 15-4-6.5z"/><path d="m12.5 14.5 8.5-8.5"/></svg><span>مسافر</span></button>`;
+      const tools = typeof topTools === 'function' ? topTools(6).map(id => `<button class="qk" data-act="quick-tool" data-val="${id}">${toolIcon(id)}<span>${TOOLS_BY_ID[id].name.replace('القرآن الكريم', 'القرآن').replace('مواقيت الصلاة', 'المواقيت')}</span></button>`).join('') : '';
+      // الوضع المفعّل أول الشريط ليُرى دون سحب، وغير المفعّل آخره
+      const on = (day.excuse ? excuse : '') + (day.travel ? travel : ''), off = (day.excuse ? '' : excuse) + (day.travel ? '' : travel);
+      return on + (ram ? '<span class="qk static">رمضان</span>' : '') + tools + off;
+    })()}
     </div>
     ${modeNote ? `<p class="mode-note">${modeNote}</p>` : ''}
-    ${afterItems.length ? `<button class="bulk" data-act="bulk-after" aria-pressed="${allAfter}">
-      ${allAfter ? '✓ أتممت أذكار بعد الصلوات' : 'أتممت أذكار بعد الصلوات — تأشير الكل'}</button>` : ''}
   </header>
   ${weeklyHTML(k)}${intentHTML(k)}
   ${sections}
@@ -2082,6 +2083,10 @@ document.addEventListener('click', e => {
         render();
         toast('أعدنا إرسال الرمز');
       });
+      return;
+    case 'quick-tool':
+      view = 'tools';
+      openTool(el.dataset.val);
       return;
     case 'reauth':
       Object.assign(authState, { reauth: true, mode: 'signin', tab: 'email', step: 'form', error: '', busy: '', email: (S.session && S.session.user.email) || authState.email });
