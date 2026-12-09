@@ -1667,11 +1667,6 @@ html[dir="ltr"] .sec-switch.part::after { transform: translateX(10px); }
 .ts-finish .ts-ref { color: var(--on-hero); font-size: 19px; margin: 4px 0; }
 .ts-finish .primary { background: var(--accent); color: var(--on-accent); }
 .ts-totals { background: var(--cell); border-radius: 20px; overflow: hidden; }
-/* المصحف: عدّاد الصفحات المقروءة اليوم */
-.q-read { display: flex; width: max-content; margin: -4px 0 8px auto; align-items: center; gap: 4px; padding: 2px 9px; border-radius: 99px; font-size: 11.5px; font-weight: 600;
-  background: color-mix(in srgb, var(--good) 12%, transparent); color: var(--good); white-space: nowrap; transition: transform .25s; }
-.q-read.full { background: var(--good); color: #fff; }
-.q-read.pop { transform: scale(1.12); }
 /* الأذكار: ختم التسجيل التلقائي */
 .dk-finish .dk-stamp { opacity: 1; justify-self: center; }
 .dk-stamp { display: inline-flex; align-self: center; align-items: center; gap: 6px; margin-top: 8px; padding: 6px 14px; border-radius: 99px; background: var(--good); color: #fff; font-size: 13px; font-weight: 600; }
@@ -2438,3 +2433,38 @@ html[dir="ltr"] .sec-switch.part::after { transform: translateX(10px); }
 .qh-side { flex: none; display: flex; align-items: center; gap: 8px; }
 .qh-side small { font-size: 12px; color: var(--muted); white-space: nowrap; }
 .qh-juz { flex: none; font-size: 12px; font-weight: 600; color: var(--text); background: var(--fill); padding: 4px 10px; border-radius: 999px; }
+
+/* ---------- اختيار المدينة: زر وورقة بحث ---------- */
+.city-btn { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 50px; padding: 8px 14px; border: 0; border-radius: 12px; cursor: pointer;
+  background: var(--fill); color: var(--text); font: inherit; text-align: start; }
+.city-btn > svg { width: 18px; height: 18px; flex: none; fill: none; stroke: var(--tint); stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.city-btn > svg:last-child { stroke: var(--muted); width: 16px; height: 16px; }
+.city-btn > span { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 8px; }
+.city-btn b { font-size: 16px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.city-btn small { font-size: 12.5px; color: var(--muted); }
+.city-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.city-btn.sm { width: auto; max-width: 60%; min-height: 40px; padding: 6px 12px; gap: 8px; flex: none; }
+.city-btn.sm b { font-size: 15px; font-weight: 500; }
+.city-btn.sm > svg:first-child { display: none; }
+
+.pk-dim { position: fixed; inset: 0; z-index: 70; background: rgba(0, 0, 0, .4); animation: tsFade .2s ease; }
+.pk-sheet { position: fixed; z-index: 71; left: 0; right: 0; bottom: 0; max-width: 520px; max-height: min(78vh, 640px); margin: 0 auto;
+  display: flex; flex-direction: column; padding: 10px 16px calc(12px + env(safe-area-inset-bottom));
+  background: var(--bg); border-radius: 22px 22px 0 0; box-shadow: 0 -10px 34px rgba(0, 0, 0, .25); animation: tsUp .26s cubic-bezier(.2, .8, .2, 1); }
+.pk-grab { display: block; width: 38px; height: 5px; border-radius: 3px; background: var(--fill); margin: 0 auto 10px; flex: none; }
+.pk-head { display: flex; align-items: center; justify-content: space-between; margin: 0 4px 10px; }
+.pk-head h3 { margin: 0; font-family: var(--font-display); font-size: 19px; }
+.pk-search { flex: none; margin-bottom: 10px; }
+.pk-list { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; margin: 0 -4px; padding: 0 4px 6px; }
+.city-group { margin-bottom: 10px; background: var(--cell); border-radius: 16px; overflow: hidden; }
+.city-group small { display: block; padding: 10px 16px 4px; font-size: 12px; font-weight: 600; color: var(--tint); }
+.city-opt { position: relative; display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: 48px; padding: 10px 16px;
+  border: 0; background: none; color: var(--text); font: inherit; font-size: 16px; text-align: start; cursor: pointer; }
+.city-opt + .city-opt::before { content: ""; position: absolute; top: 0; inset-inline: 16px 0; height: .5px; background: var(--sep); }
+.city-opt:active { background: var(--fill); }
+.city-opt svg { width: 20px; height: 20px; fill: none; stroke: var(--accent); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; opacity: 0; }
+.city-opt[aria-selected="true"] { font-weight: 600; color: var(--tint); }
+.city-opt[aria-selected="true"] svg { opacity: 1; }
+.city-empty { text-align: center; color: var(--muted); font-size: 14px; padding: 24px 8px; }
+body.sheet-open { overflow: hidden; }
+@media (prefers-reduced-motion: reduce) { .pk-sheet, .pk-dim { animation: none; } }

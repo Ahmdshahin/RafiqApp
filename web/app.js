@@ -2804,7 +2804,74 @@ function setCity(id) {
   return true;
 }
 const defaultCityId = () => (PRAYER_CITIES.find(c => c[1] === DEFAULT_LOCATION.label) || PRAYER_CITIES[0])[0];
-const cityOptions = sel => PRAYER_CITIES.map(([id, name]) => `<option value="${id}" ${sel === id ? 'selected' : ''}>${name}</option>`).join('');
+// بلد كل مدينة لتجميع قائمة الاختيار
+const CITY_COUNTRY = { cairo: 'مصر', alexandria: 'مصر', makkah: 'السعودية', madinah: 'السعودية', riyadh: 'السعودية', jeddah: 'السعودية', dammam: 'السعودية',
+  dubai: 'الإمارات', abudhabi: 'الإمارات', kuwait: 'الكويت', doha: 'قطر', manama: 'البحرين', muscat: 'سلطنة عُمان', amman: 'الأردن', baghdad: 'العراق',
+  casablanca: 'المغرب', algiers: 'الجزائر', tunis: 'تونس', istanbul: 'تركيا' };
+const CITY_PIN = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11Z"/><circle cx="12" cy="10" r="2.4"/></svg>';
+const CITY_CHEV = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
+const CITY_CHECK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>';
+
+/* ---------- اختيار المدينة: زر يفتح ورقة بحث بالمدن مجمّعة حسب البلد (بدل القائمة المنسدلة للمتصفح) ---------- */
+const cityPick = { open: false, ctx: null, sel: null, q: '' };
+// ctx: 'step' (خطوة التسجيل: تُحفظ عند «متابعة») أو 'settings' (تُطبَّق فوراً)
+function cityButtonHTML(ctx, sel, fallback) {
+  const c = PRAYER_CITIES.find(x => x[0] === sel);
+  const label = c ? c[1] : (fallback || 'اختر مدينتك');
+  return `<button type="button" class="city-btn${ctx === 'settings' ? ' sm' : ''}" data-city-open="${ctx}" data-sel="${sel || ''}" aria-haspopup="dialog">
+    ${CITY_PIN}<span><b>${esc(label)}</b>${c && ctx === 'step' ? `<small>${CITY_COUNTRY[c[0]] || ''}</small>` : ''}</span>${CITY_CHEV}</button>`;
+}
+const cityNorm = s => String(s).replace(/[\u064B-\u0652\u0670\u0640]/g, '').replace(/[أإآٱ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه');
+function cityListHTML() {
+  const q = cityNorm(cityPick.q.trim());
+  const groups = [];
+  for (const [id, name] of PRAYER_CITIES) {
+    const country = CITY_COUNTRY[id] || '';
+    if (q && !cityNorm(name).includes(q) && !cityNorm(country).includes(q)) continue;
+    let g = groups.find(x => x.country === country);
+    if (!g) groups.push(g = { country, items: [] });
+    g.items.push([id, name]);
+  }
+  if (!groups.length) return '<p class="city-empty">لا توجد مدينة بهذا الاسم — جرّب «تحديد موقعي» من الإعدادات.</p>';
+  return groups.map(g => `<div class="city-group"><small>${esc(g.country)}</small>${g.items.map(([id, name]) =>
+    `<button type="button" class="city-opt" data-city-pick="${id}" role="option" aria-selected="${cityPick.sel === id}"><span>${esc(name)}</span>${CITY_CHECK}</button>`).join('')}</div>`).join('');
+}
+function drawCitySheet() {
+  let host = document.getElementById('citySheet');
+  if (!cityPick.open) { if (host) host.remove(); document.body.classList.remove('sheet-open'); return; }
+  if (!host) { host = document.createElement('div'); host.id = 'citySheet'; document.body.appendChild(host); }
+  host.innerHTML = `<div class="pk-dim" data-city-close></div>
+    <div class="pk-sheet" role="dialog" aria-modal="true" aria-labelledby="cityT">
+      <span class="pk-grab" aria-hidden="true"></span>
+      <div class="pk-head"><h3 id="cityT">اختر مدينتك</h3><button type="button" class="link-btn" data-city-close>إلغاء</button></div>
+      <label class="nm-search pk-search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg>
+        <input type="search" id="citySearch" placeholder="ابحث عن مدينة أو بلد" value="${esc(cityPick.q)}" aria-label="ابحث عن مدينة"></label>
+      <div class="pk-list" id="cityList" role="listbox" aria-label="المدن">${cityListHTML()}</div>
+    </div>`;
+  document.body.classList.add('sheet-open');
+  const sel = host.querySelector('[aria-selected="true"]');
+  if (sel) sel.scrollIntoView({ block: 'center' });
+}
+document.addEventListener('click', e => {
+  const open = e.target.closest('[data-city-open]');
+  if (open) { Object.assign(cityPick, { open: true, ctx: open.dataset.cityOpen, sel: open.dataset.sel || null, q: '' }); drawCitySheet(); return; }
+  if (!cityPick.open) return;
+  if (e.target.closest('[data-city-close]')) { cityPick.open = false; drawCitySheet(); return; }
+  const pick = e.target.closest('[data-city-pick]');
+  if (!pick) return;
+  const id = pick.dataset.cityPick;
+  cityPick.open = false; drawCitySheet();
+  if (cityPick.ctx === 'step') {
+    const inp = document.getElementById('locCity'); if (inp) inp.value = id;
+    const btn = document.querySelector('[data-city-open="step"]'); if (btn) btn.outerHTML = cityButtonHTML('step', id);
+  } else if (setCity(id)) { render(); toast(`المواقيت حسب ${userLocation().label}`); }
+});
+document.addEventListener('input', e => {
+  if (e.target.id !== 'citySearch') return;
+  cityPick.q = e.target.value;
+  const l = document.getElementById('cityList'); if (l) l.innerHTML = cityListHTML();
+});
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && cityPick.open) { cityPick.open = false; drawCitySheet(); } });
 
 // خطوة التسجيل: مواقيت الصلاة (مرة واحدة بعد أول دخول)
 function renderLocationStep() {
@@ -2820,8 +2887,8 @@ function renderLocationStep() {
         استخدام موقعي الحالي
       </button>
       <div class="divider"><span>أو اختر مدينتك</span></div>
-      <label class="field"><span>المدينة</span>
-        <select class="text-input" id="locCity">${cityOptions(defaultCityId())}</select></label>
+      <div class="field"><span>المدينة</span>
+        <input type="hidden" id="locCity" value="${defaultCityId()}">${cityButtonHTML('step', defaultCityId())}</div>
       <button class="btn-outline" data-act="loc-step-city">متابعة</button>
       <p class="field-hint" style="margin-top:10px">يمكنك تغييرها لاحقاً من الإعدادات ← مواقيت الصلاة.</p>
     </div>
@@ -2837,10 +2904,7 @@ function prayerSettingsPanel() {
     <div class="set-group">
       <div class="field-row"><span>الموقع<small>${esc(loc.label)}</small></span>
         ${GEO_OK ? '<button class="link-btn" data-act="locate-me">تحديد موقعي</button>' : '<small class="geo-off">يحتاج رابطاً آمناً</small>'}</div>
-      <label class="field-row"><span>المدينة</span>
-        <select class="text-input select-sm" data-act-change="city">
-          ${cityId ? '' : `<option value="" selected>${esc(loc.label)}</option>`}${cityOptions(cityId)}
-        </select></label>
+      <div class="field-row"><span>المدينة</span>${cityButtonHTML('settings', cityId, loc.label)}</div>
       <label class="field-row"><span>طريقة الحساب</span>
         <select class="text-input select-sm" data-act-change="method">
           ${PRAYER_METHODS.map(([id, name]) => `<option value="${id}" ${method === id ? 'selected' : ''}>${name}</option>`).join('')}

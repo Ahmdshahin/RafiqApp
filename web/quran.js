@@ -548,7 +548,6 @@ function renderQuranRead() {
       <span class="qh-juz">الجزء <span id="qhJuz">${AR_NUM(qJuzOf(s, 1))}</span></span>
     </span>
   </div>
-  ${qrBadgeHTML()}
   ${qState.hifz ? qHifzBarHTML() : ''}
   ${qState.mode === 'read' && readMode() === 'pages' ? qPagesHTML() : `<div class="q-body" style="--q-fs:${fs + 5}px">
     ${s !== 1 && s !== 9 ? `<p class="q-basmala">${esc(qData.basmala)}</p>` : ''}
@@ -907,7 +906,7 @@ document.addEventListener('change', e => {
 });
 // حفظ موضع القراءة: أول آية ظاهرة أعلى الشاشة
 /* ---------- حساب الصفحات المقروءة تلقائياً ----------
- * الصفحة التي يبقى عليها القارئ 20 ثانية تُحسب مقروءة، مرة واحدة في اليوم، وتُضاف لبند الورد في جدول اليوم.
+ * الصفحة التي يبقى عليها القارئ 20 ثانية تُحسب مقروءة، مرة واحدة في اليوم، وتُضاف لبند الورد في جدول اليوم (بصمت).
  * وضع الصفحات: الصفحة الظاهرة. وضع التمرير: صفحة الآية التي في منتصف الشاشة. لا يُحسب والتطبيق في الخلفية.
  */
 const QR_KEY = 'rafiq.qRead', QR_SECS = 20;
@@ -917,11 +916,6 @@ function qrLoad() {
 }
 function qrSave(o) { try { localStorage.setItem(QR_KEY, JSON.stringify(o)); } catch (e) { /* لا شيء */ } }
 const qrOn = () => autoLogOn() && isTargeted(BY_ID.quran);
-function qrBadgeHTML() {
-  if (!qrOn()) return '';
-  const n = Number(getDay(todayKey()).v.quran) || 0, t = Math.max(1, S.settings.quranTarget);
-  return `<span class="q-read${n >= t ? ' full' : ''}" id="qRead" title="يُحسب تلقائياً: الصفحة التي تبقى عليها ٢٠ ثانية">✓ قرأت اليوم ${AR_NUM(n)} من ${AR_NUM(t)}</span>`;
-}
 const qr = { page: 0, secs: 0 };
 function qrCurrentPage() {
   if (!qOpen() || qState.screen !== 'read' || !qData) return 0;
@@ -939,11 +933,7 @@ function qrTick() {
   if (o.p.includes(p)) return;
   o.p.push(p); qrSave(o);
   addCount(todayKey(), 'quran', 1, 'المصحف');
-  const n = Number(getDay(todayKey()).v.quran) || 0, t = Math.max(1, S.settings.quranTarget);
-  const b = document.getElementById('qRead');
-  if (b) { b.outerHTML = qrBadgeHTML(); const nb = document.getElementById('qRead'); if (nb) { nb.classList.add('pop'); setTimeout(() => nb.classList.remove('pop'), 900); } }
-  if (o.p.length === 1) toast('تُحسب الصفحات التي تقرؤها في جدول اليوم تلقائياً');
-  else if (n === t) toast(`أتممت وردك اليوم: ${AR_NUM(t)} ${t === 1 ? 'صفحة' : t === 2 ? 'صفحتان' : t <= 10 ? 'صفحات' : 'صفحة'} — تقبّل الله منك`);
+  // يُحسب بصمت: لا رسائل فوق المصحف، والعدد يظهر في جدول اليوم
 }
 setInterval(qrTick, 1000);
 
