@@ -7,18 +7,20 @@
  * - بث HLS (‎.m3u8) عبر hls.js يُحمَّل عند الحاجة فقط، والمدمج في المتصفح احتياطاً.
  * يعتمد على: tools.js و app.js (esc, toast, view, render).
  */
+// name: البلد (والمدينة إن تعددت إذاعاته أو اشتهرت بها)، sub: اسم الإذاعة وترددها
 const RD_STATIONS = [
-  { id: 'eg', country: 'مصر', name: 'إذاعة القرآن الكريم من القاهرة', url: 'https://stream.radiojar.com/8s5u5tpdtwzuv' },
-  { id: 'sa', country: 'السعودية', name: 'إذاعة القرآن الكريم — مكة المكرمة', url: 'https://stream.radiojar.com/4wqre23fytzuv' },
-  { id: 'ae', country: 'الإمارات', name: 'إذاعة القرآن الكريم — الشارقة', url: 'https://l3.itworkscdn.net/smcquranlive/quranradiolive/icecast.audio' },
-  { id: 'kw', country: 'الكويت', name: 'راديو القرآن', url: 'https://radio.mp3islam.com/listen/quran_radio/radio.mp3' },
-  { id: 'bh', country: 'البحرين', name: 'إذاعة القرآن الكريم 106.1', url: 'https://5c7b683162943.streamlock.net/live/ngrp:radio-106-1_all/playlist.m3u8' },
-  { id: 'om', country: 'سلطنة عُمان', name: 'إذاعة القرآن الكريم', url: 'https://partwota.cdn.mgmlcdn.com/quranrdoorg/quranrdo.stream_aac/chunklist.m3u8' },
-  { id: 'jo', country: 'الأردن', name: 'إذاعة القرآن الكريم', url: 'https://jrtv-live.ercdn.net/jrradio/quranradio.m3u8' },
-  { id: 'lb', country: 'لبنان', name: 'إذاعة القرآن الكريم 93.3', url: 'https://audio.osina.cloud:7987/stream' },
-  { id: 'ly1', country: 'ليبيا', name: 'إذاعة المنير — طرابلس', url: 'https://live.munir.ly/proxy/almunirtip/stream' },
-  { id: 'ly2', country: 'ليبيا', name: 'إذاعة المنير — بنغازي', url: 'https://live.munir.ly/proxy/almunir/stream' },
-  { id: 'dz', country: 'الجزائر', name: 'إذاعة القرآن الكريم', url: 'https://webradio1.tda.dz:8001/Coran_64K.mp3' },
+  { id: 'eg', name: 'مصر · القاهرة', sub: 'إذاعة القرآن الكريم', url: 'https://stream.radiojar.com/8s5u5tpdtwzuv' },
+  { id: 'sa', name: 'السعودية · مكة المكرمة', sub: 'إذاعة القرآن الكريم', url: 'https://stream.radiojar.com/4wqre23fytzuv' },
+  { id: 'ae', name: 'الإمارات · الشارقة', sub: 'إذاعة القرآن الكريم', url: 'https://l3.itworkscdn.net/smcquranlive/quranradiolive/icecast.audio' },
+  { id: 'qa', name: 'قطر', sub: 'إذاعة القرآن الكريم', url: 'https://live.kwikmotion.com/qmcquranradiolive/quranradio/playlist.m3u8' },
+  { id: 'kw', name: 'الكويت', sub: 'راديو القرآن', url: 'https://radio.mp3islam.com/listen/quran_radio/radio.mp3' },
+  { id: 'bh', name: 'البحرين', sub: 'إذاعة القرآن الكريم · 106.1', url: 'https://5c7b683162943.streamlock.net/live/ngrp:radio-106-1_all/playlist.m3u8' },
+  { id: 'om', name: 'سلطنة عُمان', sub: 'إذاعة القرآن الكريم', url: 'https://partwota.cdn.mgmlcdn.com/quranrdoorg/quranrdo.stream_aac/chunklist.m3u8' },
+  { id: 'jo', name: 'الأردن', sub: 'إذاعة القرآن الكريم', url: 'https://jrtv-live.ercdn.net/jrradio/quranradio.m3u8' },
+  { id: 'lb', name: 'لبنان', sub: 'إذاعة القرآن الكريم · 93.3', url: 'https://audio.osina.cloud:7987/stream' },
+  { id: 'ly1', name: 'ليبيا · طرابلس', sub: 'إذاعة المنير', url: 'https://live.munir.ly/proxy/almunirtip/stream' },
+  { id: 'ly2', name: 'ليبيا · بنغازي', sub: 'إذاعة المنير', url: 'https://live.munir.ly/proxy/almunir/stream' },
+  { id: 'dz', name: 'الجزائر', sub: 'إذاعة القرآن الكريم', url: 'https://webradio1.tda.dz:8001/Coran_64K.mp3' },
 ];
 const RD_LIST_KEY = 'rafiq.radioReciters.v3', RD_LAST_KEY = 'rafiq.radioLast';
 const RD_API = 'https://mp3quran.net/api/v3/radios?language=ar';
@@ -130,7 +132,7 @@ function rdStop() {
 }
 function rdMediaSession() {
   if (!('mediaSession' in navigator) || !window.MediaMetadata || !rdPlay.st) return;
-  navigator.mediaSession.metadata = new MediaMetadata({ title: rdPlay.st.name, artist: rdPlay.st.country || 'إذاعات القرآن الكريم', album: 'رفيق', artwork: [{ src: 'icons/icon-512.png', sizes: '512x512', type: 'image/png' }] });
+  navigator.mediaSession.metadata = new MediaMetadata({ title: rdPlay.st.name, artist: rdPlay.st.sub || 'إذاعات القرآن الكريم', album: 'رفيق', artwork: [{ src: 'icons/icon-512.png', sizes: '512x512', type: 'image/png' }] });
   try {
     navigator.mediaSession.setActionHandler('play', () => rdToggle());
     navigator.mediaSession.setActionHandler('pause', () => rdToggle());
@@ -168,7 +170,7 @@ function rdNowHTML() {
   const label = s === 'loading' ? 'جارٍ الاتصال…' : s === 'paused' ? 'متوقفة مؤقتاً' : s === 'error' ? 'تعذّر التشغيل' : 'تعمل الآن';
   return `<div id="rdNow" class="rd-now" role="region" aria-label="الإذاعة الحالية">
     <span class="rd-now-ic">${s === 'playing' ? RD_IC.wave : s === 'loading' ? RD_IC.load : toolIcon('radio')}</span>
-    <span class="rd-now-text"><small>${label}${st.country ? ` · ${esc(st.country)}` : ''}</small><b>${esc(st.name)}</b></span>
+    <span class="rd-now-text"><small>${label}${st.sub ? ` · ${esc(st.sub)}` : ''}</small><b>${esc(st.name)}</b></span>
     <button class="rd-btn" data-rd-toggle aria-label="${s === 'playing' || s === 'loading' ? 'إيقاف مؤقت' : 'تشغيل'}">${s === 'playing' || s === 'loading' ? RD_IC.pause : RD_IC.play}</button>
     <button class="rd-btn ghost" data-rd-stop aria-label="إيقاف الإذاعة">${RD_IC.stop}</button>
   </div>`;
@@ -184,7 +186,7 @@ function rdRow(st, sub) {
 const rdNorm = s => String(s).replace(/[ً-ْٰـ]/g, '').replace(/[أإآٱ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').toLowerCase();
 function rdListHTML() {
   if (rdState.tab === 'countries') {
-    return `<div class="dk-list rd-list">${RD_STATIONS.map(s => rdRow(s, s.country)).join('')}</div>
+    return `<div class="dk-list rd-list">${RD_STATIONS.map(s => rdRow(s, s.sub)).join('')}</div>
       <p class="footnote">بث مباشر من إذاعات القرآن الكريم في الدول العربية. قد تتوقف إحداها مؤقتاً من مصدرها.</p>`;
   }
   const all = rdReciters();
