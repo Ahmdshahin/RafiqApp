@@ -2380,10 +2380,13 @@ html[dir="ltr"] .sec-switch.part::after { transform: translateX(10px); }
 .ml .qo { cursor: pointer; }
 .ml .qn { font-style: normal; color: var(--tint); }
 .ml.mh, .ml.mb { justify-content: center; }
-.ml.mh b {
-  font-weight: 400; padding: .1em 1.6em; line-height: 1.45; color: var(--tint);
-  border: 1.5px solid color-mix(in srgb, var(--accent) 70%, transparent); border-radius: 999px;
-}
+.ml.mh { gap: .55em; }
+.ml.mh b { flex: none; font-weight: 400; line-height: 1.45; color: var(--tint); }
+/* خط ونجمة على كل جانب من اسم السورة؛ الجانب الأيمن صورة معكوسة */
+.mh-orn { flex: 0 1 6.2em; min-width: 2.4em; height: .9em; fill: var(--accent); overflow: visible; }
+.mh-orn .ln { fill: none; stroke: var(--accent); stroke-width: 1.1; vector-effect: non-scaling-stroke; }
+.mh-orn:first-child { transform: scaleX(-1); }
+.q-mushaf.q-big .ml.mh { display: flex; }
 
 /* ---------- نموذج الدخول ---------- */
 .auth-card { padding: 6px 16px 14px; }

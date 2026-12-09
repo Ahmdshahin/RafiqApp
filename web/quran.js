@@ -224,6 +224,12 @@ function qResultRow(s, a) {
 /* ---------- الفهرس ---------- */
 const qState = { screen: 'index', tab: 'surahs', s: 1, mode: 'read', sel: null, q: '', jump: null, wird: null, sheet: null, mp: null };
 // الآية في الصفحة تُعرف بسورتها ورقمها (صفحة المصحف قد تضم أكثر من سورة)
+// زخرفة رأس السورة: خط رفيع على كل جانب ينتهي بنجمة ثمانية من الخارج ونقطة من الداخل (رسم خاص برفيق)
+const QM_ORN = (() => {
+  let d = '';
+  for (let i = 0; i < 16; i++) { const a = Math.PI / 8 * i, r = i % 2 ? 3.2 : 7; d += (i ? 'L' : 'M') + (8 + r * Math.cos(a)).toFixed(2) + ' ' + (8 + r * Math.sin(a)).toFixed(2); }
+  return `<svg class="mh-orn" viewBox="0 0 120 16" preserveAspectRatio="xMaxYMid meet" aria-hidden="true"><path d="${d}Z"/><path class="ln" d="M19 8H108"/><circle cx="114" cy="8" r="2.2"/></svg>`;
+})();
 const qaSel = (s, a) => `.qa[data-s="${s}"][data-a="${a}"]`;
 function qSurahRow(su) {
   const hz = (qHifzNow || qHifzSet()).has(su.n);
@@ -369,7 +375,7 @@ const QW = 3;   // صفحات على كل جانب (أقل رسماً عند ا�
 let qWinT = 0;
 function qMushafLineHTML(L) {
   if (!L) return '<div class="ml"></div>';
-  if (L[0] === 'h') return `<div class="ml mh"><b>سورة ${qSurah(L[1]).name}</b></div>`;
+  if (L[0] === 'h') return `<div class="ml mh">${QM_ORN}<b>سورة ${qSurah(L[1]).name}</b>${QM_ORN}</div>`;
   if (L[0] === 'b') return `<div class="ml mb">${esc(qData.basmala)}</div>`;
   let h = '';
   for (const [s, a, w0, w1] of L) {
