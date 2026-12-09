@@ -11,17 +11,19 @@ const SUPABASE_URL = 'https://itdpksgjslpipjnzflto.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_iKRlg3HWxIuHvTeo6_8KZQ_PtAbog7B';
 
 const Auth = (() => {
-  // «تذكّرني»: الجلسة في localStorage (تبقى بعد إغلاق المتصفح)، أو في sessionStorage (تنتهي بإغلاقه)
+  // الجلسة تبقى دائماً على الجهاز (localStorage) حتى يضغط المستخدم «تسجيل الخروج» — لا تنتهي بإغلاق التطبيق.
+  // جلسة قديمة محفوظة في sessionStorage (من خيار «تذكّرني» السابق) تُنقل إلى localStorage عند أول قراءة.
   const REMEMBER_KEY = 'rafiq.remember';
-  const remembered = () => { try { return localStorage.getItem(REMEMBER_KEY) !== '0'; } catch (e) { return true; } };
+  const remembered = () => true;
   const authStorage = {
-    getItem: k => { try { return sessionStorage.getItem(k) ?? localStorage.getItem(k); } catch (e) { return null; } },
-    setItem: (k, v) => {
+    getItem: k => {
       try {
-        if (remembered()) { localStorage.setItem(k, v); sessionStorage.removeItem(k); }
-        else { sessionStorage.setItem(k, v); localStorage.removeItem(k); }
-      } catch (e) { /* التخزين غير متاح */ }
+        const old = sessionStorage.getItem(k);
+        if (old !== null) { localStorage.setItem(k, old); sessionStorage.removeItem(k); }
+        return localStorage.getItem(k);
+      } catch (e) { return null; }
     },
+    setItem: (k, v) => { try { localStorage.setItem(k, v); } catch (e) { /* التخزين غير متاح */ } },
     removeItem: k => { try { localStorage.removeItem(k); sessionStorage.removeItem(k); } catch (e) { /* لا شيء */ } },
   };
   const sb = window.supabase && window.supabase.createClient
@@ -74,7 +76,7 @@ const Auth = (() => {
     demo: false,
     enabled,
     remembered,
-    setRemember(on) { try { localStorage.setItem(REMEMBER_KEY, on ? '1' : '0'); } catch (e) { /* لا شيء */ } },
+    setRemember() { try { localStorage.removeItem(REMEMBER_KEY); } catch (e) { /* لا شيء */ } },   // لم يعد خياراً: الدخول يبقى دائماً
     get client() { return sb; },
 
     // يستعيد الجلسة الحالية ويشترك في تغيّراتها. onChange(event, user)
@@ -167,7 +169,13 @@ const Auth = (() => {
     },
 
     async signOut() {
-      if (sb) await sb.auth.signOut();
+      if (sb) await sb.auth.signOut({ scope: 'local' }).catch(() => {});   // يعمل حتى بلا إنترنت
+    },
+
+    // الجلسة الحالية من التخزين (تُستعمل لإعادة الفحص عند عودة الإنترنت)
+    async current() {
+      if (!sb) return null;
+      try { const { data } = await sb.auth.getSession(); return data && data.session ? toUser(data.session.user) : null; } catch (e) { return null; }
     },
   };
 })();

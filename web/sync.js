@@ -137,6 +137,7 @@ const Sync = (() => {
 
   function run() {
     if (!uid() || !db()) return Promise.resolve();
+    if (typeof authLost !== 'undefined' && authLost) return Promise.resolve();   // الحساب يحتاج إعادة ربط: لا مزامنة حتى ذلك
     if (running) { again = true; return running; }
     clearTimeout(timer);
     setStatus('syncing');

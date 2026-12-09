@@ -420,6 +420,8 @@ function weekdayRates(keys) {
  * الحالة والعرض
  * ============================================================ */
 let view = 'today';
+// authLost: انقطع ربط الحساب بالخادم (لا خروج من التطبيق)؛ manualSignOut: الخروج بزر المستخدم وحده
+let authLost = false, manualSignOut = false;
 let cur = todayKey();
 let statsPeriod = 'week';                 // فترة المؤشرات: day | week | month
 let pk = weekStart(todayKey());           // بداية الفترة المعروضة
@@ -440,7 +442,7 @@ function render() {
   const onboarding = !S.session || !S.settings.gender || !S.settings.locationSet;
   document.body.classList.toggle('onboarding', onboarding);
   if (!S.session && !introState.seen && authState.step !== 'recover') { document.body.classList.add('onboarding'); main.innerHTML = renderIntro(); return; }
-  if (!S.session || authState.step === 'recover') { document.body.classList.add('onboarding'); main.innerHTML = renderAuth(); afterAuthRender(); return; }
+  if (!S.session || authState.step === 'recover' || (authState.reauth && authLost)) { document.body.classList.add('onboarding'); main.innerHTML = renderAuth(); afterAuthRender(); return; }
   if (!S.settings.gender) { main.innerHTML = renderWelcome(); return; }
   if (!S.settings.locationSet) { main.innerHTML = renderLocationStep(); return; }
   main.innerHTML = honorifics(view === 'today' ? renderToday() : view === 'stats' ? renderStats() : view === 'profile' ? renderProfile()
@@ -676,7 +678,6 @@ function renderAuth() {
             placeholder="اكتب بريدك الإلكتروني" value="${esc(a.email)}" ${dis}></span></div>
       ${passField('authPass', 'كلمة المرور', signup ? 'new-password' : 'current-password', signup ? '8 أحرف على الأقل' : 'اكتب كلمة المرور',
         signup ? '' : `<button type="button" class="link-btn af-forgot" data-act="auth-forgot" ${dis}>نسيت كلمة المرور؟</button>`)}
-      ${signup ? '' : `<label class="auth-remember"><input type="checkbox" id="authRemember" ${Auth.remembered && !Auth.remembered() ? '' : 'checked'} ${dis}><span>تذكّرني على هذا الجهاز</span></label>`}
       <button class="primary auth-submit" type="submit" ${dis}>${a.busy === 'email' ? 'لحظة…' : signup ? 'إنشاء الحساب' : 'تسجيل الدخول'}</button>
       ${methodSwitch}
     </form>`;
@@ -703,7 +704,8 @@ function renderAuth() {
   <section class="auth">
     <div class="welcome-mark" aria-hidden="true">${BRAND_SYMBOL}</div>
     <h1 class="large-title">أهلاً بك في رفيق</h1>
-    <p class="subtitle">رفيقك في محاسبة النفس كل يوم. سجّل دخولك أو أنشئ حساباً جديداً.</p>
+    <p class="subtitle">${authState.reauth && authLost ? 'أعد إدخال كلمة المرور لاستئناف المزامنة. سجلاتك محفوظة على هذا الجهاز.' : 'رفيقك في محاسبة النفس كل يوم. سجّل دخولك أو أنشئ حساباً جديداً.'}</p>
+    ${authState.reauth && authLost ? '<p style="text-align:center;margin:-4px 0 12px"><button class="link-btn" type="button" data-act="reauth-cancel">رجوع إلى التطبيق</button></p>' : ''}
     <p class="ayah" lang="ar">﴿${MOTTO_AYAH}﴾<span class="ref">سورة المطففين: ٢٦</span></p>
     ${form}
     <div class="divider"><span>أو</span></div>
@@ -737,6 +739,8 @@ function authFail(msg) {
 
 function signedIn(user) {
   authPassDraft = '';
+  authLost = false;
+  authState.reauth = false;
   if (storeKey !== userKey(user.id)) switchToUser(user);
   const prev = S.session && S.session.user && S.session.user.id === user.id ? S.session.user : null;
   S.session = { user: { ...user, name: user.name || (prev && prev.name) || '' }, at: Date.now() };
@@ -801,8 +805,6 @@ document.addEventListener('submit', e => {
       });
     }
     if (!pass) return authFail('اكتب كلمة المرور.');
-    const rem = $('#authRemember');
-    if (Auth.setRemember) Auth.setRemember(rem ? rem.checked : true);
     return runAuth('email', async () => signedIn(await Auth.signInEmail(email, pass)));
   }
 
@@ -929,6 +931,7 @@ function renderToday() {
       <i>${prayerIcon(pid)}</i><span>${PRAYER_SHORT[pid]}</span>${tm ? `<small>${tm}</small>` : ''}</button>`;
   }).join('');
   return `
+  ${authLost && k === t ? `<button class="reauth-bar" data-act="reauth"><b>المزامنة متوقفة</b><span>سجلاتك محفوظة على الجهاز — اضغط لإعادة ربط حسابك</span></button>` : ''}
   <header class="day-head">
     <div class="topbar">
       <button class="circle-btn" data-act="day" data-delta="-1" aria-label="اليوم السابق">›</button>
@@ -1707,6 +1710,9 @@ const SYNC_IC = {
   idle: '<path d="M7 18a4.5 4.5 0 0 1-.6-8.96A6 6 0 0 1 18 8.5a4 4 0 0 1-.5 9.5H7Z"/>',
 };
 function syncCardHTML() {
+  if (authLost) return `<div class="panel sync-card" id="syncCard" data-state="error"><h3>المزامنة</h3>
+    <p class="note">انقطع ربط حسابك بالخادم. أنت ما زلت داخل التطبيق وسجلاتك محفوظة على هذا الجهاز، والمزامنة متوقفة حتى تعيد إدخال كلمة المرور.</p>
+    <button class="primary" data-act="reauth">إعادة الربط</button></div>`;
   const st = Sync.state.status, n = Object.keys(S.pending || {}).length;
   const hm = t => `${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}`;
   const waiting = n ? `بانتظار رفع ${n === 1 ? 'يوم واحد' : n === 2 ? 'يومين' : n <= 10 ? `${n} أيام` : `${n} يوماً`}` : '';
@@ -2077,12 +2083,21 @@ document.addEventListener('click', e => {
         toast('أعدنا إرسال الرمز');
       });
       return;
+    case 'reauth':
+      Object.assign(authState, { reauth: true, mode: 'signin', tab: 'email', step: 'form', error: '', busy: '', email: (S.session && S.session.user.email) || authState.email });
+      render(); window.scrollTo(0, 0);
+      return;
+    case 'reauth-cancel':
+      authState.reauth = false; render(); window.scrollTo(0, 0);
+      return;
     case 'signout':
       if (!confirm('تسجيل الخروج من هذا الجهاز؟ سجلاتك محفوظة في حسابك.')) return;
       (async () => {
+        manualSignOut = true;
         await Sync.flush();
         Sync.stop();
         await Auth.signOut().catch(() => {});
+        authLost = false;
         switchToAnon();
         applyTheme();
         Object.assign(authState, { step: 'form', error: '', busy: '' });
@@ -2801,14 +2816,36 @@ Auth.init((event, user) => {
     S.session.user = { ...S.session.user, email: user.email, phone: user.phone, name: user.name || S.session.user.name, firstName: user.firstName, lastName: user.lastName, nickname: user.nickname, phoneNumber: user.phoneNumber };
     save(); render(); return;
   }
-  if (event === 'SIGNED_OUT' && S.session) { Sync.stop(); switchToAnon(); applyTheme(); render(); }
+  // عادت الجلسة (تجديد الرمز أو دخول جديد بنفس الحساب): نستأنف المزامنة
+  if ((event === 'TOKEN_REFRESHED' || event === 'SIGNED_IN') && user && S.session && S.session.user.id === user.id && authLost) {
+    authLost = false; Object.assign(authState, { reauth: false, step: 'form', error: '', busy: '' }); Sync.start(); render(); return;
+  }
+  if (event === 'SIGNED_OUT' && S.session) {
+    if (manualSignOut) { manualSignOut = false; Sync.stop(); switchToAnon(); applyTheme(); render(); return; }
+    markAuthLost();   // خروج لم يطلبه المستخدم (انتهاء الرمز...): يبقى داخل التطبيق وبياناته أمامه
+  }
 }).then(user => {
   if (user) {
     if (!S.session || S.session.user.id !== user.id) signedIn(user);
     else Sync.start();
   } else if (S.session && authState.step !== 'recover') {
-    switchToAnon(); // انتهت الجلسة
-    applyTheme();
+    // لا جلسة من الخادم: لا نُخرج المستخدم أبداً. بلا إنترنت ننتظر عودته ونعيد الفحص، ومع الإنترنت نطلب إعادة الربط للمزامنة فقط
+    if (navigator.onLine) markAuthLost(); else window.addEventListener('online', recheckAuth, { once: true });
   }
   render();
 }).catch(() => render());
+
+/* ---------- البقاء داخل التطبيق حتى «تسجيل الخروج» ----------
+ * الحالة المحلية (S.session وسجلاتك) لا تُمسح إلا بالخروج اليدوي. إن انقطع ربط الحساب بالخادم
+ * يعمل التطبيق كالمعتاد، وتتوقف المزامنة فقط حتى يعيد المستخدم إدخال كلمة المرور. */
+async function recheckAuth() {
+  const u = await Auth.current();
+  if (u && S.session && u.id === S.session.user.id) { authLost = false; Sync.start(); render(); }
+  else if (S.session && navigator.onLine) markAuthLost();
+}
+function markAuthLost() {
+  if (!S.session) return;
+  authLost = true;
+  Sync.stop();
+  render();
+}
