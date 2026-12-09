@@ -79,6 +79,8 @@ TOOLS = [
     ('tasbeeh', '', 'main'),
     ('nawafil', "nfState.id=null;", '[data-nf-open]'),
     ('nawafil', "nfState.id='rawatib';", '.nf-hadith'),
+    ('manasik', "mnState.path='umrah'; mnState.step=null;", '[data-mn-step]'),
+    ('manasik', "mnState.path='hajj'; mnState.step='tashreeq';", '.mn-fig svg'),
     ('ruqyah', '', '.rq-quran'),
     ('nawawi', '', '[data-nw-open]'),
     ('names', '', 'main'),

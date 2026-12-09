@@ -1938,7 +1938,7 @@ document.addEventListener('click', e => {
     case 'locate-me': locateMe(); return;
     case 'loc-step-gps': locateMe(); return;
     case 'loc-step-city':
-      if (setCity(($('#locCity') || {}).value)) { render(); window.scrollTo(0, 0); toast(`المواقيت حسب ${userLocation().label}`); }
+      if ((cityPick.place && setPlace(cityPick.place)) || setCity(($('#locCity') || {}).value)) { render(); window.scrollTo(0, 0); toast(`المواقيت حسب ${userLocation().label}`); }
       return;
     case 'cal-close': closeCalendar(); return;
     case 'cal-month': {
@@ -2795,47 +2795,114 @@ const PRAYER_METHODS = [
 ];
 
 function setCity(id) {
-  const c = PRAYER_CITIES.find(x => x[0] === id);
+  const c = cityById(id);
   if (!c) return false;
-  S.settings.location = { lat: c[2], lng: c[3], label: c[1], city: c[0] };
-  S.settings.prayerMethod = c[4];
+  return setPlace({ lat: c.lat, lng: c.lng, label: c.name, city: c.id, method: c.method });
+}
+// تعيين أي مكان (مدينة من القائمة أو نتيجة بحث الخريطة)
+function setPlace(p) {
+  S.settings.location = { lat: p.lat, lng: p.lng, label: p.label, ...(p.city ? { city: p.city } : {}) };
+  if (p.method) S.settings.prayerMethod = p.method;
   S.settings.locationSet = true;
   save();
   return true;
 }
 const defaultCityId = () => (PRAYER_CITIES.find(c => c[1] === DEFAULT_LOCATION.label) || PRAYER_CITIES[0])[0];
-// بلد كل مدينة لتجميع قائمة الاختيار
+/* ---------- المدن: data/cities.json (406 مدينة في 23 بلداً، من Wikidata) مع قائمة احتياطية مدمجة ----------
+ * كل بلد بطريقة الحساب المعتمدة فيه. وما ليس في القائمة يُبحث عنه في OpenStreetMap عند الطلب فقط.
+ */
+let citiesData = null, citiesLoading = null;
+function loadCities() {
+  if (citiesData) return Promise.resolve(citiesData);
+  if (!citiesLoading) citiesLoading = fetch('data/cities.json?v=1').then(r => (r.ok ? r.json() : Promise.reject(r.status)))
+    .then(d => { citiesData = d.countries; return citiesData; }).catch(e => { citiesLoading = null; throw e; });
+  return citiesLoading;
+}
 const CITY_COUNTRY = { cairo: 'مصر', alexandria: 'مصر', makkah: 'السعودية', madinah: 'السعودية', riyadh: 'السعودية', jeddah: 'السعودية', dammam: 'السعودية',
   dubai: 'الإمارات', abudhabi: 'الإمارات', kuwait: 'الكويت', doha: 'قطر', manama: 'البحرين', muscat: 'سلطنة عُمان', amman: 'الأردن', baghdad: 'العراق',
   casablanca: 'المغرب', algiers: 'الجزائر', tunis: 'تونس', istanbul: 'تركيا' };
+// المجموعات: من الملف إن حُمّل، وإلا القائمة المدمجة
+function cityGroups() {
+  if (citiesData) return citiesData;
+  const g = [];
+  for (const [id, name, lat, lng, method] of PRAYER_CITIES) {
+    const cn = CITY_COUNTRY[id] || '';
+    let x = g.find(y => y.name === cn);
+    if (!x) g.push(x = { name: cn, method, cities: [] });
+    x.cities.push([id, name, lat, lng]);
+  }
+  return g;
+}
+function cityById(id) {
+  if (!id) return null;
+  for (const g of cityGroups()) {
+    const c = g.cities.find(x => x[0] === id);
+    if (c) return { id: c[0], name: c[1], lat: c[2], lng: c[3], method: g.method, country: g.name, cc: g.cc };
+  }
+  const o = PRAYER_CITIES.find(x => x[0] === id);
+  return o ? { id: o[0], name: o[1], lat: o[2], lng: o[3], method: o[4], country: CITY_COUNTRY[o[0]] || '' } : null;
+}
+// طريقة الحساب لنتائج بحث الخريطة حسب رمز البلد
+const COUNTRY_METHOD = { eg: 'Egyptian', sd: 'Egyptian', ly: 'Egyptian', sa: 'UmmAlQura', bh: 'UmmAlQura', ae: 'Dubai', kw: 'Kuwait', qa: 'Qatar', om: 'Gulf',
+  jo: 'Jordan', tn: 'Tunisia', dz: 'Algeria', ma: 'Morocco', tr: 'Turkey', pk: 'Karachi', in: 'Karachi', bd: 'Karachi', af: 'Karachi', us: 'NorthAmerica', ca: 'NorthAmerica' };
 const CITY_PIN = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11Z"/><circle cx="12" cy="10" r="2.4"/></svg>';
 const CITY_CHEV = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
 const CITY_CHECK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>';
 
-/* ---------- اختيار المدينة: زر يفتح ورقة بحث بالمدن مجمّعة حسب البلد (بدل القائمة المنسدلة للمتصفح) ---------- */
-const cityPick = { open: false, ctx: null, sel: null, q: '' };
+/* ---------- اختيار المدينة: زر يفتح ورقة بحث بالمدن مجمّعة حسب البلد ---------- */
+const cityPick = { open: false, ctx: null, sel: null, q: '', osm: null, osmQ: '', osmLoading: false, osmError: false, place: null };
 // ctx: 'step' (خطوة التسجيل: تُحفظ عند «متابعة») أو 'settings' (تُطبَّق فوراً)
-function cityButtonHTML(ctx, sel, fallback) {
-  const c = PRAYER_CITIES.find(x => x[0] === sel);
-  const label = c ? c[1] : (fallback || 'اختر مدينتك');
+function cityButtonHTML(ctx, sel, fallback, sub) {
+  const c = cityById(sel);
+  const label = c ? c.name : (fallback || 'اختر مدينتك');
+  const small = c ? c.country : sub;
   return `<button type="button" class="city-btn${ctx === 'settings' ? ' sm' : ''}" data-city-open="${ctx}" data-sel="${sel || ''}" aria-haspopup="dialog">
-    ${CITY_PIN}<span><b>${esc(label)}</b>${c && ctx === 'step' ? `<small>${CITY_COUNTRY[c[0]] || ''}</small>` : ''}</span>${CITY_CHEV}</button>`;
+    ${CITY_PIN}<span><b>${esc(label)}</b>${small && ctx === 'step' ? `<small>${esc(small)}</small>` : ''}</span>${CITY_CHEV}</button>`;
 }
-const cityNorm = s => String(s).replace(/[\u064B-\u0652\u0670\u0640]/g, '').replace(/[أإآٱ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه');
+const cityNorm = s => String(s).replace(/[ً-ْٰـ]/g, '').replace(/[أإآٱ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').toLowerCase().trim();
 function cityListHTML() {
-  const q = cityNorm(cityPick.q.trim());
+  const q = cityNorm(cityPick.q);
   const groups = [];
-  for (const [id, name] of PRAYER_CITIES) {
-    const country = CITY_COUNTRY[id] || '';
-    if (q && !cityNorm(name).includes(q) && !cityNorm(country).includes(q)) continue;
-    let g = groups.find(x => x.country === country);
-    if (!g) groups.push(g = { country, items: [] });
-    g.items.push([id, name]);
+  let n = 0;
+  for (const g of cityGroups()) {
+    const countryHit = q && cityNorm(g.name).includes(q);
+    const items = g.cities.filter(c => !q || countryHit || cityNorm(c[1]).includes(q));
+    if (items.length) { groups.push({ name: g.name, items }); n += items.length; }
   }
-  if (!groups.length) return '<p class="city-empty">لا توجد مدينة بهذا الاسم — جرّب «تحديد موقعي» من الإعدادات.</p>';
-  return groups.map(g => `<div class="city-group"><small>${esc(g.country)}</small>${g.items.map(([id, name]) =>
+  const list = groups.map(g => `<div class="city-group"><small>${esc(g.name)}</small>${g.items.map(([id, name]) =>
     `<button type="button" class="city-opt" data-city-pick="${id}" role="option" aria-selected="${cityPick.sel === id}"><span>${esc(name)}</span>${CITY_CHECK}</button>`).join('')}</div>`).join('');
+  return (q && !n ? '<p class="city-empty">لا توجد في القائمة.</p>' : list) + (cityPick.q.trim().length >= 2 ? cityOsmHTML() : (q ? '' : '<p class="city-more">لم تجد مدينتك؟ اكتب اسمها للبحث في الخريطة.</p>'));
 }
+// البحث في الخريطة (OpenStreetMap): بضغطة فقط، لا مع كل حرف
+function cityOsmHTML() {
+  const q = cityPick.q.trim();
+  if (cityPick.osmLoading) return '<p class="city-empty">جارٍ البحث في الخريطة…</p>';
+  if (cityPick.osm && cityPick.osmQ === q) {
+    if (!cityPick.osm.length) return `<p class="city-empty">لم نجد «${esc(q)}» في الخريطة — جرّب كتابة الاسم بطريقة أخرى.</p>`;
+    return `<div class="city-group"><small>من الخريطة</small>${cityPick.osm.map((r, i) =>
+      `<button type="button" class="city-opt" data-city-osm="${i}"><span>${esc(r.name)}<small>${esc(r.where)}</small></span>${CITY_CHECK}</button>`).join('')}</div>`;
+  }
+  return `${cityPick.osmError ? '<p class="city-empty">تعذّر البحث — تحقق من الاتصال.</p>' : ''}
+    <button type="button" class="city-osm" data-city-osm-go>${CITY_PIN}<span>ابحث عن «${esc(q)}» في الخريطة</span></button>`;
+}
+function citySearchOsm() {
+  const q = cityPick.q.trim();
+  if (q.length < 2 || cityPick.osmLoading) return;
+  cityPick.osmLoading = true; cityPick.osmError = false; cityRedrawList();
+  const url = 'https://nominatim.openstreetmap.org/search?' + new URLSearchParams({ q, format: 'jsonv2', addressdetails: '1', limit: '8', 'accept-language': 'ar' });
+  fetch(url).then(r => (r.ok ? r.json() : Promise.reject(r.status))).then(list => {
+    const OK = ['city', 'town', 'village', 'municipality', 'suburb', 'hamlet', 'county', 'state', 'district', 'borough', 'quarter', 'neighbourhood'];
+    const seen = new Set();
+    cityPick.osm = (list || []).filter(r => r.address && OK.includes(r.addresstype)).map(r => {
+      const a = r.address, name = r.name || a.city || a.town || a.village || q;
+      const where = [a.state || a.county, a.country].filter(Boolean).filter(x => x !== name).join('، ');
+      return { name, where, lat: +r.lat, lng: +r.lon, cc: (a.country_code || '').toLowerCase() };
+    }).filter(r => { const k = r.name + '|' + r.where; if (seen.has(k)) return false; seen.add(k); return true; }).slice(0, 6);
+    cityPick.osmQ = q;
+  }).catch(() => { cityPick.osmError = true; cityPick.osm = null; })
+    .finally(() => { cityPick.osmLoading = false; cityRedrawList(); });
+}
+function cityRedrawList() { const l = document.getElementById('cityList'); if (l) l.innerHTML = cityListHTML(); }
 function drawCitySheet() {
   let host = document.getElementById('citySheet');
   if (!cityPick.open) { if (host) host.remove(); document.body.classList.remove('sheet-open'); return; }
@@ -2845,33 +2912,53 @@ function drawCitySheet() {
       <span class="pk-grab" aria-hidden="true"></span>
       <div class="pk-head"><h3 id="cityT">اختر مدينتك</h3><button type="button" class="link-btn" data-city-close>إلغاء</button></div>
       <label class="nm-search pk-search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg>
-        <input type="search" id="citySearch" placeholder="ابحث عن مدينة أو بلد" value="${esc(cityPick.q)}" aria-label="ابحث عن مدينة"></label>
+        <input type="search" id="citySearch" placeholder="ابحث عن مدينة أو بلد" value="${esc(cityPick.q)}" aria-label="ابحث عن مدينة" enterkeyhint="search"></label>
       <div class="pk-list" id="cityList" role="listbox" aria-label="المدن">${cityListHTML()}</div>
     </div>`;
   document.body.classList.add('sheet-open');
   const sel = host.querySelector('[aria-selected="true"]');
   if (sel) sel.scrollIntoView({ block: 'center' });
 }
-document.addEventListener('click', e => {
-  const open = e.target.closest('[data-city-open]');
-  if (open) { Object.assign(cityPick, { open: true, ctx: open.dataset.cityOpen, sel: open.dataset.sel || null, q: '' }); drawCitySheet(); return; }
-  if (!cityPick.open) return;
-  if (e.target.closest('[data-city-close]')) { cityPick.open = false; drawCitySheet(); return; }
-  const pick = e.target.closest('[data-city-pick]');
-  if (!pick) return;
-  const id = pick.dataset.cityPick;
+// بعد الاختيار: في خطوة التسجيل يُحفظ عند «متابعة»، وفي الإعدادات فوراً
+function cityChosen(place) {
   cityPick.open = false; drawCitySheet();
   if (cityPick.ctx === 'step') {
-    const inp = document.getElementById('locCity'); if (inp) inp.value = id;
-    const btn = document.querySelector('[data-city-open="step"]'); if (btn) btn.outerHTML = cityButtonHTML('step', id);
-  } else if (setCity(id)) { render(); toast(`المواقيت حسب ${userLocation().label}`); }
+    cityPick.place = place;
+    const inp = document.getElementById('locCity'); if (inp) inp.value = place.city || 'place';
+    const btn = document.querySelector('[data-city-open="step"]'); if (btn) btn.outerHTML = cityButtonHTML('step', place.city, place.label, place.country);
+  } else if (setPlace(place)) { render(); toast(`المواقيت حسب ${userLocation().label}`); }
+}
+document.addEventListener('click', e => {
+  const open = e.target.closest('[data-city-open]');
+  if (open) {
+    Object.assign(cityPick, { open: true, ctx: open.dataset.cityOpen, sel: open.dataset.sel || null, q: '', osm: null, osmError: false });
+    drawCitySheet();
+    if (!citiesData) loadCities().then(() => { if (cityPick.open) { cityRedrawList(); const sel = document.querySelector('#cityList [aria-selected="true"]'); if (sel) sel.scrollIntoView({ block: 'center' }); } }).catch(() => {});
+    return;
+  }
+  if (!cityPick.open) return;
+  if (e.target.closest('[data-city-close]')) { cityPick.open = false; drawCitySheet(); return; }
+  if (e.target.closest('[data-city-osm-go]')) { citySearchOsm(); return; }
+  const osm = e.target.closest('[data-city-osm]');
+  if (osm) {
+    const r = cityPick.osm && cityPick.osm[+osm.dataset.cityOsm];
+    if (r) cityChosen({ lat: r.lat, lng: r.lng, label: r.name, country: r.where, method: COUNTRY_METHOD[r.cc] || 'MuslimWorldLeague' });
+    return;
+  }
+  const pick = e.target.closest('[data-city-pick]');
+  if (!pick) return;
+  const c = cityById(pick.dataset.cityPick);
+  if (c) cityChosen({ lat: c.lat, lng: c.lng, label: c.name, city: c.id, method: c.method, country: c.country });
 });
 document.addEventListener('input', e => {
   if (e.target.id !== 'citySearch') return;
-  cityPick.q = e.target.value;
-  const l = document.getElementById('cityList'); if (l) l.innerHTML = cityListHTML();
+  cityPick.q = e.target.value; cityPick.osmError = false;
+  cityRedrawList();
 });
-document.addEventListener('keydown', e => { if (e.key === 'Escape' && cityPick.open) { cityPick.open = false; drawCitySheet(); } });
+document.addEventListener('keydown', e => {
+  if (e.key === 'Enter' && e.target.id === 'citySearch') { e.preventDefault(); citySearchOsm(); }
+  if (e.key === 'Escape' && cityPick.open) { cityPick.open = false; drawCitySheet(); }
+});
 
 // خطوة التسجيل: مواقيت الصلاة (مرة واحدة بعد أول دخول)
 function renderLocationStep() {
@@ -2923,7 +3010,7 @@ function prayerSettingsPanel() {
     <p class="note" style="margin-top:10px">${prayerTimesFor(todayKey()) && timesInfo.source === 'aladhan'
       ? `المصدر: Aladhan · حُفظت مواقيت الشهر على جهازك (${esc(fmt(FMT_SHORT, keyOf(new Date(timesInfo.fetchedAt))))})`
       : 'المصدر: حساب محلي على جهازك — ستُحدَّث من Aladhan عند الاتصال بالإنترنت'}.
-      لحساب المواقيت تُرسَل إحداثيات مدينتك أو موقعك إلى Aladhan، وعند فتح خريطة القبلة أو البحث عن أقرب مسجد تُرسَل منطقتك إلى OpenStreetMap لعرض الخريطة وإيجاد المساجد. لا يُرسَل أي شيء آخر.</p>
+      لحساب المواقيت تُرسَل إحداثيات مدينتك أو موقعك إلى Aladhan، وعند البحث عن مدينة ليست في القائمة تُرسَل كلمة البحث إلى OpenStreetMap، وعند فتح خريطة القبلة أو البحث عن أقرب مسجد تُرسَل منطقتك إلى OpenStreetMap لعرض الخريطة وإيجاد المساجد. لا يُرسَل أي شيء آخر.</p>
   </div>`;
 }
 

@@ -2468,3 +2468,105 @@ html[dir="ltr"] .sec-switch.part::after { transform: translateX(10px); }
 .city-empty { text-align: center; color: var(--muted); font-size: 14px; padding: 24px 8px; }
 body.sheet-open { overflow: hidden; }
 @media (prefers-reduced-motion: reduce) { .pk-sheet, .pk-dim { animation: none; } }
+.city-opt span small { display: block; margin-top: 2px; font-size: 12px; font-weight: 400; color: var(--muted); }
+.city-more { text-align: center; color: var(--muted); font-size: 13px; margin: 4px 0 8px; }
+.city-osm { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 50px; margin: 2px 0 10px; padding: 10px 14px;
+  border: 1.5px dashed color-mix(in srgb, var(--tint) 45%, transparent); border-radius: 14px; background: none; color: var(--tint);
+  font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; }
+.city-osm svg { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+
+/* ---------- العمرة والحج ---------- */
+.mn-tabs { margin: 4px 0 12px; }
+.mn-summary { background: var(--cell); border-radius: 20px; padding: 12px 14px; margin-bottom: 12px; }
+.mn-summary > small { display: block; font-size: 12.5px; color: var(--muted); margin-bottom: 8px; }
+.mn-chain { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.mn-chain span { font-size: 13px; font-weight: 600; padding: 5px 10px; border-radius: 99px; background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--text); }
+.mn-chain i { font-style: normal; color: var(--muted); font-size: 13px; }
+.mn-row .dk-cat-text small em { font-style: normal; color: var(--tint); font-weight: 600; }
+.mn-prog { font-style: normal; font-size: 11.5px; font-weight: 700; color: var(--tint); background: var(--fill); border-radius: 99px; padding: 2px 8px; flex: none; }
+.mn-tags { display: flex; gap: 6px; flex-wrap: wrap; margin: 2px 4px 10px; }
+.mn-tag { font-size: 12.5px; font-weight: 600; padding: 4px 10px; border-radius: 99px; background: var(--fill); color: var(--text); }
+.mn-tag.hukm { background: color-mix(in srgb, var(--accent) 22%, transparent); }
+.mn-fig { margin: 0 0 14px; background: var(--cell); border-radius: 22px; padding: 10px 8px 6px; }
+.mn-how { margin: 0; padding: 0 22px 0 4px; display: grid; gap: 10px; }
+.mn-how li { font-size: 15px; line-height: 1.9; padding-inline-start: 2px; }
+.mn-how li::marker { color: var(--tint); font-weight: 700; }
+.mn-women { margin: 14px 0 0; padding: 12px 14px; border-radius: 18px; background: var(--cell); border-inline-start: 3px solid var(--tint); }
+.mn-women.me { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--tint) 45%, transparent); }
+.mn-women small { display: block; font-size: 12px; font-weight: 700; color: var(--tint); margin-bottom: 2px; }
+.mn-women p { margin: 0; font-size: 14.5px; line-height: 1.9; }
+.mn-places { background: var(--cell); border-radius: 18px; overflow: hidden; }
+.mn-places > div { display: grid; gap: 2px; padding: 10px 14px; border-bottom: .5px solid var(--sep); }
+.mn-places > div:last-child { border-bottom: 0; }
+.mn-places b { font-size: 14.5px; }
+.mn-places small { font-size: 12.5px; color: var(--muted); }
+.mn-ayah .dk-text { font-family: var(--font-mushaf); font-weight: 400; line-height: 2.1; }
+.mn-counter { margin: 16px 0 0; padding: 14px; border-radius: 20px; background: var(--cell); display: grid; gap: 12px; }
+.mn-counter.done { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--accent) 55%, transparent); }
+.mn-counter-head b { display: block; font-size: 16px; color: var(--tint); }
+.mn-counter-head small { font-size: 12px; color: var(--muted); }
+.mn-dots { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+.mn-dots i { width: 26px; height: 26px; border-radius: 50%; border: 2px solid var(--fill); background: none; transition: background .2s, border-color .2s; }
+.mn-dots i.on { background: var(--accent); border-color: var(--accent); }
+.mn-dots i.next { border-color: color-mix(in srgb, var(--accent) 70%, transparent); }
+.mn-dots-row { display: grid; grid-template-columns: 54px 1fr; align-items: center; gap: 6px; }
+.mn-dots-row small { font-size: 12.5px; font-weight: 600; color: var(--muted); }
+.mn-dots-row .mn-dots { justify-content: flex-start; gap: 6px; }
+.mn-dots-row .mn-dots i { width: 22px; height: 22px; }
+.mn-counter-actions { display: grid; grid-template-columns: 1fr auto auto; gap: 8px; }
+.mn-tap { min-height: 52px; border: 0; border-radius: 16px; background: var(--accent); color: var(--on-accent); font: inherit; font-size: 16px; font-weight: 700; cursor: pointer; }
+.mn-tap:active { transform: scale(.98); }
+.mn-tap:disabled { opacity: .75; cursor: default; }
+.mn-undo { min-height: 52px; padding: 0 12px; border: 0; border-radius: 16px; background: var(--fill); color: var(--text); font: inherit; font-size: 13.5px; font-weight: 600; cursor: pointer; }
+.mn-undo:disabled { opacity: .4; cursor: default; }
+
+/* الرسوم: مخططات بألوان السمة (لا تُعكس في الاتجاه من اليمين لليسار) */
+.mf { display: block; width: 100%; height: auto; max-height: 260px; direction: ltr; }
+.mf text { font-family: inherit; }
+.mf-lbl { font-size: 11.5px; font-weight: 700; fill: var(--text); }
+.mf-lbl.acc { fill: var(--tint); }
+.mf-sub { font-size: 9.5px; fill: var(--muted); }
+.mf-num { font-size: 11px; font-weight: 700; fill: var(--tint); }
+.mf-kaaba { fill: #1d1d1f; stroke: color-mix(in srgb, var(--text) 25%, transparent); stroke-width: 1; }
+:root[data-theme="dark"] .mf-kaaba { fill: #050505; stroke: #48484a; }
+.mf-band { fill: none; stroke: #c9a227; stroke-width: 2.4; stroke-linecap: round; }
+.mf-stone { fill: #c9a227; }
+.mf-hijr { fill: color-mix(in srgb, var(--text) 8%, transparent); stroke: var(--muted); stroke-width: 2; }
+.mf-maqam { fill: #c9a227; stroke: var(--cell); stroke-width: 1.5; }
+.mf-ring { fill: none; stroke: var(--fill); stroke-width: 14; }
+.mf-path { fill: none; stroke: var(--accent); stroke-width: 2.4; stroke-linecap: round; }
+.mf-arrow { fill: var(--accent); }
+.mf-start { stroke: var(--tint); stroke-width: 2.4; stroke-dasharray: 4 3; }
+.mf-dash { fill: none; stroke: var(--muted); stroke-width: 1.4; stroke-dasharray: 3 4; }
+.mf-dot { fill: var(--tint); }
+.mf-north path { fill: none; stroke: var(--muted); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.mf-north text { font-size: 10px; fill: var(--muted); text-anchor: middle; }
+.mf-person circle { fill: var(--tint); }
+.mf-person path { fill: none; stroke: var(--tint); stroke-width: 3; stroke-linecap: round; }
+.mf-cup path:first-child { fill: none; stroke: var(--text); stroke-width: 1.8; stroke-linejoin: round; }
+.mf-water { fill: none; stroke: #4ea3d9; stroke-width: 3; stroke-linecap: round; }
+.mf-hill { fill: color-mix(in srgb, var(--tint) 22%, transparent); }
+.mf-green { fill: color-mix(in srgb, #34c759 28%, transparent); }
+.mf-tile { fill: var(--fill); }
+.mf-tile.sq { fill: color-mix(in srgb, var(--fill) 70%, transparent); }
+.mf-ic path, .mf-ic circle, .mf-ic rect { fill: none; stroke: var(--text); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.mf-ic.big path { stroke-width: 2.4; }
+.mf-no { stroke: #e5484d; stroke-width: 2.6; stroke-linecap: round; }
+.mf-cut { stroke: #e5484d !important; stroke-dasharray: 4 3; }
+.mf-bar { fill: var(--fill); }
+.mf-bar.u { fill: color-mix(in srgb, var(--tint) 30%, transparent); }
+.mf-bar.h { fill: color-mix(in srgb, var(--accent) 45%, transparent); }
+.mf-bar.g { fill: none; stroke: var(--muted); stroke-dasharray: 3 3; }
+.mf-bar-t { font-size: 10.5px; font-weight: 700; fill: var(--text); }
+.mf-bar-t.g { fill: var(--muted); font-weight: 500; }
+.mf-axis { stroke: var(--muted); stroke-width: 1.4; }
+.mf-road { stroke: var(--fill); stroke-width: 10; stroke-linecap: round; }
+.mf-go { fill: none; stroke: var(--accent); stroke-width: 2.4; stroke-dasharray: 5 4; stroke-linecap: round; }
+.mf-site { fill: var(--cell); stroke: var(--muted); stroke-width: 2; }
+.mf-site.on { fill: color-mix(in srgb, var(--accent) 30%, var(--cell)); stroke: var(--accent); stroke-width: 3; }
+.mf-jamra ellipse { fill: var(--fill); stroke: var(--muted); stroke-width: 1.5; }
+.mf-jamra rect { fill: var(--muted); }
+.mf-jamra.on ellipse { fill: color-mix(in srgb, var(--accent) 25%, transparent); stroke: var(--accent); stroke-width: 2.2; }
+.mf-jamra.on rect { fill: var(--text); }
+.mf-badge { fill: var(--accent); }
+.mf-badge-t { font-size: 12px; font-weight: 700; fill: var(--on-accent); }

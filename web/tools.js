@@ -22,6 +22,7 @@ const TOOL_ICONS = {
   // نجمة إسلامية ثمانية (مربعان متداخلان) — زخرفة مألوفة في الفن الإسلامي
   names: '<rect x="6" y="6" width="12" height="12" rx="1"/><rect x="6" y="6" width="12" height="12" rx="1" transform="rotate(45 12 12)"/><circle cx="12" cy="12" r="2.3"/>',
   nawawi: '<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 7.5h6M9 11.5h6M9 15.5h4"/>',
+  manasik: '<path d="M12 3 20 7.5v9L12 21l-8-4.5v-9z"/><path d="M4 7.5 12 12l8-4.5M12 12v9"/><path d="M4 10.5l8 4.5 8-4.5"/>',
   hijri: '<rect x="4" y="5" width="16" height="15" rx="3"/><path d="M8 3v4M16 3v4M4 10h16"/><path d="M13.6 12.8a2.7 2.7 0 1 0 1.4 4.9 2.2 2.2 0 0 1-1.4-4.9Z"/>',
   zakat: '<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8.5 7h7"/><path d="M8.5 12h.01M12 12h.01M15.5 12h.01M8.5 16h.01M12 16h.01M15.5 16h.01"/>',
 };
@@ -40,6 +41,9 @@ const TOOL_GROUPS = [
     { id: 'qibla', name: 'القبلة' },
     { id: 'mosque', name: 'أقرب مسجد' },
     { id: 'times', name: 'مواقيت الصلاة' },
+  ]},
+  { name: 'الحج والعمرة', tools: [
+    { id: 'manasik', name: 'العمرة والحج' },
   ]},
   { name: 'التحصين', tools: [
     { id: 'ruqyah', name: 'الرقية الشرعية' },
@@ -63,7 +67,7 @@ const TOOLS_BY_ID = Object.fromEntries(TOOL_GROUPS.flatMap(g => g.tools).map(t =
 const toolState = { open: null };
 // عدد مرات فتح كل أداة على هذا الجهاز: يرتّب اختصارات «أدواتك» في شاشة اليوم
 const TOOL_USE_KEY = 'rafiq.toolUse';
-const TOOL_DEFAULT_ORDER = ['adhkar', 'quran', 'tasbeeh', 'qibla', 'dua', 'times', 'nawafil', 'radio', 'ruqyah', 'mosque', 'nawawi', 'names', 'library', 'hijri', 'zakat'];
+const TOOL_DEFAULT_ORDER = ['adhkar', 'quran', 'tasbeeh', 'qibla', 'dua', 'times', 'nawafil', 'radio', 'manasik', 'ruqyah', 'mosque', 'nawawi', 'names', 'library', 'hijri', 'zakat'];
 function toolUse() { try { return JSON.parse(localStorage.getItem(TOOL_USE_KEY)) || {}; } catch (e) { return {}; } }
 function topTools(n) {
   const use = toolUse();
@@ -112,6 +116,7 @@ const TOOL_DESC = {
   radio: 'إذاعات الدول العربية وإذاعات القرّاء',
   nawafil: 'الرواتب والضحى وقيام الليل والوتر',
   mosque: 'المساجد القريبة منك',
+  manasik: 'المناسك خطوة بخطوة بالرسم والدليل',
   ruqyah: 'آيات وأدعية الرقية من القرآن والسنة',
   library: 'سيرة النبي ﷺ وقصص الصحابة',
   names: 'تسعة وتسعون اسماً بمعانيها',
@@ -217,6 +222,13 @@ function renderTools() {
       ${card('mosque')}
       ${card('times', np ? `القادمة: <b>${np.name}</b> ${np.time}` : 'حسب موقعك')}
     </div>
+  </section>
+
+  <section class="tools-group"><h2>الحج والعمرة</h2>
+    <button class="tl-wide" data-tool="manasik" aria-label="${ariaOf(T.manasik)}">
+      <span class="tl-ic lg">${toolIcon('manasik')}</span>
+      <span class="tl-wide-text">${soonTag(T.manasik)}<b>العمرة والحج</b><small>${TOOL_DESC.manasik}</small></span>
+    </button>
   </section>
 
   <section class="tools-group"><h2>التحصين</h2>
