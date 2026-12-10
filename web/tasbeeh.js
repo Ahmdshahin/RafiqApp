@@ -277,7 +277,7 @@ document.addEventListener('keydown', e => {
 
 /* ---------- شريط الأذكار: الذكر المختار يبقى أمامك ----------
  * الرسم يعيد بناء الشريط فيرجع لأوله؛ نحفظ موضعه ونعيده بعد كل رسم، وعند اختيار ذكر ينزلق المختار
- * إلى منتصف الشريط (أو يظهر كاملاً عند طرفه). وعند فتح المسبحة يظهر المختار من البداية.
+ * إلى منتصف الشريط — حتى أول الأذكار وآخرها: فراغ في طرفي الشريط يسمح بتوسيطها. وعند فتح المسبحة يكون المختار في المنتصف.
  */
 const tsStrip = { left: null, center: 'instant' };   // center: 'instant' | 'smooth' | null
 document.addEventListener('scroll', e => {
@@ -286,6 +286,10 @@ document.addEventListener('scroll', e => {
 function tsPlaceStrip() {
   const strip = document.querySelector('#main .ts-chips');
   if (!strip) return;
+  // فراغ الطرفين = نصف الشريط ناقص نصف أضيق ذكر، فيمكن توسيط أي ذكر (يُضبط قبل استعادة الموضع)
+  const chips = [...strip.children];
+  const minW = Math.min(...chips.map(c => c.offsetWidth));
+  strip.style.paddingInline = Math.max(16, Math.ceil(strip.clientWidth / 2 - minW / 2)) + 'px';
   if (tsStrip.left !== null) strip.scrollLeft = tsStrip.left;
   const mode = tsStrip.center;
   tsStrip.center = null;
@@ -295,7 +299,7 @@ function tsPlaceStrip() {
   const delta = (cr.left + cr.width / 2) - (sr.left + sr.width / 2);
   if (Math.abs(delta) < 2) return;
   const reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
-  strip.scrollBy({ left: delta, behavior: mode === 'smooth' && !reduce ? 'smooth' : 'auto' });
+  strip.scrollTo({ left: strip.scrollLeft + delta, behavior: mode === 'smooth' && !reduce ? 'smooth' : 'auto' });
 }
 
 // تفعيل الأداة
