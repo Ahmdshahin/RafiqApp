@@ -34,6 +34,10 @@ const Auth = (() => {
 
   // الطرق المفعّلة في المشروع — تُقرأ من إعدادات Supabase عند البدء
   const enabled = { email: true, phone: false, google: false, azure: false, apple: false };
+  // آخر ما عرفناه من طرق الدخول المفعّلة (على هذا الجهاز)، حتى لا تظهر «غير مفعّل بعد» لحظةً قبل رد الخادم
+  const PROVIDERS_KEY = 'rafiq.authProviders';
+  let known = false;
+  try { const c = JSON.parse(localStorage.getItem(PROVIDERS_KEY)); if (c && typeof c === 'object') { for (const k of Object.keys(enabled)) if (k in c) enabled[k] = !!c[k]; known = true; } } catch (e) { /* لا شيء */ }
   const returnUrl = () => location.origin + location.pathname;
 
   function toUser(u) {
@@ -75,6 +79,7 @@ const Auth = (() => {
   return {
     demo: false,
     enabled,
+    get known() { return known; },   // هل نعرف حالة طرق الدخول (من الخادم أو من آخر مرة)
     remembered,
     setRemember() { try { localStorage.removeItem(REMEMBER_KEY); } catch (e) { /* لا شيء */ } },   // لم يعد خياراً: الدخول يبقى دائماً
     get client() { return sb; },
@@ -85,7 +90,12 @@ const Auth = (() => {
       // إعدادات طرق الدخول واستعادة الجلسة معاً، لا واحدة بعد الأخرى (أسرع عند الفتح)
       const settings = fetch(SUPABASE_URL + '/auth/v1/settings', { headers: { apikey: SUPABASE_KEY } })
         .then(res => res.json())
-        .then(j => { const ext = j.external || {}; for (const k of Object.keys(enabled)) enabled[k] = !!ext[k]; })
+        .then(j => {
+          const ext = j.external || {};
+          for (const k of Object.keys(enabled)) enabled[k] = !!ext[k];
+          known = true;
+          try { localStorage.setItem(PROVIDERS_KEY, JSON.stringify(enabled)); } catch (e) { /* لا شيء */ }
+        })
         .catch(() => { /* نُبقي القيم الافتراضية */ });
       sb.auth.onAuthStateChange((event, session) => {
         setTimeout(() => onChange(event, session ? toUser(session.user) : null), 0);

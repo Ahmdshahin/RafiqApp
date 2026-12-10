@@ -361,7 +361,7 @@ const TICK = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.5l3 3 
 
 function render() {
   document.querySelectorAll('.tab').forEach(b => {
-    if (b.dataset.view === ((view === 'profile' && profileFrom === 'settings') || view === 'about' || view === 'changes' ? 'settings' : view)) b.setAttribute('aria-current', 'page');
+    if (b.dataset.view === (view === 'about' || view === 'changes' ? 'settings' : view)) b.setAttribute('aria-current', 'page');
     else b.removeAttribute('aria-current');
   });
   const main = $('#main');
@@ -565,9 +565,10 @@ function renderAuth() {
   const providers = [['apple', 'المتابعة باستخدام Apple'], ['google', 'المتابعة باستخدام Google'], ['azure', 'المتابعة باستخدام Microsoft']]
     .filter(([id]) => id !== 'apple' || Auth.enabled.apple)
     .map(([id, label]) => {
-      const on = Auth.enabled[id];
-      return `<button class="oauth-btn ${id}${on ? '' : ' soon'}" data-act="auth-provider" data-val="${id}" ${dis}>
-        ${ICONS[id]}<span>${a.busy === id ? 'جارٍ الاتصال…' : label}</span>${on ? '' : '<small>غير مفعّل بعد</small>'}</button>`;
+      // لا نقول «غير مفعّل بعد» قبل أن نعرف حالته فعلاً (أول فتح، قبل رد الخادم)
+      const off = Auth.known && !Auth.enabled[id];
+      return `<button class="oauth-btn ${id}${off ? ' soon' : ''}" data-act="auth-provider" data-val="${id}" ${dis}>
+        ${ICONS[id]}<span>${a.busy === id ? 'جارٍ الاتصال…' : label}</span>${off ? '<small>غير مفعّل بعد</small>' : ''}</button>`;
     }).join('');
 
   const AF_IC = {
@@ -1406,7 +1407,6 @@ function syncProfileSave() {
 document.addEventListener('input', e => { if (e.target.closest && e.target.closest('[data-form="profile-info"]')) syncProfileSave(); });
 document.addEventListener('change', e => { if (e.target.closest && e.target.closest('[data-form="profile-info"]')) syncProfileSave(); });
 
-var profileFrom = 'tab'; // من أين فُتح الملف الشخصي: شريط التنقل أو الإعدادات
 function renderProfile() {
   const u = S.session.user, p = profileState, busy = !!p.busy, dis = busy ? 'disabled' : '';
   const name = u.name || '';
@@ -1431,7 +1431,7 @@ function renderProfile() {
 
   return `
   <div class="topbar">
-    ${profileFrom === 'settings' ? '<button class="circle-btn" data-act="profile-back" aria-label="رجوع">›</button>' : '<span style="width:44px"></span>'}
+    <span style="width:44px"></span>
     <span></span><span style="width:44px"></span>
   </div>
   <div class="pf-card">
@@ -1805,7 +1805,7 @@ document.addEventListener('click', e => {
     case 'tab':
       view = el.dataset.view;
       if (typeof toolState !== 'undefined') toolState.open = null;   // أي تبويب يُغلق الأداة المفتوحة
-      if (view === 'profile') { profileFrom = 'tab'; Object.assign(profileState, { open: '', error: '', notice: '', gender: null }); }
+      if (view === 'profile') Object.assign(profileState, { open: '', error: '', notice: '', gender: null });
       if (view === 'stats') pk = periodStart(statsPeriod, cur);
       render();
       window.scrollTo(0, 0);
@@ -1936,13 +1936,6 @@ document.addEventListener('click', e => {
       return;
     case 'intro-start':
       finishIntro('signup');
-      return;
-    case 'open-profile':
-      Object.assign(profileState, { open: '', error: '', notice: '', gender: null });
-      profileFrom = 'settings'; view = 'profile'; render(); window.scrollTo(0, 0);
-      return;
-    case 'profile-back':
-      view = 'settings'; render(); window.scrollTo(0, 0);
       return;
     case 'profile-open':
       Object.assign(profileState, { open: el.dataset.val, error: '', notice: '' });
@@ -2493,6 +2486,8 @@ const ALADHAN_METHOD = { Egyptian: 5, UmmAlQura: 4, MuslimWorldLeague: 3, Dubai:
 const LOCAL_FALLBACK = { Jordan: 'MuslimWorldLeague', Tunisia: 'MuslimWorldLeague', Algeria: 'MuslimWorldLeague', Gulf: 'UmmAlQura' };
 const TIMES_KEY = 'rafiq.times';
 const timesPending = {};
+const timesFailedAt = {};               // آخر فشل لكل شهر: لا نعيد المحاولة قبل ١٠ دقائق (Aladhan متوقف مثلاً)
+const TIMES_RETRY_MS = 10 * 60 * 1000;
 
 function timesCache() { try { return JSON.parse(localStorage.getItem(TIMES_KEY)) || {}; } catch (e) { return {}; } }
 // وقت العصر: الجمهور (ظل الشيء مثله، الافتراضي) أو الحنفية (مثلاه) — school في Aladhan و madhab في الحساب المحلي
@@ -2507,6 +2502,7 @@ const timesInfo = { source: '', fetchedAt: 0 };
 function fetchMonthTimes(k) {
   const key = timesCacheKey(k);
   if (timesPending[key] || !navigator.onLine) return;
+  if (timesFailedAt[key] && Date.now() - timesFailedAt[key] < TIMES_RETRY_MS) return;
   const loc = userLocation(), [y, m] = k.split('-');
   const url = `https://api.aladhan.com/v1/calendar/${y}/${+m}?latitude=${loc.lat}&longitude=${loc.lng}&method=${ALADHAN_METHOD[prayerMethod()] || 5}&school=${asrHanafi() ? 1 : 0}&iso8601=true`;
   timesPending[key] = fetch(url).then(r => r.ok ? r.json() : Promise.reject(r.status)).then(json => {
@@ -2516,13 +2512,14 @@ function fetchMonthTimes(k) {
       const g = d.date.gregorian, dk = `${g.year}-${pad(g.month.number)}-${pad(+g.day)}`, tt = d.timings;
       days[dk] = { fajr: tt.Fajr, sunrise: tt.Sunrise, dhuhr: tt.Dhuhr, asr: tt.Asr, maghrib: tt.Maghrib, isha: tt.Isha };
     }
+    delete timesFailedAt[key];
     const cache = timesCache();
     cache[key] = { at: Date.now(), days };
     const keys = Object.keys(cache).sort((a, b) => cache[b].at - cache[a].at);   // نحتفظ بآخر 6 أشهر فقط
     for (const old of keys.slice(6)) delete cache[old];
     try { localStorage.setItem(TIMES_KEY, JSON.stringify(cache)); } catch (e) { /* المساحة ممتلئة */ }
     if (S.session && (view === 'today' || (view === 'tools' && typeof toolState !== 'undefined' && toolState.open === 'times'))) render();
-  }).catch(() => { /* نبقى على الحساب المحلي */ }).finally(() => { delete timesPending[key]; });
+  }).catch(() => { timesFailedAt[key] = Date.now(); /* نبقى على الحساب المحلي */ }).finally(() => { delete timesPending[key]; });
 }
 
 // مواقيت يوم معيّن: من ذاكرة Aladhan، وإلا محلياً (وتبدأ جلب الشهر في الخلفية)

@@ -29,7 +29,8 @@
    select cron.schedule('rafiq-push', '*/5 * * * *', $$
      select net.http_post(
        url := 'https://PROJECT_REF.supabase.co/functions/v1/push-reminders',
-       headers := jsonb_build_object('Authorization', 'Bearer ANON_KEY')
+       headers := jsonb_build_object('Authorization', 'Bearer ANON_KEY'),
+       timeout_milliseconds := 30000   -- الدالة قد تحتاج أكثر من ٥ ثوانٍ عند بدء تشغيلها
      );
    $$);
    ```

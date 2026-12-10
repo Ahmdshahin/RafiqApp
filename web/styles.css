@@ -531,13 +531,6 @@ body.onboarding .tabbar { display: none; }
   background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--text); width: fit-content; max-width: 100%;
 }
 
-.account { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
-.account .avatar {
-  width: 50px; height: 50px; border-radius: 50%; flex: none;
-  background: var(--hero); color: var(--on-hero); display: grid; place-items: center; font-size: 21px; font-weight: 700;
-}
-.account strong { display: block; font-size: 17px; }
-.account small { color: var(--muted); font-size: 13px; }
 .welcome .text-input { margin-top: 2px; }
 .auth .seg { background: var(--fill); }
 .auth .seg button[aria-pressed="true"] { background: var(--cell); color: var(--text); box-shadow: 0 1px 4px rgba(0, 0, 0, .12); }
@@ -768,29 +761,10 @@ body { overscroll-behavior-y: contain; }   /* نمنع «تحديث الصفحة
 @media (prefers-reduced-motion: reduce) { #main.swap-next > *, #main.swap-prev > *, .today-fab { animation: none !important; } }
 .link-btn { min-width: 44px; justify-content: center; }
 
-/* بطاقة الحساب: أيقونة تسجيل الخروج */
-.account { margin-bottom: 0; }
-.account-info { flex: 1; min-width: 0; }
-.account-info small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.icon-signout {
-  width: 44px; height: 44px; flex: none; border: 0; border-radius: 12px;
-  background: color-mix(in srgb, var(--warn) 10%, transparent); color: var(--warn);
-  display: grid; place-items: center; transition: transform .12s, background .15s;
-}
-.icon-signout svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-html[dir="rtl"] .icon-signout svg { transform: scaleX(-1); }
-.icon-signout:active { transform: scale(.94); }
 .field-hint { font-size: 12.5px; color: var(--muted); padding-inline-start: 4px; line-height: 1.5; }
 .field > .seg { margin-top: 2px; }
 
 /* ---------- الملف الشخصي ---------- */
-.account-open {
-  flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; border: 0; background: none;
-  padding: 0; text-align: start; color: var(--text); min-height: 50px;
-}
-.account-open .avatar { display: grid; }
-.account-open .chev { color: var(--muted); font-size: 22px; padding-inline: 4px; }
-.account-open:active { opacity: .7; }
 .profile-head { display: grid; justify-items: center; text-align: center; gap: 2px; margin: 4px 0 18px; }
 .profile-head .large-title { margin-top: 10px; }
 .profile-head .subtitle { margin-bottom: 0; }
