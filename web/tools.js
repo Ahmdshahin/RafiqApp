@@ -146,22 +146,32 @@ function nextPrayerInfo() {
   return tm ? { name: 'الفجر غداً', time: FMT_TIME ? FMT_TIME.format(tm.fajr) : '' } : null;
 }
 
-// بطاقة «الآن»: ما يناسب هذا الوقت من اليوم
+// بطاقة «الآن»: ما يناسب هذا الوقت من اليوم، ما لم يُسجَّل بعد في جدول اليوم
+// (أذكار المساء مثلاً تختفي بعد إتمامها من أداة الأذكار أو تسجيلها يدوياً، ويحلّ محلها ما بعدها)
 function toolsMoment() {
-  const now = new Date(), pt = prayerTimesFor(todayKey());
+  const now = new Date(), k = todayKey(), pt = prayerTimesFor(k), v = getDay(k).v;
+  const done = id => {
+    const it = BY_ID[id];
+    if (!it || !visibleOn(it, k)) return false;
+    if (it.type === 'pages') return (Number(v[id]) || 0) >= (Number(S.settings.quranTarget) || 1);
+    return !!v[id];
+  };
+  const picks = [];
   if (now.getDay() === 5 && (!pt || now < pt.maghrib)) {
-    return { tool: 'quran', surah: 18, icon: 'quran', kicker: 'يوم الجمعة', title: 'سورة الكهف', body: 'ونور ما بين الجمعتين، والإكثار من الصلاة على النبي ﷺ.' };
+    picks.push({ tool: 'quran', surah: 18, icon: 'quran', kicker: 'يوم الجمعة', title: 'سورة الكهف', body: 'ونور ما بين الجمعتين، والإكثار من الصلاة على النبي ﷺ.' });
   }
-  if (pt && now >= pt.fajr && now < pt.dhuhr) {
-    return { tool: 'adhkar', cat: 'morning', icon: 'adhkar', kicker: 'الآن', title: 'أذكار الصباح', body: 'خمس دقائق تحفظ يومك بإذن الله.' };
+  if (pt && now >= pt.fajr && now < pt.dhuhr && !done('morning')) {
+    picks.push({ tool: 'adhkar', cat: 'morning', icon: 'adhkar', kicker: 'الآن', title: 'أذكار الصباح', body: 'خمس دقائق تحفظ يومك بإذن الله.' });
   }
-  if (pt && now >= pt.asr && now < pt.maghrib) {
-    return { tool: 'adhkar', cat: 'evening', icon: 'adhkar', kicker: 'الآن', title: 'أذكار المساء', body: 'قبل غروب الشمس، حصّن مساءك.' };
+  if (pt && now >= pt.asr && now < pt.maghrib && !done('evening')) {
+    picks.push({ tool: 'adhkar', cat: 'evening', icon: 'adhkar', kicker: 'الآن', title: 'أذكار المساء', body: 'قبل غروب الشمس، حصّن مساءك.' });
   }
-  if (pt && (now >= pt.isha || now < pt.fajr)) {
-    return { tool: 'adhkar', cat: 'sleep', icon: 'adhkar', kicker: 'قبل النوم', title: 'أذكار النوم', body: 'واختم ليلتك بسورة الملك.' };
+  if (pt && (now >= pt.isha || now < pt.fajr) && !done('sleep')) {
+    picks.push({ tool: 'adhkar', cat: 'sleep', icon: 'adhkar', kicker: 'قبل النوم', title: 'أذكار النوم', body: 'واختم ليلتك بسورة الملك.' });
   }
-  return { tool: 'quran', icon: 'quran', kicker: 'وقت مبارك', title: 'وردك من القرآن', body: 'صفحتان تقرّبك، ولو قليلاً كل يوم.' };
+  if (!done('quran')) picks.push({ tool: 'quran', icon: 'quran', kicker: 'وقت مبارك', title: 'وردك من القرآن', body: 'صفحتان تقرّبك، ولو قليلاً كل يوم.' });
+  picks.push({ tool: 'tasbeeh', icon: 'tasbeeh', kicker: 'وقت مبارك', title: 'سبّح الله', body: 'ألا بذكر الله تطمئن القلوب.' });
+  return picks[0];
 }
 
 function renderTools() {
