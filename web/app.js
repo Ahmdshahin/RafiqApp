@@ -374,6 +374,7 @@ function render() {
   main.innerHTML = honorifics(view === 'today' ? renderToday() : view === 'stats' ? renderStats() : view === 'profile' ? renderProfile()
     : view === 'about' && typeof renderAboutApp === 'function' ? renderAboutApp() : view === 'changes' && typeof renderChanges === 'function' ? renderChanges()
     : view === 'tools' && typeof renderTools === 'function' ? renderTools() : renderSettings());
+  if (view === 'settings') foldPanels(main);
   if (typeof syncToolsDot === 'function') syncToolsDot();
   if (typeof maybeWhatsNew === 'function') maybeWhatsNew();
 }
@@ -1742,6 +1743,40 @@ function renderSettings() {
 
   <p class="footnote">رفيق — تطبيق مجاني بلا إعلانات لمحاسبة النفس.<br><a href="privacy.html">سياسة الخصوصية</a> · <a href="terms.html">شروط الاستخدام</a></p>`;
 }
+
+// أقسام الإعدادات تُطوى وتُفتح بالضغط على عنوانها. مطويّة افتراضياً، ونتذكّر المفتوح منها على هذا الجهاز
+const FOLD_KEY = 'rafiq.settingsOpen';
+const foldOpen = () => { try { const a = JSON.parse(localStorage.getItem(FOLD_KEY)); return Array.isArray(a) ? a : []; } catch (e) { return []; } };
+function foldPanels(root) {
+  const open = foldOpen();
+  root.querySelectorAll(':scope > .panel').forEach((p, i) => {
+    const h = p.querySelector(':scope > h3');
+    if (!h) return;
+    const key = h.textContent.trim(), on = open.includes(key), id = 'fold' + i;
+    p.classList.add('fold');
+    p.classList.toggle('folded', !on);
+    h.dataset.fold = key;
+    h.setAttribute('role', 'button');
+    h.tabIndex = 0;
+    h.setAttribute('aria-expanded', on);
+    [...p.children].forEach(c => { if (c !== h) c.hidden = !on; });
+    h.setAttribute('aria-controls', id); p.id = p.id || id;
+  });
+}
+function toggleFold(h) {
+  const p = h.parentElement, on = p.classList.contains('folded');
+  p.classList.toggle('folded', !on);
+  h.setAttribute('aria-expanded', on);
+  [...p.children].forEach(c => { if (c !== h) c.hidden = !on; });
+  const key = h.dataset.fold, open = foldOpen().filter(k => k !== key);
+  if (on) open.push(key);
+  try { localStorage.setItem(FOLD_KEY, JSON.stringify(open)); } catch (e) { /* لا شيء */ }
+}
+document.addEventListener('click', e => { const h = e.target.closest('[data-fold]'); if (h) toggleFold(h); });
+document.addEventListener('keydown', e => {
+  const h = e.target.closest && e.target.closest('[data-fold]');
+  if (h && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); toggleFold(h); }
+});
 
 /* ============================================================
  * التفاعل
