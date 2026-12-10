@@ -75,11 +75,23 @@ function topTools(n) {
     .sort((a, b) => (use[b] || 0) - (use[a] || 0) || TOOL_DEFAULT_ORDER.indexOf(a) - TOOL_DEFAULT_ORDER.indexOf(b))
     .slice(0, n);
 }
+// أدوات تقرأ بياناتها من ملف: ننتظر البيانات قبل فتح الصفحة (من الذاكرة المؤقتة تكفي أجزاء من الثانية)
+// حتى تظهر كاملة مرة واحدة، بدل صفحة «جارٍ التحميل» قصيرة ثم قفزة المحتوى
+const TOOL_DATA = { adhkar: 'loadAdhkar', dua: 'loadDuas', quran: 'loadQuran', nawafil: 'loadNawafil', manasik: 'loadManasik',
+  ruqyah: 'loadRuqyah', library: 'loadSeerah', names: 'loadNames', nawawi: 'loadNawawi' };
+const TOOL_WAIT_MS = 350;   // بعدها تُفتح الصفحة بحال التحميل كما كانت
 function openTool(id) {
   try { const u = toolUse(); u[id] = (u[id] || 0) + 1; localStorage.setItem(TOOL_USE_KEY, JSON.stringify(u)); } catch (e) { /* لا شيء */ }
-  toolState.open = id;
-  render();
-  window.scrollTo(0, 0);
+  const token = openTool.token = {};
+  const show = () => {
+    if (openTool.token !== token || view !== 'tools') return;   // تنقّل المستخدم إلى غيرها أثناء الانتظار
+    toolState.open = id;
+    render();
+    window.scrollTo(0, 0);
+  };
+  const load = typeof window[TOOL_DATA[id]] === 'function' ? window[TOOL_DATA[id]] : null;
+  if (!load) { show(); return; }
+  Promise.race([Promise.resolve().then(load).catch(() => {}), new Promise(r => setTimeout(r, TOOL_WAIT_MS))]).then(show);
 }
 function closeTool() {
   toolState.open = null;

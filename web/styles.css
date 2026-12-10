@@ -101,6 +101,8 @@ button { cursor: pointer; -webkit-user-select: none; user-select: none; }
 /* حركة الانتقال تزيح المحتوى أفقياً؛ بلا قصّ تتسع الصفحة لحظياً على الهواتف الضيقة فتهتز ويُقاس الارتفاع خطأً */
 .app { overflow-x: clip; }
 main:focus { outline: none; }
+/* هامش العنوان العلوي يبقى داخل #main فلا يتغيّر موضعه بين الصفحات */
+#main { display: flow-root; }
 
 /* ---------- العنوان الكبير ---------- */
 .topbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px; }
@@ -636,10 +638,13 @@ body.onboarding .app { position: relative; z-index: 1; }
 
 /* الانتقال: في العربية «التالي» يدخل من اليسار، و«السابق» من اليمين */
 .intro-slide { animation: none; }
-.intro-slide[data-dir="next"] { animation: introNext .5s var(--ease-out) both; }
-.intro-slide[data-dir="prev"] { animation: introPrev .5s var(--ease-out) both; }
-@keyframes introNext { from { opacity: 0; transform: translateX(-36px); } to { opacity: 1; transform: none; } }
-@keyframes introPrev { from { opacity: 0; transform: translateX(36px); } to { opacity: 1; transform: none; } }
+.intro-slide[data-dir="next"] { animation: introSlideNext .5s var(--ease-out) both; }
+.intro-slide[data-dir="prev"] { animation: introSlidePrev .5s var(--ease-out) both; }
+/* تبديل اليوم: تلاشٍ سريع في المكان، بلا انزلاق جانبي (كان يبدو اهتزازاً) */
+@keyframes introNext { from { opacity: 0; } to { opacity: 1; } }
+@keyframes introPrev { from { opacity: 0; } to { opacity: 1; } }
+@keyframes introSlideNext { from { opacity: 0; transform: translateX(-36px); } to { opacity: 1; transform: none; } }
+@keyframes introSlidePrev { from { opacity: 0; transform: translateX(36px); } to { opacity: 1; transform: none; } }
 
 /* تتابع الظهور: الرسمة ثم العنوان ثم النص */
 .intro-slide > * { animation: introRise .55s var(--ease-out) both; }
@@ -748,8 +753,8 @@ button.card { transition: background .12s; }
 .primary:active:not(:disabled) { filter: brightness(.92); }
 
 /* حركة تبديل اليوم والأسبوع */
-#main.swap-next > * { animation: introNext .35s var(--ease-out) both; }
-#main.swap-prev > * { animation: introPrev .35s var(--ease-out) both; }
+#main.swap-next > * { animation: introNext .18s ease-out both; }
+#main.swap-prev > * { animation: introPrev .18s ease-out both; }
 
 /* زر العودة لليوم — في متناول الإبهام فوق شريط التبويب */
 .today-fab {
@@ -2127,7 +2132,8 @@ html[dir="ltr"] .sec-switch.part::after { transform: translateX(10px); }
 @keyframes mGrowX { from { transform: scaleX(0); } to { transform: scaleX(1); } }
 @keyframes mGrowY { from { transform: scaleY(0); } to { transform: scaleY(1); } }
 
-.tick.on svg, .dk-check svg { animation: mTick .35s var(--ease-pop) both; }
+/* علامة ✓ تظهر بنبضة على البند الذي سُجّل للتو فقط (كانت تتكرر لكل البنود المعلَّمة مع كل رسم) */
+.m-ticked .tick.on svg { animation: mTick .35s var(--ease-pop) both; }
 @keyframes mTick { from { transform: scale(.4); opacity: 0; } to { transform: scale(1); opacity: 1; } }
 
 /* ضغط موحّد للعناصر القابلة للنقر التي لا تملك حركة خاصة */

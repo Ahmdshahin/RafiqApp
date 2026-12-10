@@ -72,7 +72,8 @@
       const was = snap.cards.get(el.id);
       if (was !== undefined && was !== el.className + '|' + el.textContent) changed.push(el);
     });
-    // لا نبضة على البطاقة: انكماشها وعودتها كانا يظهران «هزة» عند تعليم البند
+    // لا نبضة على البطاقة: انكماشها وعودتها كانا يظهران «هزة» عند تعليم البند؛ فقط علامة ✓ على البند الذي تغيّر
+    if (changed.length && changed.length <= 2) changed.forEach(el => el.classList.add('m-ticked'));
   }
 
   /* ---------- دخول شاشة جديدة ---------- */
@@ -93,7 +94,8 @@
       void el.getBoundingClientRect();
       el.style.transition = 'stroke-dashoffset .9s var(--ease-out) .12s'; el.style.strokeDashoffset = target;
     });
-    main.querySelectorAll('.ring b, .kpi b, .hj-hero-day').forEach(el => countUp(el, '0', 800));
+    // العدّ من الصفر للحلقة فقط (رقمها في مربع ثابت)؛ أرقام المؤشرات تظهر بقيمتها: تغيّر عرضها أثناء العدّ كان يحرّك ما حولها
+    main.querySelectorAll('.ring b').forEach(el => countUp(el, '0', 800));
     clearTimeout(enter.t);
     enter.t = setTimeout(() => main.classList.remove('nav-fwd', 'nav-back', 'nav-tab'), 900);
   }
