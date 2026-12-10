@@ -383,10 +383,10 @@ if ('serviceWorker' in navigator) {
 setInterval(tickNotify, 30000);
 
 /* ---------- إشعارات الخادم (Web Push): تصل والتطبيق مغلق ----------
- * معطّلة حتى يوضع المفتاح العام هنا بعد إعداد الخادم (supabase/push-setup.md).
+ * مفعّلة: المفتاح العام أدناه، والخادم (دالة push-reminders + جدولة كل ٥ دقائق) معدّ — supabase/push-setup.md.
  * حين تُفعَّل: كل جهاز أذن بالتنبيهات يُشترك، ويُرسَل للخادم ما يلزم لحساب المواعيد فقط
  * (الموقع، طريقة الحساب، المنطقة الزمنية، أنواع التذكيرات، ساعة الهدوء، الاسم الأول للتحية). */
-const PUSH_PUBLIC_KEY = '';
+const PUSH_PUBLIC_KEY = 'BHcI0jS9uvt0YHrpL6mAPRMX9NS7XVvSL3rrQM3Cy21F6BftektNYB0yHCQLccGIgHQ91GXWxa1cvVnyJ9wkz3E';
 const PUSH_KEY = 'rafiq.push';
 const pushReady = () => !!PUSH_PUBLIC_KEY && 'PushManager' in window && 'serviceWorker' in navigator;
 function b64ToBytes(b) {

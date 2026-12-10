@@ -1,53 +1,53 @@
-# تفعيل الإشعارات من الخادم (تصل والتطبيق مغلق)
+# الإشعارات من الخادم (تصل والتطبيق مغلق)
 
-الكود جاهز في المستودع، ويبقى معطّلاً حتى تكمل هذه الخطوات مرة واحدة. لا تضع المفتاح الخاص أو كلمة مرور قاعدة البيانات في الكود أو في أي محادثة.
+**الحالة: مفعّلة منذ 10 ديسمبر 2026.** هذا الملف يشرح ما أُعدّ وكيف تعيده أو توقفه. لا تضع المفتاح الخاص أو كلمة مرور قاعدة البيانات أو مفتاح service_role في الكود أو في أي محادثة.
 
-## ١) المفتاحان (VAPID)
-على جهازك:
+## ما هو مُعدّ الآن
+| الجزء | أين |
+|---|---|
+| الجداول `push_subscriptions` و `push_sent` | من `supabase/push.sql` |
+| مفاتيح VAPID | العام في `web/notify.js` (`PUSH_PUBLIC_KEY`). الخاص خارج المستودع فقط (عند المالك) وفي أسرار الدالة |
+| أسرار الدالة | Supabase ← Edge Functions ← Secrets: `VAPID_PUBLIC_KEY` و `VAPID_PRIVATE_KEY` و `VAPID_SUBJECT` (= رابط الموقع) |
+| الدالة `push-reminders` | منشورة من محرر لوحة Supabase بمحتوى `supabase/functions/push-reminders/index.ts`، مع Verify JWT مفعّل |
+| الجدولة | `pg_cron` + `pg_net`، مهمة باسم `rafiq-push` كل ٥ دقائق |
 
-```powershell
-npx web-push generate-vapid-keys
-```
+الجدولة تستدعي الدالة بمفتاح **anon** القديم (Settings ← API Keys ← Legacy). هو مفتاح عام أصلاً، ويكفي لتجاوز فحص JWT. أما الدالة نفسها فتقرأ الجداول بمفتاح service_role الذي يوفّره Supabase لها تلقائياً، فلا حاجة لحفظه في Vault.
 
-يطبع مفتاحين: **Public Key** و **Private Key**.
+## إعادة الإعداد من الصفر (مشروع جديد أو مفاتيح جديدة)
+1. **المفاتيح:**
+   ```powershell
+   node -e "const c=require('crypto');let e,p;do{e=c.createECDH('prime256v1');e.generateKeys();p=e.getPrivateKey()}while(p.length!==32);console.log('Public:  '+e.getPublicKey().toString('base64url'));console.log('Private: '+p.toString('base64url'))"
+   ```
+2. **الجداول:** SQL Editor ← الصق `supabase/push.sql` ← Run.
+3. **الأسرار:** Edge Functions ← Secrets: الأسرار الثلاثة أعلاه.
+4. **الدالة:** Edge Functions ← Deploy a new function ← Via Editor، الاسم `push-reminders`، الصق محتوى `index.ts` ← Deploy.
+   (أو بأداة CLI: `supabase functions deploy push-reminders`.)
+5. **الجدولة:** في SQL Editor (بدّل `PROJECT_REF` و `ANON_KEY`):
+   ```sql
+   create extension if not exists pg_cron;
+   create extension if not exists pg_net;
+   select cron.schedule('rafiq-push', '*/5 * * * *', $$
+     select net.http_post(
+       url := 'https://PROJECT_REF.supabase.co/functions/v1/push-reminders',
+       headers := jsonb_build_object('Authorization', 'Bearer ANON_KEY')
+     );
+   $$);
+   ```
+6. **التطبيق:** ضع المفتاح **العام** في `PUSH_PUBLIC_KEY` داخل `web/notify.js`، وارفع رقم `?v=` و `CACHE`.
 
-## ٢) الجداول
-Supabase ← SQL Editor ← New query: الصق محتوى `supabase/push.sql` ثم Run.
+لو غيّرت المفاتيح: كل الأجهزة المشتركة تحتاج اشتراكاً جديداً. التطبيق لا يعيد الاشتراك وحده إن تغيّر المفتاح، فاحذف صفوف `push_subscriptions` القديمة.
 
-## ٣) الدالة والأسرار
-بأداة Supabase CLI من مجلد المشروع (بعد `supabase login` و `supabase link`):
-
-```powershell
-supabase secrets set VAPID_PUBLIC_KEY="المفتاح العام" VAPID_PRIVATE_KEY="المفتاح الخاص" VAPID_SUBJECT="mailto:بريدك"
-```
-
-```powershell
-supabase functions deploy push-reminders --no-verify-jwt
-```
-
-## ٤) التشغيل كل ٥ دقائق
-Supabase ← Database ← Extensions: فعّل `pg_cron` و `pg_net`. ثم في SQL Editor (بدّل `PROJECT_REF` برمز مشروعك، واحفظ مفتاح service_role في Vault باسم `service_role_key`):
-
+## فحص سريع
 ```sql
-select cron.schedule('rafiq-push', '*/5 * * * *', $$
-  select net.http_post(
-    url := 'https://PROJECT_REF.supabase.co/functions/v1/push-reminders',
-    headers := jsonb_build_object('Authorization', 'Bearer ' ||
-      (select decrypted_secret from vault.decrypted_secrets where name = 'service_role_key'))
-  );
-$$);
+select jobid, jobname, schedule, active from cron.job;                       -- المهمة
+select status, return_message, start_time from cron.job_run_details
+  order by start_time desc limit 5;                                           -- آخر التشغيلات
+select count(*) from public.push_subscriptions;                               -- الأجهزة المشتركة
 ```
-
-## ٥) المفتاح العام في التطبيق
-في `web/notify.js` ضع المفتاح **العام** فقط:
-
-```js
-const PUSH_PUBLIC_KEY = 'المفتاح العام';
-```
-
-ثم ارفع التحديث. من بعدها: كل من يفعّل التنبيهات يُشترك جهازه تلقائياً، وتصله التذكيرات التالية والتطبيق مغلق: دخول الوقت، و«هل صلّيت؟»، والثلث الأخير، ومحاسبة الليل.
+وسجل الدالة: Edge Functions ← push-reminders ← Logs.
 
 ## ملاحظات
+- يصل الإشعار: دخول الوقت، و«هل صلّيت؟»، والثلث الأخير، ومحاسبة الليل.
 - آيفون: تعمل الإشعارات بعد إضافة رفيق للشاشة الرئيسية (iOS 16.4 فأحدث).
 - الخادم يقرأ سجل اليوم فقط ليعرف هل سُجّلت الصلاة أو كُتبت محاسبة الليل، ولا يرسل محتواها في الإشعار.
 - لإيقاف الكل: `select cron.unschedule('rafiq-push');`
