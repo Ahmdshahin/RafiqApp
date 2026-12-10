@@ -1736,6 +1736,8 @@ function renderSettings() {
         ${sw('data-set="autoLog" aria-label="التسجيل التلقائي من الأدوات"', st.autoLog !== false)}</label>
       <label class="check-row"><span>«تقبّل الله» عند التسجيل<small>كلمة خفيفة تظهر على البند ثم تختفي</small></span>
         ${sw('data-set="bless" aria-label="رسالة تقبل الله عند التسجيل"', st.bless !== false)}</label>
+      <label class="check-row"><span>اهتزاز خفيف عند التسجيل<small>نبضة قصيرة في الهاتف عند تعليم بند (أندرويد)</small></span>
+        ${sw('data-set="haptic" aria-label="اهتزاز خفيف عند التسجيل"', st.haptic === true)}</label>
     </div>
   </div>
 
@@ -2263,7 +2265,17 @@ document.addEventListener('visibilitychange', () => {
  * اللمس: اهتزاز خفيف، والسحب بين الأيام والأسابيع، واسحب للأسفل للمزامنة
  * ============================================================ */
 // اهتزاز خفيف عند التأشير (أندرويد؛ متصفح iOS لا يدعمه)
+// نحمّل خطوط الصفحات الأخرى في الخلفية بعد فتح التطبيق، حتى لا يتبدّل شكل النص (ويقفز السطر)
+// لحظة فتح صفحة تستخدم خطاً لم يُستعمل بعد: العناوين، والأذكار، والآيات
+(window.requestIdleCallback || (f => setTimeout(f, 1200)))(() => {
+  if (!document.fonts || !document.fonts.load) return;
+  ['500 16px Alexandria', '700 16px Alexandria', '400 16px "Noto Naskh Arabic"', '500 16px "Noto Naskh Arabic"', '700 16px "Noto Naskh Arabic"',
+   '400 16px Amiri', '700 16px Amiri', '16px "KFGQPC Hafs"'].forEach(f => document.fonts.load(f, 'بسم الله').catch(() => {}));
+});
+
+// اهتزاز الهاتف عند التسجيل: مطفأ افتراضياً (أندرويد فقط؛ آيفون لا يدعمه في المتصفح)
 function haptic(ms = 8) {
+  if (S.settings.haptic !== true) return;
   try { if (navigator.vibrate) navigator.vibrate(ms); } catch (e) { /* غير مدعوم */ }
 }
 

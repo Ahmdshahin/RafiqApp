@@ -2086,22 +2086,11 @@ html[dir="ltr"] .sec-switch.part::after { transform: translateX(10px); }
 
 /* ============================================================
  * الحركة بين الشاشات (motion.js)
- * الأمام يدخل من اليسار في العربية، والرجوع من اليمين، والتبويبات بظهور وارتفاع خفيف.
+ * الصفحة الجديدة تظهر بتلاشٍ سريع في مكانها: لا انزلاق ولا ارتفاع ولا ظهور متتابع،
+ * فقد اشتكى أكثر من مستخدم من «اهتزاز» الصفحة عند التنقل.
  * ============================================================ */
-:root { --m-dur: .42s; --m-shift: 22px; }
-#main.nav-fwd > * { animation: mFwd var(--m-dur) var(--ease-out) both; animation-delay: calc(min(var(--mi, 0), 8) * 28ms); }
-#main.nav-back > * { animation: mBack var(--m-dur) var(--ease-out) both; animation-delay: calc(min(var(--mi, 0), 8) * 22ms); }
-#main.nav-tab > * { animation: mRise var(--m-dur) var(--ease-out) both; animation-delay: calc(min(var(--mi, 0), 8) * 32ms); }
-@keyframes mFwd { from { opacity: 0; transform: translateX(calc(var(--m-shift) * -1)); } to { opacity: 1; transform: none; } }
-@keyframes mBack { from { opacity: 0; transform: translateX(var(--m-shift)); } to { opacity: 1; transform: none; } }
-@keyframes mRise { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
-/* الشريط العلوي يثبت مكانه (يتلاشى فقط) حتى لا يقفز زر الرجوع */
-#main.nav-fwd > .topbar, #main.nav-back > .topbar, #main.nav-tab > .topbar { animation-name: mFade; animation-delay: 0s; }
+#main.nav-fwd > *, #main.nav-back > *, #main.nav-tab > * { animation: mFade .18s ease-out both; }
 @keyframes mFade { from { opacity: 0; } to { opacity: 1; } }
-
-/* عناصر القوائم والبطاقات تظهر متتابعة */
-#main[class*="nav-"] .m-item { animation: mItem .5s var(--ease-out) both; animation-delay: calc(90ms + var(--mj, 0) * 34ms); }
-@keyframes mItem { from { opacity: 0; transform: translateY(10px) scale(.985); } to { opacity: 1; transform: none; } }
 
 /* الأشرطة تمتلئ من بداية السطر (اليمين)، والأعمدة من الأسفل */
 #main[class*="nav-"] .meter > i,
@@ -2113,9 +2102,6 @@ html[dir="ltr"] .sec-switch.part::after { transform: translateX(10px); }
 @keyframes mGrowX { from { transform: scaleX(0); } to { transform: scaleX(1); } }
 @keyframes mGrowY { from { transform: scaleY(0); } to { transform: scaleY(1); } }
 
-/* نبضة البطاقة التي تغيّرت بالتفاعل */
-.m-bump { animation: mBump .42s var(--ease-pop); }
-@keyframes mBump { 0% { transform: scale(1); } 35% { transform: scale(.985); } 100% { transform: scale(1); } }
 .tick.on svg, .dk-check svg { animation: mTick .35s var(--ease-pop) both; }
 @keyframes mTick { from { transform: scale(.4); opacity: 0; } to { transform: scale(1); opacity: 1; } }
 

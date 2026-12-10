@@ -72,7 +72,7 @@
       const was = snap.cards.get(el.id);
       if (was !== undefined && was !== el.className + '|' + el.textContent) changed.push(el);
     });
-    if (changed.length && changed.length <= 3) changed.forEach(el => replay(el, 'm-bump'));
+    // لا نبضة على البطاقة: انكماشها وعودتها كانا يظهران «هزة» عند تعليم البند
   }
 
   /* ---------- دخول شاشة جديدة ---------- */
