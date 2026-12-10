@@ -16,13 +16,45 @@ const Scoring = (() => {
   const isFemale = ctx => ctx.settings.gender === 'female';
   const isTargeted = (ctx, it) => it.good || ctx.settings.targets[it.id] !== false;
   const isRamadan = (ctx, k) => !!ctx.settings.ramadanAuto && ctx.hijriMonth(k) === 9;
-  // أيام العذر لا تُطبَّق إلا على حسابات الإناث
-  const hasExcuse = (ctx, day) => isFemale(ctx) && !!day.excuse;
-  const applicable = (ctx, it, day) => !(hasExcuse(ctx, day) && it.ex) && !(day.travel && it.tr);
+  /* أيام العذر (للإناث فقط) تستمر وحدها من يوم إلى يوم حتى تُنهى:
+   *   day.excuse = true    بدأت (أو أُكّدت) في هذا اليوم
+   *   day.excuseOff = true انتهت في هذا اليوم
+   *   يوم بلا علامة يرث حال اليوم السابق، إلى EXCUSE_MAX يوماً متصلة، ثم يتوقف ويُسأل «هل ما زلتِ…؟» (capped)
+   *   ويوم موروث سُجّلت فيه فريضة (من جهاز آخر أو إشعار) ينهي العذر — صلّت إذن
+   * الحال تُحسب بمسح EXCUSE_SCAN يوماً قبل اليوم — مطابق لدالة الإشعارات في supabase/functions/push-reminders */
+  // الوراثة تبدأ من EXCUSE_CARRY_FROM: قبله كانت العلامة تُوضع يوماً بيوم، فلا تمتد علامات قديمة إلى ما بعدها
+  const EXCUSE_MAX = 15, EXCUSE_SCAN = 30, EXCUSE_ASK_DAYS = 7, EXCUSE_CARRY_FROM = '2026-12-10';
+  const EX_PRAYERS = ['fajr', 'dhuhr', 'asr', 'maghrib', 'isha'];
+  function excuseInfo(ctx, k) {
+    const memo = ctx.excuseMemo;
+    if (memo && memo.has(k)) return memo.get(k);
+    const res = { on: false, n: 0, capped: false };
+    if (!isFemale(ctx)) return res;
+    let on = false, n = 0, capAge = -1, mark = '';
+    for (let i = EXCUSE_SCAN; i >= 0; i--) {
+      const dk = addDays(k, -i), day = ctx.getDay(dk) || {};
+      if (day.excuseOff) { on = false; n = 0; capAge = -1; }
+      else if (day.excuse) { n = on ? n + 1 : 1; on = true; capAge = -1; mark = dk; }
+      // علامة قبل بدء الوراثة لا تمتد، وفريضة مسجّلة في يوم موروث تنهي العذر
+      else if (on && (mark < EXCUSE_CARRY_FROM || EX_PRAYERS.some(p => day.v && day.v[p]))) { on = false; n = 0; }
+      else if (on) {
+        if (n >= EXCUSE_MAX) { on = false; n = 0; capAge = 0; } else n++;
+      } else if (capAge >= 0) capAge++;
+    }
+    res.on = on; res.n = n; res.capped = capAge >= 0 && capAge < EXCUSE_ASK_DAYS;
+    if (memo) memo.set(k, res);
+    return res;
+  }
+  // مع k تُحسب الحال الفعلية (بالوراثة)؛ بدونه علامة اليوم وحدها
+  const hasExcuse = (ctx, day, k) => isFemale(ctx) && (k ? excuseInfo(ctx, k).on : !!day.excuse);
+  // الورد القرآني يخرج في أيام العذر فقط إن اختارت ذلك من الإعدادات
+  const excusedItem = (ctx, it) => !!it.ex || (it.id === 'quran' && ctx.settings.excuseQuran === true);
+  const excusedOut = (ctx, it, day, k) => excusedItem(ctx, it) && hasExcuse(ctx, day, k);
+  const applicable = (ctx, it, day, k) => !excusedOut(ctx, it, day, k) && !(day.travel && it.tr);
   // بنود العشر الأواخر (l10) تظهر من اليوم العشرين — انظر Seasons.LAST10_FROM
   const visibleOn = (ctx, it, k) => (!it.ram || isRamadan(ctx, k)) && (!it.l10 || ctx.hijri(k).d >= 20) && isTargeted(ctx, it);
   // هل يدخل البند في نسبة هذا اليوم؟
-  const counts = (ctx, it, k, day) => !it.good && visibleOn(ctx, it, k) && applicable(ctx, it, day);
+  const counts = (ctx, it, k, day) => !it.good && visibleOn(ctx, it, k) && applicable(ctx, it, day, k);
   const inRange = (ctx, k) => k >= ctx.startDate && k <= ctx.today;
   // أيام الفترة المسجَّلة فعلاً في الحساب (بعد تاريخ البداية وحتى اليوم)
   const activeKeys = (ctx, keys) => keys.filter(k => inRange(ctx, k));
@@ -153,7 +185,7 @@ const Scoring = (() => {
   }
 
   return {
-    isFemale, isTargeted, isRamadan, hasExcuse, applicable, visibleOn, counts, inRange, activeKeys,
+    isFemale, isTargeted, isRamadan, hasExcuse, excuseInfo, excusedOut, applicable, EXCUSE_MAX, visibleOn, counts, inRange, activeKeys,
     isDone, dayProgress, itemRate, overallRate, prayerStats, sumTimes, quranStats, loggedDays,
     sectionRates, weekdayRates,
   };

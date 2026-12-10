@@ -167,7 +167,7 @@ function dueReminders(now, log, pt, synced) {
 
     // يوم ما اتسجّلش: رسالة واحدة صباح اليوم التالي
     const y = addDays(k, -1), yd = getDay(y);
-    if (y >= S.startDate && !Object.keys(yd.v || {}).length && !yd.excuse && !yd.travel) {
+    if (y >= S.startDate && !Object.keys(yd.v || {}).length && !excuseInfo(y).on && !yd.travel) {
       const eight = new Date(now); eight.setHours(8, 0, 0, 0);
       const one = new Date(now); one.setHours(13, 0, 0, 0);   // رسالة صباحية فقط
       const at = new Date(Math.max(pt.fajr.getTime() + 60 * MIN, eight.getTime()));

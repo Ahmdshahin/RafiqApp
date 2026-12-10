@@ -239,6 +239,7 @@ function save() {
 
 // يعلّم اليوم «بانتظار الرفع» (للحسابات المسجّلة فقط)
 function markDirty(k) {
+  EX_MEMO.clear();
   if (!S.session) return;
   if (S.days[k]) S.days[k].u = Date.now();
   S.pending[k] = 1;
@@ -305,7 +306,7 @@ function toastAction(msg, label, fn, ms = 5000) {
 function cleanup(k) {
   if (S.session) return; // نُبقي اليوم الفارغ ليُرفع مسحه للخادم
   const d = S.days[k];
-  if (d && !Object.keys(d.v).length && !d.excuse && !d.travel && !d.r) delete S.days[k];
+  if (d && !Object.keys(d.v).length && !d.excuse && !d.excuseOff && !d.travel && !d.r) delete S.days[k];
 }
 
 /* ============================================================
@@ -314,12 +315,22 @@ function cleanup(k) {
 // القواعد والمقاييس في core/scoring.js — هنا أغلفة رفيعة تمرّر لها حالة الحساب الحالية
 const CATALOG = { DAILY, BY_ID, SECTIONS, PRAYERS };
 // يُقرأ S عند كل استدعاء (يتبدّل عند تغيير الحساب)
-const scoringCtx = () => ({ settings: S.settings, startDate: S.startDate, today: todayKey(), getDay, hijriMonth, hijri: hijriOf, catalog: CATALOG });
+// ذاكرة حال العذر لكل يوم (مسح ٣٠ يوماً لكل بند يُبطئ المؤشرات): تُفرَّغ مع كل تعديل وبعد كل مهمة
+const EX_MEMO = new Map();
+let exMemoQueued = false;
+function exMemo() {
+  if (!exMemoQueued) { exMemoQueued = true; queueMicrotask(() => { EX_MEMO.clear(); exMemoQueued = false; }); }
+  return EX_MEMO;
+}
+const scoringCtx = () => ({ settings: S.settings, startDate: S.startDate, today: todayKey(), getDay, hijriMonth, hijri: hijriOf, catalog: CATALOG, excuseMemo: exMemo() });
 const isTargeted = it => Scoring.isTargeted(scoringCtx(), it);
 const isRamadan = k => Scoring.isRamadan(scoringCtx(), k);
 const isFemale = () => Scoring.isFemale(scoringCtx());
-const hasExcuse = day => Scoring.hasExcuse(scoringCtx(), day);
-const applicable = (it, day) => Scoring.applicable(scoringCtx(), it, day);
+// مع k: حال العذر الفعلية (تستمر وحدها من يوم لآخر حتى تُنهى) — انظر Scoring.excuseInfo
+const hasExcuse = (day, k) => Scoring.hasExcuse(scoringCtx(), day, k);
+const excuseInfo = k => Scoring.excuseInfo(scoringCtx(), k);
+const excusedOut = (it, day, k) => Scoring.excusedOut(scoringCtx(), it, day, k);
+const applicable = (it, day, k) => Scoring.applicable(scoringCtx(), it, day, k);
 const visibleOn = (it, k) => Scoring.visibleOn(scoringCtx(), it, k);
 const counts = (it, k, day) => Scoring.counts(scoringCtx(), it, k, day);
 const isDone = (it, v) => Scoring.isDone(scoringCtx(), it, v);
@@ -360,6 +371,7 @@ const pct = r => (hidePct() ? '' : r === null ? '—' : Math.round(r * 100) + '%
 const TICK = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7"/></svg>';
 
 function render() {
+  EX_MEMO.clear();
   document.querySelectorAll('.tab').forEach(b => {
     if (b.dataset.view === (view === 'about' || view === 'changes' ? 'settings' : view)) b.setAttribute('aria-current', 'page');
     else b.removeAttribute('aria-current');
@@ -804,12 +816,14 @@ function renderToday() {
   const ram = isRamadan(k);
 
 
+  const ex = excuseInfo(k);
   let modeNote = '';
-  if (hasExcuse(day)) modeNote = 'أيام العذر: الصلوات والسنن وأذكارها خارج النسبة اليوم، ولا يُحسب ذلك تقصيراً.';
+  if (ex.on) modeNote = '';   // شريط أيام العذر أعلى الصفحة يغني عن الملاحظة
   else if (day.travel) modeNote = 'السفر: السنن الرواتب خارج النسبة اليوم (عدا سنة الفجر، والوتر باقٍ).';
 
   const sections = SECTIONS.map(sec => {
-    const items = sec.items.filter(it => visibleOn(it, k) && (sec.id !== 'qada' || (typeof qadaShown === 'function' && qadaShown(k, day))));
+    // في أيام العذر ما رُفع عنها لا يظهر أصلاً (لا يُمسح ما سُجّل فيه، ويعود بانتهاء العذر)
+    const items = sec.items.filter(it => visibleOn(it, k) && !excusedOut(it, day, k) && (sec.id !== 'qada' || (typeof qadaShown === 'function' && qadaShown(k, day))));
     if (!items.length) return '';
     let head;
     if (sec.good) {
@@ -820,7 +834,7 @@ function renderToday() {
       head = `<h2>${sec.name}</h2><span>${c.length ? `${d} / ${c.length}` : ''}</span>`;
     }
     return `<section class="section"><div class="section-head">${head}</div>
-      <div class="cards">${items.map(it => cardHTML(it, day)).join('')}</div></section>`;
+      <div class="cards">${items.map(it => cardHTML(it, day, k)).join('')}</div></section>`;
   }).join('');
 
   const weekday = FMT_WEEKDAY ? FMT_WEEKDAY.format(dateOf(k)) : k;
@@ -830,7 +844,8 @@ function renderToday() {
 
   // جملة تشجيع هادئة حسب الإنجاز — بلا لوم
   let cheer;
-  if (!p.total) cheer = 'لا توجد بنود مستهدفة اليوم';
+  if (ex.on) cheer = p.total ? `من أذكارك وأعمالك اليوم. ${p.done ? 'تقبّل الله منكِ.' : 'الذكر لا ينقطع، والقليل الدائم خير.'}` : 'لا بنود محسوبة اليوم، ويبقى لكِ الذكر والدعاء.';
+  else if (!p.total) cheer = 'لا توجد بنود مستهدفة اليوم';
   else if (p.done === 0) cheer = k === t ? 'ابدأ يومك بما تيسّر، والقليل الدائم خير.' : 'لم يُسجَّل شيء لهذا اليوم بعد.';
   else if (ratio < 0.5) cheer = 'خطوة بخطوة، ولكل عملٍ أجره.';
   else if (ratio < 1) cheer = 'أحسنت، أوشكت على إتمام يومك.';
@@ -838,7 +853,7 @@ function renderToday() {
 
   // الصلوات الخمس في نظرة واحدة
   const PRAYER_SHORT = { fajr: 'الفجر', duha: 'الضحى', dhuhr: 'الظهر', asr: 'العصر', maghrib: 'المغرب', isha: 'العشاء' };
-  const excused = hasExcuse(day);
+  const excused = ex.on;
   const prayed = PRAYERS.filter(pid => day.v[pid]).length;
   // خط الصلوات: المنقضية بلون، والتي عليها الدور مميّزة، والقادمة باهتة — والمسجّلة ذهبية
   const tl = prayerTimeline(k);
@@ -857,7 +872,7 @@ function renderToday() {
     const tm = tl.times[pid] && FMT_TIME ? FMT_TIME.format(tl.times[pid]) : '';
     const timeTxt = { past: 'انتهى وقتها', now: 'حان وقتها الآن', next: 'أقرب صلاة قادمة', up: 'لم يحن وقتها' }[timeState] || '';
     const recTxt = excused ? 'معذور' : v === 'qada' ? 'قضاء' : isDuha ? (v ? `${v} ركعات` : 'لم تُسجّل') : v ? 'سُجّلت' : 'لم تُسجّل';
-    return `<button class="pd t-${timeState} ${rec}" data-act="jump-card" data-id="${pid}" aria-label="${PRAYER_SHORT[pid]}${tm ? ' ' + tm : ''}: ${[timeTxt, recTxt].filter(Boolean).join('، ')}">
+    return `<button class="pd t-${timeState} ${rec}" ${excused ? 'tabindex="-1"' : `data-act="jump-card" data-id="${pid}"`} aria-label="${PRAYER_SHORT[pid]}${tm ? ' ' + tm : ''}: ${[timeTxt, recTxt].filter(Boolean).join('، ')}">
       <i>${prayerIcon(pid)}</i><span>${PRAYER_SHORT[pid]}</span>${tm ? `<small>${tm}</small>` : ''}</button>`;
   }).join('');
   return `
@@ -873,16 +888,17 @@ function renderToday() {
     </div>
     <h1 class="large-title greet-title">السلام عليكم${who ? `، <span class="who">${esc(who)}</span>` : ''}</h1>
     <p class="subtitle">${esc(fmt(FMT_HIJRI, k))}</p>
+    ${excuseBarHTML(k, ex)}
 
     <div class="hero">
       <div class="hero-top">
         <div class="ring${hidePct() ? ' no-pct' : ''}" role="img" aria-label="${hidePct() ? 'تقدم اليوم' : `تقدم اليوم ${pct}%`}">
           <svg viewBox="0 0 72 72"><circle class="track" cx="36" cy="36" r="30"/>
             <circle class="bar" cx="36" cy="36" r="30" stroke-dasharray="${C}" stroke-dashoffset="${C * (1 - ratio)}"/></svg>
-          <b>${hidePct() ? (pct >= 100 ? '✓' : '') : `${pct}%`}</b>
+          <b>${!p.total ? '—' : hidePct() ? (pct >= 100 ? '✓' : '') : `${pct}%`}</b>
         </div>
         <div class="hero-text">
-          <strong>${hidePct() ? 'يومك مع الله' : p.total ? `أنجزت ${p.done} من ${p.total}` : 'تقدم اليوم'}</strong>
+          <strong>${hidePct() ? 'يومك مع الله' : p.total ? `${ex.on ? 'أنجزتِ' : 'أنجزت'} ${p.done} من ${p.total}` : ex.on ? 'أيام العذر' : 'تقدم اليوم'}</strong>
           <span>${cheer}</span>
         </div>
       </div>
@@ -895,11 +911,11 @@ function renderToday() {
 
     <div class="quick-head"><span>أدواتك</span><small>حسب استخدامك</small></div>
     <div class="quick" role="group" aria-label="أدواتك وأوضاع اليوم">${(() => {
-      const excuse = isFemale() ? `<button class="qk mode" data-act="mode" data-mode="excuse" aria-pressed="${!!day.excuse}">أيام العذر</button>` : '';
+      const excuse = isFemale() ? `<button class="qk mode" data-act="mode" data-mode="excuse" aria-pressed="${ex.on}">أيام العذر</button>` : '';
       const travel = `<button class="qk mode" data-act="mode" data-mode="travel" aria-pressed="${!!day.travel}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 13.5 21 6l-4.5 15-4-6.5z"/><path d="m12.5 14.5 8.5-8.5"/></svg><span>مسافر</span></button>`;
       const tools = typeof topTools === 'function' ? topTools(6).map(id => `<button class="qk" data-act="quick-tool" data-val="${id}">${toolIcon(id)}<span>${TOOLS_BY_ID[id].name.replace('القرآن الكريم', 'القرآن').replace('مواقيت الصلاة', 'المواقيت')}</span></button>`).join('') : '';
       // الوضع المفعّل أول الشريط ليُرى دون سحب، وغير المفعّل آخره
-      const on = (day.excuse ? excuse : '') + (day.travel ? travel : ''), off = (day.excuse ? '' : excuse) + (day.travel ? '' : travel);
+      const on = (ex.on ? excuse : '') + (day.travel ? travel : ''), off = (ex.on ? '' : excuse) + (day.travel ? '' : travel);
       return on + (ram ? '<span class="qk static">رمضان</span>' : '') + tools + off;
     })()}
     </div>
@@ -909,7 +925,34 @@ function renderToday() {
   ${typeof seasonHTML === 'function' ? seasonHTML(k) : ''}
   ${sections}
   ${reflectHTML(k)}
-  ${k !== t ? '<button class="today-fab" data-act="go-today">العودة لليوم</button>' : ''}`;
+  ${k !== t ? '<button class="today-fab" data-act="go-today">العودة لليوم</button>' : ''}
+  ${excuseSheet === k && ex.on ? excuseSheetHTML(k, ex) : ''}`;
+}
+
+/* ---------- أيام العذر: شريط أعلى اليوم، ونافذة الإنهاء ---------- */
+let excuseSheet = null;   // مفتاح اليوم الذي فُتحت له نافذة الإنهاء (تُغلق بتغيّر اليوم أو الصفحة)
+const EX_ORD = ['الأول', 'الثاني', 'الثالث', 'الرابع', 'الخامس', 'السادس', 'السابع', 'الثامن', 'التاسع', 'العاشر',
+  'الحادي عشر', 'الثاني عشر', 'الثالث عشر', 'الرابع عشر', 'الخامس عشر'];
+function excuseBarHTML(k, ex) {
+  if (ex.on) return `<div class="excuse-bar"><span class="ex-dot" aria-hidden="true">✿</span>
+    <div><b>أيام العذر · اليوم ${EX_ORD[ex.n - 1] || ex.n}</b><small>الصلوات وسننها مرفوعة عنكِ، ويبقى لكِ الذكر والدعاء</small></div>
+    <button data-act="excuse-end">انتهت</button></div>`;
+  if (ex.capped) return `<div class="excuse-bar ask">
+    <div><b>هل ما زلتِ في أيام العذر؟</b><small>مرّ ${Scoring.EXCUSE_MAX} يوماً فتوقف الوضع وحده، وعادت الصلوات وتنبيهاتها</small></div>
+    <button data-act="excuse-yes">نعم</button><button class="ghost" data-act="excuse-no">لا</button></div>`;
+  return '';
+}
+function excuseSheetHTML(k, ex) {
+  const today = k === todayKey();
+  return `<div class="cal-backdrop" data-act="excuse-close"></div>
+  <div class="cal-sheet ex-sheet" role="dialog" aria-modal="true" aria-label="إنهاء أيام العذر">
+    <div class="cal-grip" aria-hidden="true"></div>
+    <h2>انتهت أيام العذر؟</h2>
+    <p>تعود الصلوات إلى جدولكِ وتصلكِ تنبيهاتها.${ex.n > 1 ? `<br>${today ? 'طهُرتِ اليوم أم أمس؟' : 'في هذا اليوم أم الذي قبله؟'}` : ''}</p>
+    <button class="ex-opt main" data-act="excuse-stop" data-back="0">${today ? 'انتهت اليوم' : 'انتهت في هذا اليوم'}</button>
+    ${ex.n > 1 ? `<button class="ex-opt" data-act="excuse-stop" data-back="1">${today ? 'انتهت أمس' : 'انتهت في اليوم السابق'}<small>(يعود ${today ? 'أمس' : 'ذلك اليوم'} يوماً عادياً)</small></button>` : ''}
+    <button class="ex-opt plain" data-act="excuse-close">ما زالت مستمرة</button>
+  </div>`;
 }
 /* ============================================================
  * محاسبة الليل والملخص الأسبوعي
@@ -999,12 +1042,12 @@ document.addEventListener('input', e => {
 });
 
 
-function cardHTML(it, day) {
+function cardHTML(it, day, k = cur) {
   const v = day.v[it.id];
-  const app = applicable(it, day);
+  const app = applicable(it, day, k);
   const done = isDone(it, v);
   const cls = `card${done ? ' done' : ''}${!app ? ' muted' : ''}`;
-  const off = !app ? `<span class="sub">${hasExcuse(day) && it.ex ? 'خارج النسبة (عذر)' : 'خارج النسبة (سفر)'}</span>` : '';
+  const off = !app ? `<span class="sub">${excusedOut(it, day, k) ? 'خارج النسبة (عذر)' : 'خارج النسبة (سفر)'}</span>` : '';
 
   switch (it.type) {
     case 'check':
@@ -1738,6 +1781,8 @@ function renderSettings() {
         ${sw('data-set="bless" aria-label="رسالة تقبل الله عند التسجيل"', st.bless !== false)}</label>
       <label class="check-row"><span>اهتزاز خفيف عند التسجيل<small>نبضة قصيرة في الهاتف عند تعليم بند (أندرويد)</small></span>
         ${sw('data-set="haptic" aria-label="اهتزاز خفيف عند التسجيل"', st.haptic === true)}</label>
+      ${isFemale() ? `<label class="check-row"><span>استثناء الورد القرآني في أيام العذر<small>يخرج الورد من نسبة اليوم ويختفي من الجدول في أيام العذر</small></span>
+        ${sw('data-set="excuseQuran" aria-label="استثناء الورد القرآني في أيام العذر"', st.excuseQuran === true)}</label>` : ''}
     </div>
   </div>
 
@@ -1912,19 +1957,36 @@ document.addEventListener('click', e => {
     }
     case 'mode': {
       const m = el.dataset.mode;
+      // أيام العذر مفعّلة (ولو موروثة من أمس): الزر يفتح نافذة الإنهاء
+      if (m === 'excuse' && excuseInfo(k).on) { excuseSheet = k; break; }
       const day = editDay(k);
       day[m] = !day[m];
       if (!day[m]) delete day[m];
-      if (m === 'excuse' && day.excuse) delete day.travel;
-      if (m === 'travel' && day.travel) delete day.excuse;
+      if (m === 'excuse' && day.excuse) delete day.excuseOff;   // العذر والسفر يجتمعان
       markDirty(k);
       cleanup(k);
       save();
       break;
     }
+    case 'excuse-end': excuseSheet = k; break;
+    case 'excuse-close': excuseSheet = null; break;
+    case 'excuse-yes': case 'excuse-no': case 'excuse-stop': {
+      excuseSheet = null;
+      const yes = act === 'excuse-yes';
+      // «انتهت»: علامة انتهاء في اليوم (أو الذي قبله) فلا يرث ما بعده العذر
+      const at = act === 'excuse-stop' && el.dataset.back === '1' ? addDays(k, -1) : k;
+      const day = editDay(at);
+      if (yes) { day.excuse = true; delete day.excuseOff; }
+      else { delete day.excuse; day.excuseOff = true; }
+      markDirty(at);
+      if (at !== k) { const d2 = editDay(k); if (d2.excuse) { delete d2.excuse; markDirty(k); } }
+      save();
+      if (!yes) toast('عادت الصلوات إلى جدولكِ · تقبّل الله');
+      break;
+    }
     case 'bulk-after': {
       const day = getDay(k);
-      const list = DAILY.filter(i => i.after && visibleOn(i, k) && applicable(i, day));
+      const list = DAILY.filter(i => i.after && visibleOn(i, k) && applicable(i, day, k));
       const all = list.every(i => day.v[i.id]);
       list.forEach(i => setVal(k, i.id, all ? null : 1));
       break;
@@ -2409,10 +2471,11 @@ function renderCalendar() {
     const future = k > t;
     const p = !future && S.days[k] ? dayProgress(k) : null;
     const r = p && p.total ? p.done / p.total : 0;
-    const mark = r >= 1 ? 'full' : r > 0 ? 'part' : '';
+    const exDay = !future && isFemale() && excuseInfo(k).on;
+    const mark = exDay ? 'ex' : r >= 1 ? 'full' : r > 0 ? 'part' : '';
     const cls = ['cal-day', k === cur ? 'sel' : '', k === t ? 'today' : '', mark].filter(Boolean).join(' ');
     const hd = FMT_HDAY ? FMT_HDAY.format(dateOf(k)) : '';
-    const label = `${fmt(FMT_DAY, k)}${mark === 'full' ? '، يوم مكتمل' : mark === 'part' ? '، فيه تسجيل' : ''}`;
+    const label = `${fmt(FMT_DAY, k)}${mark === 'full' ? '، يوم مكتمل' : mark === 'part' ? '، فيه تسجيل' : mark === 'ex' ? '، من أيام العذر' : ''}`;
     cells += `<button class="${cls}" data-act="cal-pick" data-k="${k}" ${future ? 'disabled' : ''} aria-label="${esc(label)}" ${k === cur ? 'aria-current="date"' : ''}>
       <b>${d}</b><small>${hd}</small><i></i></button>`;
   }
@@ -2429,7 +2492,7 @@ function renderCalendar() {
     <div class="cal-week">${CAL_WEEKDAYS.map(w => `<span>${w}</span>`).join('')}</div>
     <div class="cal-grid">${cells}</div>
     <div class="cal-foot">
-      <span class="cal-legend"><i class="full"></i>يوم مكتمل <i class="part"></i>فيه تسجيل</span>
+      <span class="cal-legend"><i class="full"></i>يوم مكتمل <i class="part"></i>فيه تسجيل${isFemale() ? ' <i class="ex"></i>أيام العذر' : ''}</span>
       <button class="link-btn" data-act="cal-today">اليوم</button>
     </div>
   </div>`;

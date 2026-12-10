@@ -906,6 +906,31 @@ body.cal-open { overflow: hidden; }
 .cal-legend i { width: 7px; height: 7px; border-radius: 50%; display: inline-block; }
 .cal-legend i.full { background: var(--accent); }
 .cal-legend i.part { background: color-mix(in srgb, var(--accent) 55%, transparent); margin-inline-start: 8px; }
+/* أيام العذر في التقويم: لون هادئ بدل أن تبدو فارغة */
+.cal-day.ex { background: var(--ex-bg); color: var(--ex); }
+.cal-day.ex small { color: var(--ex); opacity: .7; }
+.cal-day.ex i { background: transparent; box-shadow: inset 0 0 0 1.5px var(--ex); }
+.cal-day.ex.sel { background: var(--hero); color: var(--on-hero); }
+.cal-legend i.ex { background: var(--ex-bg); box-shadow: inset 0 0 0 1.5px var(--ex); margin-inline-start: 8px; }
+
+/* ---------- أيام العذر: شريط اليوم ونافذة الإنهاء ---------- */
+:root { --ex: #9C4A5E; --ex-bg: #F7E9EC; }
+@media (prefers-color-scheme: dark) { :root { --ex: #E7A9B8; --ex-bg: rgba(231, 169, 184, .14); } }
+:root[data-theme="dark"] { --ex: #E7A9B8; --ex-bg: rgba(231, 169, 184, .14); }
+:root[data-theme="light"] { --ex: #9C4A5E; --ex-bg: #F7E9EC; }
+.excuse-bar { display: flex; align-items: center; gap: 10px; background: var(--ex-bg); border-radius: 16px; padding: 11px 14px; margin: 4px 0 12px; }
+.excuse-bar .ex-dot { width: 34px; height: 34px; flex: none; border-radius: 50%; display: grid; place-items: center; background: var(--cell); color: var(--ex); font-size: 17px; }
+.excuse-bar > div { flex: 1; min-width: 0; }
+.excuse-bar b { display: block; font-size: 14.5px; color: var(--ex); }
+.excuse-bar small { display: block; font-size: 12px; color: var(--ex); opacity: .8; line-height: 1.5; }
+.excuse-bar button { flex: none; border: 0; border-radius: 99px; padding: 8px 14px; font: inherit; font-size: 13px; font-weight: 600; background: var(--ex); color: #fff; }
+.excuse-bar button.ghost { background: transparent; color: var(--ex); box-shadow: inset 0 0 0 1.5px var(--ex); }
+.ex-sheet h2 { font-family: var(--font-display); font-size: 19px; text-align: center; margin: 4px 0 6px; }
+.ex-sheet p { font-size: 14px; color: var(--muted); text-align: center; line-height: 1.7; margin: 0 0 14px; }
+.ex-opt { display: block; width: 100%; border: 0; border-radius: 14px; padding: 13px; margin-top: 8px; font: inherit; font-size: 15px; background: var(--fill); color: var(--text); }
+.ex-opt small { color: var(--muted); font-size: 12px; margin-inline-start: 6px; }
+.ex-opt.main { background: var(--hero); color: var(--on-hero); font-weight: 600; }
+.ex-opt.plain { background: none; color: var(--muted); }
 @media (prefers-reduced-motion: reduce) { .cal-backdrop, .cal-sheet { animation: none !important; } }
 
 /* ---------- خط الصلوات ---------- */

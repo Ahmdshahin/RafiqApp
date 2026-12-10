@@ -4,6 +4,7 @@
 //   • «هل صلّيت؟» بعد الأذان بـ٢٥ دقيقة إن لم تُسجَّل الصلاة (prayerLog) — يحلّ محل إشعار دخول الوقت (نفس الوسم)
 //   • بداية الثلث الأخير من الليل (lastThird)
 //   • محاسبة الليل بعد العشاء بساعتين إن لم تُكتب (reflect)
+//   • في أيام العذر (تستمر وحدها حتى تُنهى) لا يُرسل شيء من الثلاثة الأولى
 //   • المواسم (seasons): أول رجب وشعبان ورمضان، وليلة الاثنين والخميس والأيام البيض لمن ينوي الصيام
 // تقرأ سجل اليوم من day_records لتعرف ما سُجّل (ولا ترسل محتواه، سوى عدد الصلوات المسجّلة).
 // النصوص مطابقة لما في web/notify.js (التذكيرات والتطبيق مفتوح) — عدّل الاثنين معاً.
@@ -44,6 +45,22 @@ function localParts(now: Date, tz: string) {
 }
 const noonUTC = (day: string) => { const [y, m, d] = day.split('-').map(Number); return new Date(Date.UTC(y, m - 1, d, 12)); };
 const nextDay = (day: string) => new Date(noonUTC(day).getTime() + 24 * 60 * MIN).toISOString().slice(0, 10);
+const shiftDay = (day: string, n: number) => new Date(noonUTC(day).getTime() + n * 24 * 60 * MIN).toISOString().slice(0, 10);
+
+// أيام العذر تستمر وحدها من يوم لآخر حتى تُنهى (excuseOff)، بحد أقصى ١٥ يوماً متصلة —
+// مطابق لـ Scoring.excuseInfo في web/core/scoring.js؛ عدّل الاثنين معاً
+const EXCUSE_MAX = 15, EXCUSE_SCAN = 30, EXCUSE_CARRY_FROM = '2026-12-10';
+function excuseOn(recs: Record<string, any>, day: string) {
+  let on = false, n = 0, mark = '';
+  for (let i = EXCUSE_SCAN; i >= 0; i--) {
+    const dk = shiftDay(day, -i), d = recs[dk] || {};
+    if (d.excuseOff) { on = false; n = 0; }
+    else if (d.excuse) { n = on ? n + 1 : 1; on = true; mark = dk; }
+    else if (on && (mark < EXCUSE_CARRY_FROM || PRAYERS.some(p => d.v && d.v[p]))) { on = false; n = 0; }
+    else if (on) { if (n >= EXCUSE_MAX) { on = false; n = 0; } else n++; }
+  }
+  return on;
+}
 // الهجري (أم القرى) واليوم من الأسبوع لتاريخ مدني — مثل التطبيق
 const HFMT = new Intl.DateTimeFormat('en-u-ca-islamic-umalqura', { timeZone: 'UTC', day: 'numeric', month: 'numeric', year: 'numeric' });
 function hijri(day: string) {
@@ -60,7 +77,7 @@ function times(sub: any, day: string) {
   return new adhan.PrayerTimes(new adhan.Coordinates(sub.lat, sub.lng), noonUTC(day), params);
 }
 
-type Due = { id: string; tag: string; at: Date; title: string; body: string; card: string | null; always?: boolean; actions?: any[]; needRec?: (rec: any) => boolean; build?: (rec: any) => string };
+type Due = { id: string; tag: string; at: Date; title: string; body: string; card: string | null; always?: boolean; excusable?: boolean; actions?: any[]; needRec?: (rec: any) => boolean; build?: (rec: any) => string };
 
 Deno.serve(async () => {
   const now = new Date();
@@ -85,12 +102,22 @@ Deno.serve(async () => {
       return rec;
     };
     const logged = (r: any, pid: string) => !!(r.v && r.v[pid]);
+    // في أيام العذر لا تنبيهات للصلاة ولا للثلث الأخير
+    let excused: boolean | null = null;
+    const isExcused = async () => {
+      if (excused === null) {
+        const { data } = await supa.from('day_records').select('day,data').eq('user_id', sub.user_id)
+          .gte('day', shiftDay(day, -EXCUSE_SCAN)).lte('day', day);
+        excused = excuseOn(Object.fromEntries((data || []).map((r: any) => [r.day, r.data || {}])), day);
+      }
+      return excused;
+    };
 
     PRAYERS.forEach((pid, i) => {
       const at = (pt as any)[pid] as Date;
       const end = pid === 'fajr' ? pt.sunrise : pid === 'isha' ? null : (pt as any)[PRAYERS[i + 1]] as Date;
       if (types.prayerTime) due.push({
-        id: `time-${pid}`, tag: `prayer-${pid}`, at, card: pid, always: true,
+        id: `time-${pid}`, tag: `prayer-${pid}`, at, card: pid, always: true, excusable: true,
         title: `${LABEL[pid]} · ${clock(at)}`,
         body: '',
         // ما سُجّل قبلها اليوم: «الفجر ✓ — هذه الثانية من خمس اليوم.»
@@ -102,7 +129,7 @@ Deno.serve(async () => {
       if (types.prayerLog) {
         const logAt = new Date(at.getTime() + 25 * MIN);
         due.push({
-          id: `log-${pid}`, tag: `prayer-${pid}`, at: logAt, card: pid, actions: LOG_ACTIONS,
+          id: `log-${pid}`, tag: `prayer-${pid}`, at: logAt, card: pid, actions: LOG_ACTIONS, excusable: true,
           title: `هل صلّيت ${LABEL[pid]}؟`,
           body: end ? `باقٍ على ${pid === 'fajr' ? 'الشروق' : LABEL[PRAYERS[i + 1]]} ${duration(end.getTime() - logAt.getTime())}. اضغط لتسجّلها.` : 'سجّلها بضغطة قبل أن تنام.',
           needRec: r => !logged(r, pid),
@@ -116,7 +143,7 @@ Deno.serve(async () => {
       const prev = new Date(noonUTC(day).getTime() - 24 * 60 * MIN).toISOString().slice(0, 10);
       for (const [mg, fj, night] of [[times(sub, prev).maghrib, pt.fajr, day], [pt.maghrib, times(sub, nextDay(day)).fajr, nextDay(day)]] as [Date, Date, string][]) {
         const third = new Date(fj.getTime() - (fj.getTime() - mg.getTime()) / 3);
-        due.push({ id: `last-third-${night}`, tag: 'last-third', at: third, card: 'qiyam', always: true,
+        due.push({ id: `last-third-${night}`, tag: 'last-third', at: third, card: 'qiyam', always: true, excusable: true,
           title: `بدأ الثلث الأخير · ${clock(third)}`,
           body: `«ينزل ربنا كل ليلة إلى السماء الدنيا…» — باقٍ على الفجر ${duration(fj.getTime() - third.getTime())}.` });
       }
@@ -156,6 +183,7 @@ Deno.serve(async () => {
     for (const r of due) {
       if (now < r.at || now.getTime() - r.at.getTime() > WINDOW) continue;
       if (quiet && !r.always) continue;
+      if (r.excusable && await isExcused()) continue;   // أيام العذر
       if (r.needRec && !r.needRec(await record())) continue;   // ما سُجّل لا يُذكَّر به
       const body = r.build ? r.build(await record()) : r.body;
       const key = `${day}|${r.id}`;

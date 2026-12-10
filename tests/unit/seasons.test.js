@@ -135,11 +135,12 @@ test('اقتراح القضاء من أيام العذر والسفر في رم�
   const days = {
     [keyOfH(9, 3)]: { v: {}, excuse: true },
     [keyOfH(9, 4)]: { v: {}, excuse: true },
+    [keyOfH(9, 6)]: { v: {}, excuseOff: true },   // العذر يستمر وحده: ٣ و٤ و٥ ثم انتهى
     [keyOfH(9, 8)]: { v: {}, travel: true },
     [keyOfH(9, 9)]: { v: { fast_ramadan: true }, travel: true },   // صام مع السفر
   };
   const female = Seasons.lastRamadanMissed(makeCtx({ days, settings: { gender: 'female' } }), keyOfH(10, 10));
-  assert.deepEqual(plain(female), { y: 1448, missed: 3, total: 30 });
+  assert.deepEqual(plain(female), { y: 1448, missed: 4, total: 30 });
   // العذر لا يُحتسب لحسابات الذكور
   assert.equal(Seasons.lastRamadanMissed(makeCtx({ days }), keyOfH(10, 10)).missed, 1);
   // قبل أي رمضان مسجّل

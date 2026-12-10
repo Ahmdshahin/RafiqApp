@@ -88,6 +88,7 @@ const Sync = (() => {
           const d = r.data || {};
           S.days[r.day] = { v: d.v || {}, u: ru };
           if (d.excuse) S.days[r.day].excuse = true;
+          if (d.excuseOff) S.days[r.day].excuseOff = true;
           if (d.travel) S.days[r.day].travel = true;
           if (d.r && typeof d.r === 'object') S.days[r.day].r = d.r;
           delete S.pending[r.day];
@@ -112,6 +113,7 @@ const Sync = (() => {
         const d = S.days[k] || { v: {} };
         const data = { v: d.v || {} };
         if (d.excuse) data.excuse = true;
+        if (d.excuseOff) data.excuseOff = true;   // انتهاء أيام العذر في هذا اليوم
         if (d.travel) data.travel = true;
         if (d.r) data.r = d.r;   // محاسبة الليل
         return { user_id: id, day: k, data, client_updated_at: d.u || Date.now() };

@@ -23,7 +23,7 @@ const NF_TRACK = {
 // بنود اليوم الظاهرة في جدولك لهذه النافلة، مع حالتها
 function nfToday(id) {
   const k = todayKey(), day = getDay(k);
-  return (NF_TRACK[id] || []).map(i => BY_ID[i]).filter(it => it && visibleOn(it, k) && applicable(it, day))
+  return (NF_TRACK[id] || []).map(i => BY_ID[i]).filter(it => it && visibleOn(it, k) && applicable(it, day, k))
     .map(it => ({ it, done: isDone(it, day.v[it.id]) }));
 }
 const nfDoneToday = id => { const t = nfToday(id); return t.length > 0 && t.every(x => x.done); };

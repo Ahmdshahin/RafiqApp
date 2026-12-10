@@ -99,7 +99,8 @@ const Seasons = (() => {
       if (h.m === 9) {
         seen = true; y = h.y; total++;
         const day = ctx.getDay(d);
-        if (((female && day.excuse) || day.travel) && !day.v.fast_ramadan) missed++;
+        const excused = female && (typeof Scoring !== 'undefined' ? Scoring.excuseInfo(ctx, d).on : !!day.excuse);
+        if ((excused || day.travel) && !day.v.fast_ramadan) missed++;
       } else if (seen) break;
     }
     return seen ? { y, missed, total } : null;

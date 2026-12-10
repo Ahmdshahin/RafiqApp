@@ -129,3 +129,44 @@ test('مجموع المرات يعدّ القيم المنطقية مرة واح
   const days = { '2026-05-01': { v: { sadaqa: 3 } }, '2026-05-02': { v: { sadaqa: true } } };
   assert.equal(Scoring.sumTimes(makeCtx({ days }), 'sadaqa', ['2026-05-01', '2026-05-02']), 4);
 });
+
+test('أيام العذر تستمر وحدها حتى تُنهى، وبحد أقصى', () => {
+  const days = {
+    '2027-03-01': { v: {}, excuse: true },
+    '2027-03-05': { v: {}, excuseOff: true },
+    '2027-04-01': { v: {}, excuse: true },
+  };
+  const ctx = gender => ({ settings: { gender, targets: {} }, getDay: k => days[k] || { v: {} } });
+  const f = ctx('female'), info = k => plain(Scoring.excuseInfo(f, k));
+  assert.deepEqual(info('2027-02-28'), { on: false, n: 0, capped: false });
+  assert.deepEqual(info('2027-03-01'), { on: true, n: 1, capped: false });
+  assert.deepEqual(info('2027-03-04'), { on: true, n: 4, capped: false });   // بلا علامة: ورث العذر
+  assert.equal(info('2027-03-05').on, false);                                // انتهت
+  assert.equal(info('2027-03-10').on, false);
+  // بلا إنهاء: ١٥ يوماً ثم يتوقف ويُسأل
+  assert.deepEqual(info('2027-04-15'), { on: true, n: 15, capped: false });
+  assert.deepEqual(info('2027-04-16'), { on: false, n: 0, capped: true });
+  assert.equal(info('2027-04-22').capped, true);
+  assert.equal(info('2027-04-23').capped, false);
+  // قبل بدء الوراثة: العلامة القديمة لا تمتد لما بعدها
+  const old = { settings: { gender: 'female', targets: {} }, getDay: k => (k === '2026-11-01' ? { v: {}, excuse: true } : { v: {} }) };
+  assert.equal(Scoring.excuseInfo(old, '2026-11-01').on, true);
+  assert.equal(Scoring.excuseInfo(old, '2026-11-02').on, false);
+  // علامة قديمة (قبل بدء الوراثة) لا تمتد حتى لما بعد البدء
+  const old2 = { settings: { gender: 'female', targets: {} }, getDay: k => (k === '2026-12-09' ? { v: {}, excuse: true } : { v: {} }) };
+  assert.equal(Scoring.excuseInfo(old2, '2026-12-10').on, false);
+  // فريضة مسجّلة في يوم موروث تنهي العذر
+  const logged = { settings: { gender: 'female', targets: {} }, getDay: k => (k === '2027-05-01' ? { v: {}, excuse: true } : k === '2027-05-03' ? { v: { dhuhr: 'jamaa' } } : { v: {} }) };
+  assert.equal(Scoring.excuseInfo(logged, '2027-05-02').on, true);
+  assert.equal(Scoring.excuseInfo(logged, '2027-05-03').on, false);
+  assert.equal(Scoring.excuseInfo(logged, '2027-05-04').on, false);
+  // للذكور لا شيء
+  assert.equal(Scoring.excuseInfo(ctx('male'), '2027-03-02').on, false);
+  // البنود: الصلاة تخرج من النسبة في يوم موروث، والورد يخرج فقط بالإعداد
+  const fajr = { id: 'fajr', type: 'prayer', ex: true }, q = { id: 'quran', type: 'pages' };
+  assert.equal(Scoring.applicable(f, fajr, { v: {} }, '2027-03-03'), false);
+  assert.equal(Scoring.applicable(f, q, { v: {} }, '2027-03-03'), true);
+  f.settings.excuseQuran = true;
+  assert.equal(Scoring.applicable(f, q, { v: {} }, '2027-03-03'), false);
+  assert.equal(Scoring.applicable(f, q, { v: {} }, '2027-03-06'), true);
+});
