@@ -1490,6 +1490,10 @@ function renderProfile() {
     </div>
   </div>
 
+  ${appearancePanel()}
+
+  ${syncCardHTML()}
+
   <div class="panel"><h3>بياناتي</h3>
     <p class="note">سجلاتك محفوظة في حسابك ومتزامنة بين أجهزتك. ويمكنك أخذ نسخة منها على جهازك.</p>
     <div class="btns">
@@ -1661,10 +1665,9 @@ function syncCardHTML() {
   </div>`;
 }
 
-function renderSettings() {
+// المظهر والألوان (في صفحة «حسابي»)
+function appearancePanel() {
   const st = S.settings;
-  const t = todayKey();
-
   // معاينة مصغّرة لشاشة اليوم بألوان كل لوحة
   const palettes = PALETTES.map(([id, name, p, s, a]) => `
     <button class="pal2" data-act="palette" data-val="${id}" aria-pressed="${st.palette === id}" aria-label="لوحة ${name}${id === DEFAULT_PALETTE ? ' (الافتراضية)' : ''}">
@@ -1691,16 +1694,21 @@ function renderSettings() {
   const palName = (PALETTES.find(p => p[0] === st.palette) || PALETTES[0])[1];
 
   return `
-  <h1 class="page-title">الإعدادات</h1>
-
-  ${syncCardHTML()}
-
   <div class="panel"><h3>المظهر والألوان</h3>
     <div class="ap-seg" role="group" aria-label="المظهر">${themes}</div>
     <p class="ap-hint">${THEME_HINT[theme]}</p>
     <div class="ap-sub"><b>لوحة الألوان</b><small>${palName}</small></div>
     <div class="pal2-grid pv-${theme}">${palettes}</div>
   </div>
+  `;
+}
+
+function renderSettings() {
+  const st = S.settings;
+  const t = todayKey();
+
+  return `
+  <h1 class="page-title">الإعدادات</h1>
 
   ${prayerSettingsPanel()}
 
@@ -1888,6 +1896,7 @@ document.addEventListener('click', e => {
       S.settings.palette = el.dataset.val;
       save();
       applyTheme();
+      if (view === 'profile') { renderKeepingProfile(); return; }   // لا نمسح ما يكتبه في نموذج البيانات
       break;
     case 'gender': {
       if ($('#welcomeFirst')) {
@@ -2081,6 +2090,7 @@ document.addEventListener('click', e => {
       S.settings.theme = el.dataset.val;
       save();
       applyTheme();
+      if (view === 'profile') { renderKeepingProfile(); return; }   // لا نمسح ما يكتبه في نموذج البيانات
       break;
     case 'export': exportData(); return;
     case 'import': $('#importFile').click(); return;
