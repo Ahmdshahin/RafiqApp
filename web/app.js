@@ -361,7 +361,7 @@ const TICK = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.5l3 3 
 
 function render() {
   document.querySelectorAll('.tab').forEach(b => {
-    if (b.dataset.view === (view === 'profile' && profileFrom === 'settings' ? 'settings' : view)) b.setAttribute('aria-current', 'page');
+    if (b.dataset.view === ((view === 'profile' && profileFrom === 'settings') || view === 'about' || view === 'changes' ? 'settings' : view)) b.setAttribute('aria-current', 'page');
     else b.removeAttribute('aria-current');
   });
   const main = $('#main');
@@ -372,8 +372,10 @@ function render() {
   if (!S.settings.gender) { main.innerHTML = renderWelcome(); return; }
   if (!S.settings.locationSet) { main.innerHTML = renderLocationStep(); return; }
   main.innerHTML = honorifics(view === 'today' ? renderToday() : view === 'stats' ? renderStats() : view === 'profile' ? renderProfile()
+    : view === 'about' && typeof renderAboutApp === 'function' ? renderAboutApp() : view === 'changes' && typeof renderChanges === 'function' ? renderChanges()
     : view === 'tools' && typeof renderTools === 'function' ? renderTools() : renderSettings());
   if (typeof syncToolsDot === 'function') syncToolsDot();
+  if (typeof maybeWhatsNew === 'function') maybeWhatsNew();
 }
 
 // يلفّ رموز التعظيم (ﷺ ﷻ...) في النصوص فقط — لا داخل الوسوم أو الخصائص — ليظهر بخط يدعمها
@@ -1747,7 +1749,9 @@ function renderSettings() {
     </div>
   </div>
 
-  <p class="footnote">رفيق — تطبيق مجاني بلا إعلانات لمحاسبة النفس.<br><a href="about.html">عن رفيق</a> · <a href="privacy.html">سياسة الخصوصية</a> · <a href="terms.html">شروط الاستخدام</a></p>`;
+  ${typeof aboutPanel === 'function' ? aboutPanel() : ''}
+
+  <p class="footnote">رفيق — تطبيق مجاني بلا إعلانات لمحاسبة النفس.<br><a href="privacy.html">سياسة الخصوصية</a> · <a href="terms.html">شروط الاستخدام</a></p>`;
 }
 
 /* ============================================================
