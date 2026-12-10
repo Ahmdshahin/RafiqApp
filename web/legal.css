@@ -16,3 +16,11 @@ p, li { font-size: 15.5px; }
 ul { padding-inline-start: 20px; margin: 0; display: grid; gap: 8px; }
 a { color: var(--tint); }
 .foot { margin-top: 32px; padding-top: 14px; border-top: 1px solid var(--sep); color: var(--muted); font-size: 14px; }
+/* صفحة «عن رفيق» */
+.about p { font-size: 15.5px; }
+.faq { margin: 0; display: grid; gap: 4px; }
+.faq dt { font-weight: 700; margin-top: 10px; }
+.faq dd { margin: 0; color: var(--muted); font-size: 15px; }
+.cta { margin: 30px 0 0; text-align: center; }
+.cta-btn { display: inline-block; padding: 12px 28px; border-radius: 999px; background: var(--tint); color: #fff; font-weight: 700; text-decoration: none; }
+@media (prefers-color-scheme: dark) { .cta-btn { color: #0f1517; } }

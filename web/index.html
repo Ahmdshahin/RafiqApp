@@ -3,8 +3,33 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>رفيق</title>
-  <meta name="description" content="رفيق لمحاسبة النفس — نموذج أولي">
+  <title>رفيق — تطبيق مجاني لمحاسبة النفس وتتبّع الصلاة والأذكار والقرآن</title>
+  <meta name="description" content="جدول يومي للصلوات والسنن والأذكار وورد القرآن، مع المصحف ومواقيت الصلاة والقبلة والمسبحة والتقويم الهجري ومؤشرات أسبوعية — برفقٍ وبلا لوم، مجاناً وبلا إعلانات.">
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="ar_AR">
+  <meta property="og:site_name" content="رفيق">
+  <meta property="og:title" content="رفيق — رفيقك في العبادة ومحاسبة النفس">
+  <meta property="og:description" content="جدول يومي للصلوات والأذكار وورد القرآن، مع المصحف ومواقيت الصلاة والقبلة — مجاناً وبلا إعلانات.">
+  <meta property="og:image" content="icons/og-image.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="رفيق — رفيقك في العبادة ومحاسبة النفس">
+  <meta name="twitter:card" content="summary_large_image">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "WebApplication",
+    "name": "رفيق",
+    "alternateName": "Rafiq",
+    "description": "جدول محاسبة يومي للعبادات: الصلوات والسنن والأذكار وورد القرآن، مع المصحف ومواقيت الصلاة والقبلة والمسبحة والتقويم الهجري.",
+    "inLanguage": "ar",
+    "applicationCategory": "LifestyleApplication",
+    "operatingSystem": "Android, iOS, Windows, macOS",
+    "browserRequirements": "يتطلب متصفحاً حديثاً يدعم JavaScript",
+    "isAccessibleForFree": true,
+    "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
+  }
+  </script>
   <meta name="theme-color" content="#F6F1E7" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#0F1517" media="(prefers-color-scheme: dark)">
   <link rel="icon" type="image/svg+xml" href="icons/rafiq-symbol.svg">
@@ -16,11 +41,20 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <!-- خطوط الواجهة من التطبيق نفسه (fonts/ui): أسرع وتعمل بلا إنترنت من أول فتح -->
   <link rel="stylesheet" href="fonts/ui/fonts.css?v=1">
-  <link rel="stylesheet" href="styles.css?v=140">
+  <link rel="stylesheet" href="styles.css?v=141">
 </head>
 <body>
   <div class="app">
-    <main id="main" tabindex="-1"></main>
+    <main id="main" tabindex="-1">
+      <!-- يظهر لحظة قبل تشغيل التطبيق، ويقرؤه من لا يشغّل JavaScript (محركات البحث ومعاينات الروابط) -->
+      <section class="pre-boot">
+        <img src="icons/rafiq-symbol.svg" alt="" width="72" height="72">
+        <h1>رفيق</h1>
+        <p>رفيقك في العبادة ومحاسبة النفس: جدول يومي للصلوات والسنن والأذكار وورد القرآن، مع المصحف ومواقيت الصلاة والقبلة والمسبحة والتقويم الهجري — مجاناً وبلا إعلانات.</p>
+        <noscript><p>يحتاج رفيق إلى تفعيل JavaScript في المتصفح.</p></noscript>
+        <p><a href="about.html">تعرّف على رفيق</a> · <a href="privacy.html">الخصوصية</a> · <a href="terms.html">الشروط</a></p>
+      </section>
+    </main>
   </div>
 
   <nav class="tabbar" aria-label="التنقل الرئيسي">
@@ -57,7 +91,7 @@
   <script src="ui/seasons.js?v=2"></script>
   <script src="auth.js?v=39"></script>
   <script src="sync.js?v=12"></script>
-  <script src="app.js?v=98"></script>
+  <script src="app.js?v=99"></script>
   <script src="motion.js?v=1"></script>
   <script src="notify.js?v=6"></script>
   <script src="tools.js?v=12"></script>

@@ -2627,3 +2627,8 @@ body.sheet-open { overflow: hidden; }
 @media (max-width: 360px) { .dp-wd { display: none; } }
 /* عنوان الشاشة بلا سطر وصف تحته: مسافة قبل أول محتوى (الإذاعات، التقويم الهجري...) */
 #main > .large-title:not(:has(+ .subtitle)) { margin-bottom: 12px; }
+/* شاشة ما قبل التشغيل (نص ثابت في index.html يستبدله التطبيق فور تشغيله) */
+.pre-boot { min-height: 70vh; display: grid; place-content: center; justify-items: center; gap: 8px; text-align: center; padding: 24px; color: var(--muted); }
+.pre-boot h1 { margin: 0; font-family: var(--font-display); font-size: 34px; color: var(--text); }
+.pre-boot p { margin: 0; max-width: 34ch; line-height: 1.8; font-size: 15px; }
+.pre-boot a { color: var(--tint); }
