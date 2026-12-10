@@ -196,8 +196,8 @@ document.addEventListener('click', e => {
   if (t.closest('#tsTap')) { tsTap(); return; }
   const s = tsLoad();
   const ph = t.closest('[data-ts-phrase]');
-  if (ph) { Object.assign(s, { mode: 'free', phrase: ph.dataset.tsPhrase, count: 0, step: 0 }); tsSave(s); render(); return; }
-  if (t.closest('[data-ts-mode="prayer"]')) { Object.assign(s, { mode: 'prayer', count: 0, step: 0 }); tsSave(s); render(); return; }
+  if (ph) { Object.assign(s, { mode: 'free', phrase: ph.dataset.tsPhrase, count: 0, step: 0 }); tsSave(s); tsStrip.center = 'smooth'; render(); return; }
+  if (t.closest('[data-ts-mode="prayer"]')) { Object.assign(s, { mode: 'prayer', count: 0, step: 0 }); tsSave(s); tsStrip.center = 'smooth'; render(); return; }
   const tg = t.closest('[data-ts-target]');
   if (tg) { Object.assign(s, { target: Number(tg.dataset.tsTarget), count: 0 }); tsSave(s); render(); return; }
   if (t.closest('[data-ts-undo]')) {
@@ -275,9 +275,36 @@ document.addEventListener('keydown', e => {
   tsTap();
 });
 
+/* ---------- شريط الأذكار: الذكر المختار يبقى أمامك ----------
+ * الرسم يعيد بناء الشريط فيرجع لأوله؛ نحفظ موضعه ونعيده بعد كل رسم، وعند اختيار ذكر ينزلق المختار
+ * إلى منتصف الشريط (أو يظهر كاملاً عند طرفه). وعند فتح المسبحة يظهر المختار من البداية.
+ */
+const tsStrip = { left: null, center: 'instant' };   // center: 'instant' | 'smooth' | null
+document.addEventListener('scroll', e => {
+  if (e.target && e.target.classList && e.target.classList.contains('ts-chips') && !e.target.closest('.ts-sheet')) tsStrip.left = e.target.scrollLeft;
+}, true);
+function tsPlaceStrip() {
+  const strip = document.querySelector('#main .ts-chips');
+  if (!strip) return;
+  if (tsStrip.left !== null) strip.scrollLeft = tsStrip.left;
+  const mode = tsStrip.center;
+  tsStrip.center = null;
+  const on = mode && strip.querySelector('[aria-pressed="true"]');
+  if (!on) return;
+  const sr = strip.getBoundingClientRect(), cr = on.getBoundingClientRect();
+  const delta = (cr.left + cr.width / 2) - (sr.left + sr.width / 2);
+  if (Math.abs(delta) < 2) return;
+  const reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  strip.scrollBy({ left: delta, behavior: mode === 'smooth' && !reduce ? 'smooth' : 'auto' });
+}
+
 // تفعيل الأداة
 Object.assign(TOOLS_BY_ID.tasbeeh, {
   ready: true,
   render: renderTasbeeh,
-  onRender: open => { if (open) tsFillReference(); else tsAdd.open = false; },
+  onRender: open => {
+    if (!open) { tsAdd.open = false; tsStrip.left = null; tsStrip.center = 'instant'; return; }   // الفتح القادم: المختار ظاهر من البداية
+    tsFillReference();
+    tsPlaceStrip();
+  },
 });
