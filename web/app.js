@@ -561,7 +561,9 @@ function renderAuth() {
     </section>`;
   }
 
+  // Apple مستبعد من الاختيارات ما دام غير مفعّل في Supabase (يحتاج عضوية Apple Developer المدفوعة)، ويظهر وحده عند تفعيله
   const providers = [['apple', 'المتابعة باستخدام Apple'], ['google', 'المتابعة باستخدام Google'], ['azure', 'المتابعة باستخدام Microsoft']]
+    .filter(([id]) => id !== 'apple' || Auth.enabled.apple)
     .map(([id, label]) => {
       const on = Auth.enabled[id];
       return `<button class="oauth-btn ${id}${on ? '' : ' soon'}" data-act="auth-provider" data-val="${id}" ${dis}>

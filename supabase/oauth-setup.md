@@ -10,6 +10,12 @@ https://itdpksgjslpipjnzflto.supabase.co/auth/v1/callback
 
 **مكان التفعيل في Supabase:** Authentication ← Sign In / Providers ← اختر المزوّد ← Enable ← الصق المفاتيح ← Save.
 
+**روابط العودة إلى التطبيق (مرة واحدة لكل المزوّدين):** Authentication ← **URL Configuration**:
+- **Site URL:** رابط التطبيق المنشور (مثل `https://your-domain`).
+- **Redirect URLs:** أضف `http://localhost:5500/**` ورابط التطبيق المنشور متبوعاً بـ `/**`.
+
+بدون هذه الخطوة يرجع المستخدم بعد اختيار حسابه في Google إلى Site URL بدل الصفحة التي بدأ منها، أو يفشل الدخول.
+
 > المفاتيح السرية (Client Secret) تُلصق في Supabase فقط. لا تُرسلها في محادثة ولا تضعها في كود التطبيق.
 
 ---
@@ -19,9 +25,9 @@ https://itdpksgjslpipjnzflto.supabase.co/auth/v1/callback
 1. افتح https://console.cloud.google.com وأنشئ مشروعاً جديداً باسم «Rafiq».
 2. من القائمة: **Google Auth Platform** (أو APIs & Services ← OAuth consent screen):
    - **Branding:** اسم التطبيق «رفيق»، بريد الدعم، ويمكن رفع الشعار `brand/logo` لاحقاً.
-   - **Audience:** External. أثناء التجربة أضف بريدك في **Test users**.
+   - **Audience:** External. أثناء التجربة أضف بريدك في **Test users**. لكي يدخل أي مستخدم وليس المختبرين فقط: **Publish app** (طلب الاسم والبريد فقط لا يحتاج مراجعة من Google).
 3. **Clients ← Create client ← Web application:**
-   - **Authorized JavaScript origins:** `http://localhost:5500` (وأضف دومينك لاحقاً عند الرفع).
+   - **Authorized JavaScript origins:** `http://localhost:5500` ورابط التطبيق المنشور.
    - **Authorized redirect URIs:** رابط الرجوع أعلاه.
 4. انسخ **Client ID** و**Client Secret** ← الصقهما في Supabase ← Google ← Save.
 
