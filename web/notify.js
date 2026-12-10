@@ -34,9 +34,43 @@ const NOTIFY_TYPES = [
   ['nawafil', 'الضحى والوتر', 'في وقتهما، لو من بنودك المستهدفة'],
   ['reflect', 'محاسبة الليل', 'بعد العشاء بساعتين، سؤالان لدقيقة'],
   ['lastThird', 'الثلث الأخير من الليل', 'يصل والتطبيق مغلق (إشعارات الخادم)', 'push'],
+  ['seasons', 'المواسم والصيام', 'أول رجب وشعبان ورمضان، وليلة الاثنين والخميس والأيام البيض', 'push'],
   ['missed', 'يوم لم يُسجَّل', 'رسالة واحدة لطيفة صباح اليوم التالي'],
 ];
 const PRAYER_LABEL = { fajr: 'الفجر', dhuhr: 'الظهر', asr: 'العصر', maghrib: 'المغرب', isha: 'العشاء' };
+
+/* ---------- نصوص التذكيرات (مطابقة لدالة الخادم supabase/functions/push-reminders — عدّل الاثنين معاً) ---------- */
+const PRAYER_ORDINAL = ['الأولى', 'الثانية', 'الثالثة', 'الرابعة', 'الخامسة'];
+const PRAYER_CALLS = ['حيّ على الصلاة', 'حيّ على الفلاح', 'الصلاة نور'];   // تتبدّل بين الأيام
+// أزرار تسجيل الصلاة من الإشعار (أندرويد والكمبيوتر؛ آيفون يتجاهلها) — قيمها من PRAYER_OPTS
+const LOG_ACTIONS = [{ action: 'jamaa', title: 'صلّيتها في جماعة' }, { action: 'alone', title: 'صلّيتها فرادى' }];
+const numAr = n => Number(n).toLocaleString('ar-EG');
+function durationAr(ms) {
+  const total = Math.max(1, Math.round(ms / MIN)), h = Math.floor(total / 60), m = total % 60;
+  const hours = h === 1 ? 'ساعة' : h === 2 ? 'ساعتان' : h <= 10 ? `${numAr(h)} ساعات` : `${numAr(h)} ساعة`;
+  const mins = m === 1 ? 'دقيقة' : m === 2 ? 'دقيقتان' : m <= 10 ? `${numAr(m)} دقائق` : `${numAr(m)} دقيقة`;
+  if (!h) return mins;
+  return m ? `${hours} و${mins}` : hours;
+}
+const clockAr = d => new Intl.DateTimeFormat('ar-EG', { hour: 'numeric', minute: '2-digit' }).format(d);
+const prayerCall = k => PRAYER_CALLS[Math.floor(Date.UTC(...k.split('-').map((x, i) => i === 1 ? x - 1 : +x)) / 864e5) % PRAYER_CALLS.length];
+function prayerTimeBody(pid, day, ya, k) {
+  const i = PRAYERS.indexOf(pid), call = prayerCall(k);
+  if (i === 0) return `${call}${ya}، أول صلوات يومك.`;
+  const before = PRAYERS.slice(0, i).filter(p => day.v[p]).map(p => `${PRAYER_LABEL[p]} ✓`).join(' ');
+  return `${call}${ya}. ${before ? before + ' — ' : ''}هذه ${PRAYER_ORDINAL[i]} من خمس اليوم.`;
+}
+function prayerLogBody(pid, now, pt) {
+  const i = PRAYERS.indexOf(pid);
+  if (pid === 'isha') return 'سجّلها بضغطة قبل أن تنام.';
+  const end = pid === 'fajr' ? pt.sunrise : pt[PRAYERS[i + 1]];
+  return `باقٍ على ${pid === 'fajr' ? 'الشروق' : PRAYER_LABEL[PRAYERS[i + 1]]} ${durationAr(end - now)}. اضغط لتسجّلها.`;
+}
+function reflectBody(day, ya) {
+  const n = PRAYERS.filter(p => day.v[p]).length;
+  const lead = n === 5 ? 'صلّيت الخمس اليوم، الحمد لله. ' : n ? `صلّيت ${numAr(n)} من ٥ اليوم. ` : '';
+  return `${lead}دقيقة قبل النوم${ya}: ما أكثر ما تحمد الله عليه؟`;
+}
 
 /* ---------- إذن التنبيهات (مع فحص الدعم: آيفون بلا إضافة للشاشة الرئيسية لا يدعمها) ---------- */
 function notifSupported() {
@@ -105,11 +139,12 @@ function dueReminders(now, log, pt, synced) {
     const at = pt[pid];
     const next = PRAYERS[i + 1] ? pt[PRAYERS[i + 1]] : t(at.getTime() + 4 * 60 * MIN);
     const end = pid === 'fajr' ? pt.sunrise : next;
+    // صلاة واحدة = إشعار واحد: «هل صلّيت؟» يحلّ محل «دخول الوقت» (نفس الوسم)
     add('prayerTime', `time-${pid}`, at, t(at.getTime() + 20 * MIN),
-      `حان وقت ${PRAYER_LABEL[pid]}`, `حيّ على الصلاة${ya}، تقبّل الله منك.`, { card: pid });
+      `${PRAYER_LABEL[pid]} · ${clockAr(at)}`, prayerTimeBody(pid, day, ya, k), { card: pid, tag: `prayer-${pid}` });
     if (synced && !day.v[pid]) {
       add('prayerLog', `log-${pid}`, t(at.getTime() + 25 * MIN), end,
-        `هل صلّيت ${PRAYER_LABEL[pid]}؟`, 'سجّلها بضغطة واحدة ليكتمل يومك.', { card: pid, action: 'سجّل' });
+        `هل صلّيت ${PRAYER_LABEL[pid]}؟`, prayerLogBody(pid, now, pt), { card: pid, action: 'سجّل', tag: `prayer-${pid}`, actions: LOG_ACTIONS });
     }
   });
 
@@ -128,7 +163,7 @@ function dueReminders(now, log, pt, synced) {
       'قيام الليل', `ركعتان في جوف الليل${ya}، ولو قليلاً.`, { card: 'qiyam', action: 'افتح' });
 
     if (!(day.r && day.r.g && day.r.i)) add('reflect', 'reflect', t(pt.isha.getTime() + 120 * MIN), t(pt.isha.getTime() + 5 * 60 * MIN),
-      'محاسبة الليل', `قبل أن تنام${ya}: ما أكثر ما تحمد الله عليه اليوم؟`, { card: 'reflect', action: 'اكتب' });
+      'محاسبة الليل', reflectBody(day, ya), { card: 'reflect', action: 'اكتب' });
 
     // يوم ما اتسجّلش: رسالة واحدة صباح اليوم التالي
     const y = addDays(k, -1), yd = getDay(y);
@@ -180,9 +215,9 @@ function deliverReminder(r) {
 }
 function systemNotify(r) {
   return navigator.serviceWorker.ready.then(reg => reg.showNotification(r.title, {
-    body: r.body, tag: r.id, dir: 'rtl', lang: 'ar',
-    icon: 'icons/icon-192.png', badge: 'icons/icon-192.png',
-    data: { card: r.card || null, day: r.day || null },
+    body: r.body, tag: r.tag || r.id, renotify: true, dir: 'rtl', lang: 'ar',
+    icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', actions: r.actions || [],
+    data: { card: r.card || null, day: r.day || todayKey() },
   })).catch(() => { /* لا شيء */ });
 }
 
@@ -223,8 +258,15 @@ function hideNotice() {
   const el = document.getElementById('notice');
   if (el) el.classList.remove('show');
 }
-// يفتح اليوم المناسب ويقفز لكارت البند
+// يفتح اليوم المناسب ويقفز لكارت البند؛ ومع زر «صلّيتها…» من الإشعار يسجّل الصلاة أولاً
 function openFromNotice(data) {
+  if (data.log && PRAYERS.includes(data.card) && PRAYER_OPTS.some(o => o[0] === data.log)) {
+    const k = data.day || todayKey();
+    if (!getDay(k).v[data.card]) {
+      setVal(k, data.card, data.log);
+      toast(`سُجّلت ${PRAYER_LABEL[data.card]} (${PRAYER_OPTS.find(o => o[0] === data.log)[1]}) ✓`);
+    }
+  }
   view = 'today';
   cur = data.day || todayKey();
   render();
@@ -321,7 +363,7 @@ function notifySettingsPanel() {
     <div class="seg wide notify-levels" role="group" aria-label="مستوى التذكيرات">${levels}</div>
     <p class="note notify-desc">${NOTIFY_LEVEL_DESC[n.level] || NOTIFY_LEVEL_DESC.custom}</p>
     ${types}
-    <p class="note" style="margin-top:10px">في هذه المرحلة تصلك التذكيرات والتطبيق مفتوح. التذكير والتطبيق مقفول قادم في المرحلة التالية.</p>
+    <p class="note" style="margin-top:10px">${pushReady() ? 'تصلك التذكيرات حتى والتطبيق مغلق، بعد تفعيل التنبيهات على هذا الجهاز.' : 'تصلك التذكيرات والتطبيق مفتوح.'}</p>
   </div>`;
 }
 
@@ -345,10 +387,11 @@ function enableNotifyFromSettings() {
 
 function testNotify() {
   const u = S.session ? S.session.user : null, nm = u ? addressName(u) : '';
-  const r = { id: 'test', title: `السلام عليكم${nm ? ' يا ' + nm : ''}`, body: 'هكذا ستصلك التذكيرات، بلطف وفي وقتها.' };
+  const r = { id: 'test', title: 'التنبيهات تعمل ✓',
+    body: `ستصلك تذكيرات الصلاة في وقتها${nm ? ' يا ' + nm : ''}${pushReady() && notifPermission() === 'granted' ? '، حتى والتطبيق مغلق' : ''}.` };
   showNotice(r);
   // ومعه تنبيه نظام حقيقي إن كان الإذن مفعّلاً، لتتأكد أنه يصل على جهازك
-  if (notifPermission() === 'granted') systemNotify({ ...r, body: 'تنبيه تجريبي من رفيق — التنبيهات مفعّلة على هذا الجهاز.' });
+  if (notifPermission() === 'granted') systemNotify(r);
 }
 
 document.addEventListener('change', e => {
@@ -381,6 +424,19 @@ if ('serviceWorker' in navigator) {
   });
 }
 setInterval(tickNotify, 30000);
+// التطبيق كان مغلقاً: عامل الخدمة يفتحه برابط فيه بيانات الإشعار (?n=…)، فننتظر الدخول ثم نفتح البند
+(function noticeFromUrl() {
+  let data = null;
+  try { const q = new URLSearchParams(location.search).get('n'); data = q ? JSON.parse(q) : null; } catch (e) { data = null; }
+  if (!data) return;
+  history.replaceState(null, '', location.pathname + location.hash);
+  let tries = 0;
+  const go = () => {
+    if (S.session && !document.body.classList.contains('onboarding')) { openFromNotice(data); return; }
+    if (++tries < 40) setTimeout(go, 250);
+  };
+  setTimeout(go, 300);
+})();
 
 /* ---------- إشعارات الخادم (Web Push): تصل والتطبيق مغلق ----------
  * مفعّلة: المفتاح العام أدناه، والخادم (دالة push-reminders + جدولة كل ٥ دقائق) معدّ — supabase/push-setup.md.

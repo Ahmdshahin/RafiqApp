@@ -1581,23 +1581,6 @@ const DEFAULT_PALETTE = PALETTES[0][0];
 
 const sw = (attrs, checked) => `<span class="switch"><input type="checkbox" ${attrs} ${checked ? 'checked' : ''}><i></i></span>`;
 
-function accountCard() {
-  const u = S.session.user;
-  const ident = u.email ? esc(u.email) : (u.phone ? `<span dir="ltr">${esc(u.phone)}</span>` : '');
-  const name = u.name || 'مستخدم رفيق';
-  return `<div class="account">
-    <button class="account-open" data-act="open-profile" aria-label="الملف الشخصي">
-      <span class="avatar" aria-hidden="true">${esc(initialOf(u))}</span>
-      <span class="account-info"><strong>${esc(name)}</strong>
-        <small>${[ident, u.provider ? `عبر ${PROVIDER_NAMES[u.provider] || esc(u.provider)}` : ''].filter(Boolean).join(' · ')}</small></span>
-      <span class="chev" aria-hidden="true">‹</span>
-    </button>
-    <button class="icon-signout" data-act="signout" aria-label="تسجيل الخروج" title="تسجيل الخروج">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3"/><path d="M10 16l-4-4 4-4"/><path d="M6 12h10"/></svg>
-    </button>
-  </div>`;
-}
-
 /* ---------- البنود المستهدفة: أقسام تُفتح وتُقفل ---------- */
 // وصف قصير تحت كل بند يساعد المبتدئ يعرف هو بيختار إيه
 const ITEM_DESC = {
@@ -1709,10 +1692,6 @@ function renderSettings() {
 
   return `
   <h1 class="page-title">الإعدادات</h1>
-
-  <div class="panel"><h3>الحساب</h3>
-    ${accountCard()}
-  </div>
 
   ${syncCardHTML()}
 

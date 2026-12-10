@@ -6,7 +6,7 @@
  * - الخطوط ومكتبة Supabase: من المحفوظ فوراً مع تحديثها في الخلفية.
  * - طلبات Supabase نفسها (الدخول والمزامنة): لا تُخزَّن أبداً.
  */
-const CACHE = 'rafiq-v75';
+const CACHE = 'rafiq-v76';
 const AUDIO = 'rafiq-audio';   // تلاوات نزّلها المستخدم — تبقى عبر التحديثات
 const SHELL = [
   './', 'index.html', 'styles.css', 'core/dates.js', 'core/scoring.js', 'core/seasons.js', 'app.js', 'motion.js', 'auth.js', 'sync.js', 'notify.js', 'tools.js', 'qibla.js', 'adhkar.js', 'pager.js', 'data/adhkar.json', 'mosque.js', 'ruqyah.js', 'data/ruqyah.json', 'times.js', 'tasbeeh.js', 'dua.js', 'data/duas.json', 'names.js', 'data/names.json', 'nawawi.js', 'data/nawawi.json', 'nawafil.js', 'data/nawafil.json', 'hijri.js', 'zakat.js', 'quran.js', 'data/quran.json', 'data/quran-lines.json', 'data/quran-search.json', 'data/tafsir.json', 'fonts/kfgqpc-hafs.woff2', 'library.js', 'radio.js', 'manasik.js', 'data/manasik.json', 'ui/seasons-texts.js', 'ui/seasons.js', 'ui/changelog.js', 'ui/whatsnew.js', 'data/cities.json', 'data/seerah.json', 'data/book-shamail.json', 'data/book-fusul.json', 'manifest.webmanifest',
@@ -89,22 +89,25 @@ self.addEventListener('fetch', e => {
 self.addEventListener('push', e => {
   let d = {};
   try { d = e.data ? e.data.json() : {}; } catch (err) { d = { title: 'رفيق', body: e.data ? e.data.text() : '' }; }
+  // نفس الوسم يحلّ محل السابق (دخول الوقت ← هل صلّيت؟)، و renotify ليُنبَّه المستخدم مع ذلك
   e.waitUntil(self.registration.showNotification(d.title || 'رفيق', {
-    body: d.body || '', tag: d.tag || 'rafiq', dir: 'rtl', lang: 'ar',
-    icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', data: { card: d.card || null, day: d.day || null },
+    body: d.body || '', tag: d.tag || 'rafiq', renotify: !!d.tag, dir: 'rtl', lang: 'ar',
+    icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', actions: Array.isArray(d.actions) ? d.actions : [],
+    data: { card: d.card || null, day: d.day || null },
   }));
 });
 
 // الضغط على تنبيه: نفتح التطبيق (أو نُظهره إن كان مفتوحاً) ونقفز للبند المقصود
 self.addEventListener('notificationclick', e => {
   e.notification.close();
-  const data = e.notification.data || {};
+  // زر من أزرار الإشعار (أندرويد/الكمبيوتر): «صلّيتها في جماعة/فرادى» — التطبيق يسجّلها عند فتحه
+  const data = { ...(e.notification.data || {}), log: e.action || null };
   e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(list => {
     const win = list.find(w => 'focus' in w);
     if (win) {
       win.postMessage({ type: 'rafiq-notice', data });
       return win.focus();
     }
-    return self.clients.openWindow('./');
+    return self.clients.openWindow('./?n=' + encodeURIComponent(JSON.stringify(data)));
   }));
 });

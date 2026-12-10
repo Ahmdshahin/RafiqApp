@@ -1,9 +1,12 @@
 // رفيق — دالة الإشعارات (Supabase Edge Function)
 // تُستدعى كل ٥ دقائق (pg_cron)، فتحسب مواقيت كل مشترك في منطقته وترسل ما حان وقته:
 //   • دخول وقت الصلاة (prayerTime)
-//   • «هل صلّيت؟» بعد الأذان بـ٢٥ دقيقة إن لم تُسجَّل الصلاة (prayerLog) — تقرأ سجل اليوم من day_records
+//   • «هل صلّيت؟» بعد الأذان بـ٢٥ دقيقة إن لم تُسجَّل الصلاة (prayerLog) — يحلّ محل إشعار دخول الوقت (نفس الوسم)
 //   • بداية الثلث الأخير من الليل (lastThird)
 //   • محاسبة الليل بعد العشاء بساعتين إن لم تُكتب (reflect)
+//   • المواسم (seasons): أول رجب وشعبان ورمضان، وليلة الاثنين والخميس والأيام البيض لمن ينوي الصيام
+// تقرأ سجل اليوم من day_records لتعرف ما سُجّل (ولا ترسل محتواه، سوى عدد الصلوات المسجّلة).
+// النصوص مطابقة لما في web/notify.js (التذكيرات والتطبيق مفتوح) — عدّل الاثنين معاً.
 // الأسرار المطلوبة: VAPID_PUBLIC_KEY و VAPID_PRIVATE_KEY و VAPID_SUBJECT (انظر supabase/push-setup.md)
 // SUPABASE_URL و SUPABASE_SERVICE_ROLE_KEY يوفّرهما Supabase تلقائياً.
 import { createClient } from 'npm:@supabase/supabase-js@2.50.0';
@@ -16,8 +19,22 @@ webpush.setVapidDetails(Deno.env.get('VAPID_SUBJECT') || 'mailto:noreply@example
 
 const LABEL: Record<string, string> = { fajr: 'الفجر', dhuhr: 'الظهر', asr: 'العصر', maghrib: 'المغرب', isha: 'العشاء' };
 const PRAYERS = ['fajr', 'dhuhr', 'asr', 'maghrib', 'isha'] as const;
+const ORDINAL = ['الأولى', 'الثانية', 'الثالثة', 'الرابعة', 'الخامسة'];
+const CALLS = ['حيّ على الصلاة', 'حيّ على الفلاح', 'الصلاة نور'];   // تتبدّل بين الأيام حتى لا تصبح مألوفة
 const FALLBACK: Record<string, string> = { Jordan: 'MuslimWorldLeague', Tunisia: 'MuslimWorldLeague', Algeria: 'MuslimWorldLeague', Gulf: 'UmmAlQura' };
 const MIN = 60_000, WINDOW = 6 * MIN;   // ما حان في آخر ٦ دقائق (الاستدعاء كل ٥)
+// أزرار تسجيل الصلاة من الإشعار (أندرويد والكمبيوتر؛ آيفون يتجاهلها) — قيمها من PRAYER_OPTS في التطبيق
+const LOG_ACTIONS = [{ action: 'jamaa', title: 'صلّيتها في جماعة' }, { action: 'alone', title: 'صلّيتها فرادى' }];
+
+const num = (n: number) => n.toLocaleString('ar-EG');
+// مدة بالعربية: «٤٠ دقيقة»، «ساعتان و٥ دقائق»، «٣ ساعات و٨ دقائق»
+function duration(ms: number) {
+  const total = Math.max(1, Math.round(ms / MIN)), h = Math.floor(total / 60), m = total % 60;
+  const hours = h === 1 ? 'ساعة' : h === 2 ? 'ساعتان' : h <= 10 ? `${num(h)} ساعات` : `${num(h)} ساعة`;
+  const mins = m === 1 ? 'دقيقة' : m === 2 ? 'دقيقتان' : m <= 10 ? `${num(m)} دقائق` : `${num(m)} دقيقة`;
+  if (!h) return mins;
+  return m ? `${hours} و${mins}` : hours;
+}
 
 // تاريخ اليوم وساعته في منطقة المشترك
 function localParts(now: Date, tz: string) {
@@ -25,14 +42,25 @@ function localParts(now: Date, tz: string) {
   const p = Object.fromEntries(f.formatToParts(now).map(x => [x.type, x.value]));
   return { day: `${p.year}-${p.month}-${p.day}`, hour: Number(p.hour) };
 }
+const noonUTC = (day: string) => { const [y, m, d] = day.split('-').map(Number); return new Date(Date.UTC(y, m - 1, d, 12)); };
+const nextDay = (day: string) => new Date(noonUTC(day).getTime() + 24 * 60 * MIN).toISOString().slice(0, 10);
+// الهجري (أم القرى) واليوم من الأسبوع لتاريخ مدني — مثل التطبيق
+const HFMT = new Intl.DateTimeFormat('en-u-ca-islamic-umalqura', { timeZone: 'UTC', day: 'numeric', month: 'numeric', year: 'numeric' });
+function hijri(day: string) {
+  const p = Object.fromEntries(HFMT.formatToParts(noonUTC(day)).map(x => [x.type, x.value]));
+  return { y: parseInt(p.year), m: parseInt(p.month), d: parseInt(p.day) };
+}
+const weekday = (day: string) => noonUTC(day).getUTCDay();   // 0 الأحد … 4 الخميس، 1 الاثنين
+
 // مواقيت يوم (بتاريخ المنطقة) — مكتبة adhan نفسها التي يستعملها التطبيق بلا إنترنت
 function times(sub: any, day: string) {
-  const [y, m, d] = day.split('-').map(Number);
   const name = FALLBACK[sub.method] || sub.method;
   const params = ((adhan.CalculationMethod as any)[name] || adhan.CalculationMethod.Egyptian)();
   if (sub.asr_school === 'hanafi') params.madhab = adhan.Madhab.Hanafi;
-  return new adhan.PrayerTimes(new adhan.Coordinates(sub.lat, sub.lng), new Date(Date.UTC(y, m - 1, d, 12)), params);
+  return new adhan.PrayerTimes(new adhan.Coordinates(sub.lat, sub.lng), noonUTC(day), params);
 }
+
+type Due = { id: string; tag: string; at: Date; title: string; body: string; card: string | null; always?: boolean; actions?: any[]; needRec?: (rec: any) => boolean; build?: (rec: any) => string };
 
 Deno.serve(async () => {
   const now = new Date();
@@ -43,9 +71,11 @@ Deno.serve(async () => {
     const types = sub.types || {};
     const { day, hour } = localParts(now, sub.tz);
     const pt = times(sub, day);
+    const clock = (d: Date) => new Intl.DateTimeFormat('ar-EG', { timeZone: sub.tz, hour: 'numeric', minute: '2-digit' }).format(d);
     const ya = sub.name ? ` يا ${sub.name}` : '';
     const quiet = sub.quiet_from !== null && sub.quiet_from !== undefined && (hour >= sub.quiet_from || hour < 4);
-    const due: { id: string; at: Date; title: string; body: string; card: string; always?: boolean }[] = [];
+    const call = CALLS[Math.floor(noonUTC(day).getTime() / (24 * 60 * MIN)) % CALLS.length];
+    const due: Due[] = [];
     let rec: any = null;
     const record = async () => {
       if (rec === null) {
@@ -54,33 +84,86 @@ Deno.serve(async () => {
       }
       return rec;
     };
-    for (const pid of PRAYERS) {
+    const logged = (r: any, pid: string) => !!(r.v && r.v[pid]);
+
+    PRAYERS.forEach((pid, i) => {
       const at = (pt as any)[pid] as Date;
-      if (types.prayerTime) due.push({ id: `time-${pid}`, at, title: `حان وقت ${LABEL[pid]}`, body: `حيّ على الصلاة${ya}، تقبّل الله منك.`, card: pid, always: true });
-      if (types.prayerLog) due.push({ id: `log-${pid}`, at: new Date(at.getTime() + 25 * MIN), title: `هل صلّيت ${LABEL[pid]}؟`, body: 'سجّلها بضغطة واحدة ليكتمل يومك.', card: pid });
-    }
-    // الثلث الأخير: من المغرب إلى فجر الغد
+      const end = pid === 'fajr' ? pt.sunrise : pid === 'isha' ? null : (pt as any)[PRAYERS[i + 1]] as Date;
+      if (types.prayerTime) due.push({
+        id: `time-${pid}`, tag: `prayer-${pid}`, at, card: pid, always: true,
+        title: `${LABEL[pid]} · ${clock(at)}`,
+        body: '',
+        // ما سُجّل قبلها اليوم: «الفجر ✓ — هذه الثانية من خمس اليوم.»
+        build: r => {
+          const before = PRAYERS.slice(0, i).filter(p => logged(r, p)).map(p => `${LABEL[p]} ✓`).join(' ');
+          return i === 0 ? `${call}${ya}، أول صلوات يومك.` : `${call}${ya}. ${before ? before + ' — ' : ''}هذه ${ORDINAL[i]} من خمس اليوم.`;
+        },
+      });
+      if (types.prayerLog) {
+        const logAt = new Date(at.getTime() + 25 * MIN);
+        due.push({
+          id: `log-${pid}`, tag: `prayer-${pid}`, at: logAt, card: pid, actions: LOG_ACTIONS,
+          title: `هل صلّيت ${LABEL[pid]}؟`,
+          body: end ? `باقٍ على ${pid === 'fajr' ? 'الشروق' : LABEL[PRAYERS[i + 1]]} ${duration(end.getTime() - logAt.getTime())}. اضغط لتسجّلها.` : 'سجّلها بضغطة قبل أن تنام.',
+          needRec: r => !logged(r, pid),
+        });
+      }
+    });
+
+    // الثلث الأخير من الليل (من المغرب إلى الفجر). يقع غالباً بعد منتصف الليل، فنحسب ليلتين:
+    // الليلة الماضية (مغرب أمس ← فجر اليوم) والقادمة (مغرب اليوم ← فجر الغد)، والنافذة تختار ما حان
     if (types.lastThird) {
-      const [y, m, d] = day.split('-').map(Number);
-      const next = new Date(Date.UTC(y, m - 1, d + 1, 12)).toISOString().slice(0, 10);
-      const fajr2 = times(sub, next).fajr;
-      const third = new Date(fajr2.getTime() - (fajr2.getTime() - pt.maghrib.getTime()) / 3);
-      due.push({ id: 'last-third', at: third, title: 'الثلث الأخير من الليل', body: `ينزل ربنا كل ليلة إلى السماء الدنيا${ya}، فهل من داعٍ؟`, card: 'qiyam', always: true });
+      const prev = new Date(noonUTC(day).getTime() - 24 * 60 * MIN).toISOString().slice(0, 10);
+      for (const [mg, fj, night] of [[times(sub, prev).maghrib, pt.fajr, day], [pt.maghrib, times(sub, nextDay(day)).fajr, nextDay(day)]] as [Date, Date, string][]) {
+        const third = new Date(fj.getTime() - (fj.getTime() - mg.getTime()) / 3);
+        due.push({ id: `last-third-${night}`, tag: 'last-third', at: third, card: 'qiyam', always: true,
+          title: `بدأ الثلث الأخير · ${clock(third)}`,
+          body: `«ينزل ربنا كل ليلة إلى السماء الدنيا…» — باقٍ على الفجر ${duration(fj.getTime() - third.getTime())}.` });
+      }
     }
-    if (types.reflect) due.push({ id: 'reflect', at: new Date(pt.isha.getTime() + 120 * MIN), title: 'محاسبة الليل', body: `قبل أن تنام${ya}: ما أكثر ما تحمد الله عليه اليوم؟`, card: 'reflect' });
+
+    if (types.reflect) due.push({ id: 'reflect', tag: 'reflect', at: new Date(pt.isha.getTime() + 120 * MIN), card: 'reflect',
+      title: 'محاسبة الليل', body: '',
+      needRec: r => !(r.r && r.r.g && r.r.i),
+      build: r => {
+        const n = PRAYERS.filter(p => logged(r, p)).length;
+        const lead = n === 5 ? 'صلّيت الخمس اليوم، الحمد لله. ' : n ? `صلّيت ${num(n)} من ٥ اليوم. ` : '';
+        return `${lead}دقيقة قبل النوم${ya}: ما أكثر ما تحمد الله عليه؟`;
+      } });
+
+    // المواسم
+    if (types.seasons) {
+      const h = hijri(day);
+      const morning = new Date(pt.fajr.getTime() + 45 * MIN);
+      const FIRST: Record<number, [string, string]> = {
+        7: ['١ رجب — دخل شهر حرام', '﴿فَلَا تَظۡلِمُواْ فِيهِنَّ أَنفُسَكُمۡ﴾ — بطاقة رجب في رفيق.'],
+        8: ['١ شعبان', 'شهر تُرفع فيه الأعمال، وكان النبي ﷺ يكثر فيه الصيام. بطاقة شعبان في رفيق.'],
+        9: ['رمضان مبارك', 'أول أيام رمضان، تقبّل الله صيامك وقيامك. خطة ختم القرآن جاهزة في رفيق.'],
+      };
+      if (h.d === 1 && FIRST[h.m]) due.push({ id: `season-${h.m}`, tag: 'season', at: morning, card: null, always: true, title: FIRST[h.m][0], body: FIRST[h.m][1] });
+
+      // ليلة الصيام: بعد العشاء بساعة، لمن ينوي صيام الغد
+      const tmr = nextDay(day), th = hijri(tmr), wd = weekday(tmr);
+      const noFast = th.m === 9 || (th.m === 10 && th.d === 1) || (th.m === 12 && th.d >= 10 && th.d <= 13);   // رمضان، العيدان، التشريق
+      const evening = new Date(pt.isha.getTime() + 60 * MIN);
+      const fajrT = `يؤذّن الفجر ${clock(times(sub, tmr).fajr)}، فتسحّر قبله.`;
+      if (!noFast && th.d === 13) due.push({ id: 'season-white', tag: 'season', at: evening, card: null,
+        title: 'غداً أول الأيام البيض', body: `صيام ١٣ و١٤ و١٥ من الشهر الهجري لمن ينوي. ${fajrT}` });
+      else if (!noFast && (wd === 1 || wd === 4)) due.push({ id: 'season-mt', tag: 'season', at: evening, card: null,
+        title: `غداً ${wd === 1 ? 'الاثنين' : 'الخميس'}`, body: `لمن ينوي الصيام: ${fajrT}` });
+    }
 
     for (const r of due) {
       if (now < r.at || now.getTime() - r.at.getTime() > WINDOW) continue;
       if (quiet && !r.always) continue;
-      // ما سُجّل لا يُذكَّر به
-      if (r.id.startsWith('log-') && (await record()).v?.[r.card]) continue;
-      if (r.id === 'reflect') { const x = (await record()).r; if (x && x.g && x.i) continue; }
+      if (r.needRec && !r.needRec(await record())) continue;   // ما سُجّل لا يُذكَّر به
+      const body = r.build ? r.build(await record()) : r.body;
       const key = `${day}|${r.id}`;
       const { error: dup } = await supa.from('push_sent').insert({ sub_id: sub.id, key });
       if (dup) continue;   // أُرسل من قبل
       try {
         await webpush.sendNotification({ endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },
-          JSON.stringify({ title: r.title, body: r.body, tag: r.id, card: r.card }), { TTL: 1800, urgency: 'high' });
+          JSON.stringify({ title: r.title, body, tag: r.tag, card: r.card, day, actions: r.actions || [] }), { TTL: 1800, urgency: 'high' });
         sent++;
       } catch (e: any) {
         if (e && (e.statusCode === 404 || e.statusCode === 410)) await supa.from('push_subscriptions').delete().eq('id', sub.id);   // اشتراك انتهى
