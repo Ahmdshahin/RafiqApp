@@ -19,6 +19,11 @@ const SECTIONS = [
     { id: 'fast_ramadan', name: 'صيام رمضان', type: 'check', ex: 1, tr: 1 },
     { id: 'taraweeh', name: 'صلاة التراويح', type: 'count', min: 2, max: 20, step: 2, ex: 1 },
   ]},
+  // العشر الأواخر: تظهر من ٢٠ رمضان، ولا تدخل في النسبة (انظر ui/seasons.js)
+  { id: 'last10', name: 'العشر الأواخر', ram: true, l10: true, good: true, items: [
+    { id: 'qadr_dua', name: 'دعاء ليلة القدر', type: 'check' },
+    { id: 'itikaf', name: 'الاعتكاف', type: 'check' },
+  ]},
   { id: 'fajr', name: 'الفجر', items: [
     { id: 'wake', name: 'أذكار الاستيقاظ', type: 'check' },
     { id: 'fajr_sunnah', name: 'سنة الفجر', type: 'count', min: 2, max: 2, step: 2, ex: 1 },
@@ -61,6 +66,10 @@ const SECTIONS = [
     { id: 'istighfar', name: 'الاستغفار', type: 'counter' },
     { id: 'salawat', name: 'الصلاة على النبي ﷺ', type: 'counter' },
   ]},
+  // قضاء رمضان: يظهر ما دام عليك أيام قضاء (أو سجّلت قضاءً في هذا اليوم)، ولا يدخل في النسبة
+  { id: 'qada', name: 'قضاء رمضان', good: true, items: [
+    { id: 'fast_qada', name: 'صيام قضاء', type: 'check', ex: 1 },
+  ]},
   { id: 'good', name: 'أعمال الخير', good: true, items: [
     { id: 'sadaqa', name: 'الصدقة', type: 'times' },
     { id: 'rahim', name: 'صلة الرحم', type: 'times' },
@@ -78,6 +87,7 @@ for (const sec of SECTIONS) {
     it.section = sec;
     it.good = !!sec.good;
     it.ram = !!sec.ram;
+    it.l10 = !!sec.l10;
     const generic = ['أذكار بعد الصلاة', 'السنة القبلية', 'السنة البعدية'].includes(it.name);
     it.label = generic ? `${it.name} (${sec.name})` : it.name;
     ITEMS.push(it);
@@ -105,14 +115,28 @@ const FMT_DAY = makeFmt('ar-EG-u-nu-latn', { weekday: 'long', day: 'numeric', mo
 const FMT_WEEKDAY = makeFmt('ar-EG-u-nu-latn', { weekday: 'long' });
 const FMT_SHORT = makeFmt('ar-EG-u-nu-latn', { day: 'numeric', month: 'long' });
 const FMT_HIJRI = makeFmt('ar-SA-u-ca-islamic-umalqura-nu-latn', { day: 'numeric', month: 'long', year: 'numeric' });
-const FMT_HMONTH = makeFmt('en-u-ca-islamic-umalqura', { month: 'numeric' });
+const FMT_HPARTS = makeFmt('en-u-ca-islamic-umalqura', { day: 'numeric', month: 'numeric', year: 'numeric' });
 const FMT_HMONTH_NAME = makeFmt('ar-SA-u-ca-islamic-umalqura-nu-latn', { month: 'long', year: 'numeric' });
 
 const fmt = (f, k) => (f ? f.format(dateOf(k)) : k);
-function hijriMonth(k) {
-  if (!FMT_HMONTH) return 0;
-  return parseInt(FMT_HMONTH.format(dateOf(k)), 10) || 0;
+// التاريخ الهجري (أم القرى) لمفتاح يوم: { y, m, d } — مصدر واحد للقواعد والمواسم
+const hijriCache = new Map();
+function hijriOf(k) {
+  let h = hijriCache.get(k);
+  if (!h) {
+    h = { y: 0, m: 0, d: 0 };
+    if (FMT_HPARTS) {
+      for (const x of FMT_HPARTS.formatToParts(dateOf(k))) {
+        if (x.type === 'year') h.y = parseInt(x.value, 10) || 0;
+        else if (x.type === 'month') h.m = parseInt(x.value, 10) || 0;
+        else if (x.type === 'day') h.d = parseInt(x.value, 10) || 0;
+      }
+    }
+    hijriCache.set(k, h);
+  }
+  return h;
 }
+const hijriMonth = k => hijriOf(k).m;
 
 /* ============================================================
  * التخزين
@@ -175,6 +199,8 @@ function normalize(s) {
     quranTarget: 2,
     charityTarget: 2,
     ramadanAuto: true,
+    qada: null,   // قضاء رمضان: { n, since } — انظر core/seasons.js
+    fitr: 0,      // آخر سنة هجرية أُخرجت فيها زكاة الفطر
     gender: null, // 'male' | 'female' — يُختار عند أول تشغيل
     theme: 'auto',
     palette: 'sakina',
@@ -288,7 +314,7 @@ function cleanup(k) {
 // القواعد والمقاييس في core/scoring.js — هنا أغلفة رفيعة تمرّر لها حالة الحساب الحالية
 const CATALOG = { DAILY, BY_ID, SECTIONS, PRAYERS };
 // يُقرأ S عند كل استدعاء (يتبدّل عند تغيير الحساب)
-const scoringCtx = () => ({ settings: S.settings, startDate: S.startDate, today: todayKey(), getDay, hijriMonth, catalog: CATALOG });
+const scoringCtx = () => ({ settings: S.settings, startDate: S.startDate, today: todayKey(), getDay, hijriMonth, hijri: hijriOf, catalog: CATALOG });
 const isTargeted = it => Scoring.isTargeted(scoringCtx(), it);
 const isRamadan = k => Scoring.isRamadan(scoringCtx(), k);
 const isFemale = () => Scoring.isFemale(scoringCtx());
@@ -777,7 +803,7 @@ function renderToday() {
   else if (day.travel) modeNote = 'السفر: السنن الرواتب خارج النسبة اليوم (عدا سنة الفجر، والوتر باقٍ).';
 
   const sections = SECTIONS.map(sec => {
-    const items = sec.items.filter(it => visibleOn(it, k));
+    const items = sec.items.filter(it => visibleOn(it, k) && (sec.id !== 'qada' || (typeof qadaShown === 'function' && qadaShown(k, day))));
     if (!items.length) return '';
     let head;
     if (sec.good) {
@@ -834,7 +860,7 @@ function renderToday() {
     <div class="topbar">
       <button class="circle-btn" data-act="day" data-delta="-1" aria-label="اليوم السابق">›</button>
       <button class="date-pill${k !== t ? ' past' : ''}" data-act="cal-open" aria-haspopup="dialog" aria-label="اختيار التاريخ: ${esc(dateLabel)}">
-        <span>${esc(dateLabel)}</span>
+        <span>${rel ? `${esc(rel)} · <i class="dp-wd">${esc(weekday)} </i>` : `${esc(weekday)} `}${esc(fmt(FMT_SHORT, k))}</span>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
       </button>
       <button class="circle-btn" data-act="day" data-delta="1" aria-label="اليوم التالي" ${k >= t ? 'disabled' : ''}>‹</button>
@@ -874,6 +900,7 @@ function renderToday() {
     ${modeNote ? `<p class="mode-note">${modeNote}</p>` : ''}
   </header>
   ${weeklyHTML(k)}${intentHTML(k)}
+  ${typeof seasonHTML === 'function' ? seasonHTML(k) : ''}
   ${sections}
   ${reflectHTML(k)}
   ${k !== t ? '<button class="today-fab" data-act="go-today">العودة لليوم</button>' : ''}`;
@@ -1163,7 +1190,7 @@ function renderStats() {
   // ---- مقارنة جنباً إلى جنب
   const ps = prayerStats(keys), psPrev = compare ? prayerStats(prevKeys) : null;
   const q = quranStats(keys), qPrev = compare ? quranStats(prevKeys) : null;
-  const goodItems = SECTIONS.find(x => x.good).items;
+  const goodItems = SECTIONS.find(x => x.id === 'good').items;
   const goodSum = ks => goodItems.reduce((n, it) => n + sumTimes(it.id, ks), 0);
   const charity = sumTimes('sadaqa', keys), charityPrev = compare ? sumTimes('sadaqa', prevKeys) : 0;
   const deeds = goodSum(keys), deedsPrev = compare ? goodSum(prevKeys) : 0;
@@ -1410,7 +1437,7 @@ function renderProfile() {
     ${u.email || u.phone ? `<p class="pf-contact" dir="ltr">${esc(u.email || u.phone)}</p>` : ''}
     <div class="pf-chips">
       <span>معك في رفيق منذ ${esc(fmt(FMT_SHORT, S.startDate))}</span>
-      <span>الدخول عبر ${esc(PROVIDER_NAMES[u.provider] || u.provider || '')}</span>
+      ${u.provider ? `<span>الدخول عبر ${esc(PROVIDER_NAMES[u.provider] || u.provider)}</span>` : ''}
     </div>
   </div>
   ${err}${notice}
@@ -1558,7 +1585,7 @@ function accountCard() {
     <button class="account-open" data-act="open-profile" aria-label="الملف الشخصي">
       <span class="avatar" aria-hidden="true">${esc(initialOf(u))}</span>
       <span class="account-info"><strong>${esc(name)}</strong>
-        <small>${ident ? ident + ' · ' : ''}عبر ${PROVIDER_NAMES[u.provider] || esc(u.provider)}</small></span>
+        <small>${[ident, u.provider ? `عبر ${PROVIDER_NAMES[u.provider] || esc(u.provider)}` : ''].filter(Boolean).join(' · ')}</small></span>
       <span class="chev" aria-hidden="true">‹</span>
     </button>
     <button class="icon-signout" data-act="signout" aria-label="تسجيل الخروج" title="تسجيل الخروج">

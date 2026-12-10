@@ -2570,3 +2570,60 @@ body.sheet-open { overflow: hidden; }
 .mf-jamra.on rect { fill: var(--text); }
 .mf-badge { fill: var(--accent); }
 .mf-badge-t { font-size: 12px; font-weight: 700; fill: var(--on-accent); }
+
+/* بطاقات المواسم في شاشة اليوم: رجب، شعبان، رمضان، القضاء (ui/seasons.js) */
+.season { background: var(--cell); border-radius: 20px; padding: 14px 16px; margin: 14px 0; border-inline-start: 3px solid var(--accent); }
+.ss-head { display: flex; align-items: baseline; gap: 8px; margin-bottom: 6px; flex-wrap: wrap; }
+.ss-head b { font-family: var(--font-display); font-size: 17px; color: var(--tint); }
+.ss-head small { font-size: 12px; color: var(--muted); }
+.ss-head .ss-x { margin-inline-start: auto; font-size: 13px; min-height: 32px; padding: 4px 2px; color: var(--muted); }
+.ss-ayah { margin: 6px 0; font-family: var(--font-mushaf); font-size: 18px; line-height: 2.1; }
+.ss-ayah small, .ss-hadith small { font-family: var(--font-ui); font-size: 12px; color: var(--muted); white-space: nowrap; }
+.ss-hadith { margin: 6px 0; font-family: var(--font-dhikr); font-weight: 500; font-size: 15.5px; line-height: 2; }
+.ss-by { font-family: var(--font-ui); font-size: 12.5px; font-weight: 400; color: var(--muted); }
+.ss-note { margin: 6px 0 0; font-size: 13px; line-height: 1.8; color: var(--muted); }
+.ss-note b { color: var(--tint); }
+.ss-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 10px; font-size: 14.5px; line-height: 1.7; }
+.ss-row b { color: var(--tint); }
+.ss-btn { flex: none; border: 0; border-radius: 12px; min-height: 40px; padding: 8px 14px; background: var(--fill); color: var(--tint); font: inherit; font-size: 14px; font-weight: 600; display: inline-flex; align-items: center; gap: 6px; }
+.ss-btn svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2.2; }
+.ss-btn.on { background: var(--accent); color: var(--on-accent); }
+.ss-btn.wide { width: 100%; justify-content: center; margin-top: 10px; background: var(--tint); color: var(--bg, #fff); }
+.ss-qada { margin-top: 12px; padding-top: 10px; border-top: .5px solid var(--sep); }
+.ss-qada .ss-row { margin-top: 0; }
+.ss-qada-ed { display: inline-flex; align-items: center; gap: 2px; background: var(--fill); border-radius: 10px; flex: none; }
+.ss-qada-ed button { border: 0; background: none; color: var(--tint); font-size: 20px; width: 40px; height: 38px; }
+.ss-qada-ed button:disabled { opacity: .3; }
+.ss-qada-ed output { min-width: 24px; text-align: center; font-weight: 700; }
+.ss-bar { height: 8px; border-radius: 99px; background: var(--fill); overflow: hidden; margin: 6px 0 4px; }
+.ss-bar i { display: block; height: 100%; border-radius: inherit; background: var(--accent); }
+.ss-dua { background: var(--fill); border-radius: 14px; padding: 10px 12px; margin: 8px 0; }
+.ss-dua small { font-size: 12px; font-weight: 600; color: var(--tint); }
+.ss-dua p { margin: 4px 0 0; font-family: var(--font-dhikr); font-weight: 600; font-size: 18px; line-height: 2; }
+.ss-more { margin-top: 6px; }
+.ss-more summary { cursor: pointer; font-size: 13.5px; color: var(--tint); font-weight: 500; min-height: 36px; display: flex; align-items: center; }
+.ss-done { display: flex; align-items: center; gap: 8px; margin: 14px 0; padding: 8px 14px; background: var(--cell); border-radius: 16px; font-size: 14px; color: var(--muted); }
+.ss-done svg { width: 16px; height: 16px; fill: none; stroke: var(--accent); stroke-width: 2.4; flex: none; }
+.ss-done .link-btn { margin-inline-start: auto; font-size: 13px; }
+.ss-more summary::after { content: '⌄'; margin-inline-start: 6px; font-size: 14px; line-height: 1; transform: translateY(-3px); }
+.ss-more[open] summary::after { content: '⌃'; transform: translateY(3px); }
+
+/* ---------- التجاوب على الشاشات الضيقة (320px) ----------
+ * عمود مجموعة الإعدادات لا يتمدد أوسع من اللوحة، والتسمية تنكمش وتلتف،
+ * وصفوف الأزرار المقسّمة تنزل لسطر ثانٍ إن لم تتسع، والقوائم المنسدلة تنكمش بدل أن تخرج. */
+.set-group { grid-template-columns: minmax(0, 1fr); }
+.check-row > :first-child, .field-row > :first-child { min-width: 0; }
+.field-row:has(> .seg) { flex-wrap: wrap; row-gap: 8px; }
+.field-row:has(> .seg) > :first-child { flex: 1 1 7.5em; }
+.field-row > .select-sm, .field-row > .city-btn.sm { flex: 0 1 auto; min-width: 0; }
+/* عيار سعر الذهب في الزكاة: هدف لمس أكبر */
+.zk-in select { min-height: 36px; }
+/* شريط التاريخ في «اليوم»: سطر واحد دائماً، والنص ينكمش بدل أن يلتف */
+.date-pill { min-width: 0; flex: 0 1 auto; white-space: nowrap; }
+.date-pill span { overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 360px) { .date-pill { font-size: 14px; padding-inline: 12px; gap: 4px; } }
+.dp-wd { font-style: normal; }
+/* على الشاشات الضيقة: «اليوم · 10 ديسمبر» بلا اسم اليوم (يبقى في وصف الزر لقارئ الشاشة) */
+@media (max-width: 360px) { .dp-wd { display: none; } }
+/* عنوان الشاشة بلا سطر وصف تحته: مسافة قبل أول محتوى (الإذاعات، التقويم الهجري...) */
+#main > .large-title:not(:has(+ .subtitle)) { margin-bottom: 12px; }

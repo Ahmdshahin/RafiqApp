@@ -2,7 +2,8 @@
 # python tests/snapshot_scoring.py out.json  (متصفح معزول: لا شبكة خارجية، والمزامنة والحفظ معطّلان)
 import sys, os, json, functools, http.server, threading, socket
 sys.stdout.reconfigure(encoding='utf-8')
-WEB = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'web')
+# الوسيط الثاني (اختياري): مجلد web آخر، مثل نسخة من HEAD للمقارنة
+WEB = sys.argv[2] if len(sys.argv) > 2 else os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'web')
 OUT = sys.argv[1]
 with socket.socket() as s:
     s.bind(('127.0.0.1', 0)); port = s.getsockname()[1]
@@ -15,15 +16,19 @@ SEED = """() => { const id = 'local-test-user'; localStorage.setItem('rafiq.last
   localStorage.setItem('rafiq.u.' + id, JSON.stringify({ session: { user: { id, email: 't@example.invalid', name: 'تجربة', firstName: 'تجربة' }, at: Date.now() }, settings: { gender: 'male', locationSet: true }, days: {}, pending: {} })); }"""
 COMPUTE = r"""() => {
   Sync.schedule = () => {}; save = () => {};
-  let seed = 12345; const rnd = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+  // مولّد لكل (يوم، بند) على حدة: إضافة بند جديد لا تغيّر قيم البنود الأخرى
+  let seed = 1;
+  const reseed = str => { seed = 2166136261; for (const ch of str) seed = Math.imul(seed ^ ch.charCodeAt(0), 16777619) >>> 0; seed %= 2147483648; };
+  const rnd = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
   const pick = a => a[Math.floor(rnd() * a.length)];
   // أيام ثابتة (لا تعتمد على تاريخ اليوم) — نثبّت «اليوم» على 2026-03-31 ليقع رمضان 1447 داخل المدى
   const FIX = todayKey(); const N = 320; // يشمل رمضان 1447
   const days = {};
   for (let i = 0; i < N; i++) {
-    const k = addDays(FIX, -i); if (rnd() < 0.1) continue;
+    const k = addDays(FIX, -i); reseed(k); if (rnd() < 0.1) continue;
     const v = {};
     for (const it of ITEMS) {
+      reseed(k + '|' + it.id);
       if (rnd() < 0.35) continue;
       switch (it.type) {
         case 'prayer': v[it.id] = pick(['first', 'jamaa', 'alone', 'qada']); break;
@@ -35,6 +40,7 @@ COMPUTE = r"""() => {
       }
     }
     const d = { v };
+    reseed(k + '|mode');
     if (rnd() < 0.12) d.excuse = true;
     if (rnd() < 0.1) d.travel = true;
     days[k] = d;

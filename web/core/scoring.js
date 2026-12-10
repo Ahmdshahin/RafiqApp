@@ -7,6 +7,7 @@
  *     startDate, today,    // مفاتيح أيام YYYY-MM-DD
  *     getDay(k),           // يعيد { v: {...}, excuse?, travel? }
  *     hijriMonth(k),       // رقم الشهر الهجري (9 = رمضان)
+ *     hijri(k),            // { y, m, d } — لبنود العشر الأواخر (l10)
  *     catalog: { DAILY, BY_ID, SECTIONS, PRAYERS },
  *   }
  * تعتمد على core/dates.js (dateOf). لا DOM ولا تخزين.
@@ -18,7 +19,8 @@ const Scoring = (() => {
   // أيام العذر لا تُطبَّق إلا على حسابات الإناث
   const hasExcuse = (ctx, day) => isFemale(ctx) && !!day.excuse;
   const applicable = (ctx, it, day) => !(hasExcuse(ctx, day) && it.ex) && !(day.travel && it.tr);
-  const visibleOn = (ctx, it, k) => (!it.ram || isRamadan(ctx, k)) && isTargeted(ctx, it);
+  // بنود العشر الأواخر (l10) تظهر من اليوم العشرين — انظر Seasons.LAST10_FROM
+  const visibleOn = (ctx, it, k) => (!it.ram || isRamadan(ctx, k)) && (!it.l10 || ctx.hijri(k).d >= 20) && isTargeted(ctx, it);
   // هل يدخل البند في نسبة هذا اليوم؟
   const counts = (ctx, it, k, day) => !it.good && visibleOn(ctx, it, k) && applicable(ctx, it, day);
   const inRange = (ctx, k) => k >= ctx.startDate && k <= ctx.today;
