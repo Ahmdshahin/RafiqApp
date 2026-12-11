@@ -70,7 +70,7 @@ function renderTimes() {
     if (nx) {
       hero = `<div class="pt-hero">
         <small>${nx.tomorrow ? 'الصلاة القادمة — غداً' : 'الصلاة القادمة'}</small>
-        <b>${FARD_NAME[nx.pid]}</b>
+        <b>${nx.pid === 'dhuhr' ? prayerName('dhuhr', nx.tomorrow ? addDays(k, 1) : k) : FARD_NAME[nx.pid]}</b>
         <span class="pt-at">${tm(nx.at)}</span>
         <span class="pt-cd">بعد <span id="ptCountdown" data-at="${nx.at.getTime()}">${countdownText(nx.at - new Date())}</span></span>
       </div>`;
@@ -86,7 +86,7 @@ function renderTimes() {
     const past = isToday && at && at <= now;
     const current = isToday && tl && tl.current === id;
     return `<div class="pt-row${fard ? '' : ' minor'}${past ? ' past' : ''}${current ? ' now' : ''}">
-      <span class="pt-name">${name}${id === 'duha' ? '<small>بدايته</small>' : ''}</span>
+      <span class="pt-name">${id === 'dhuhr' ? prayerName(id, k) : name}${id === 'duha' ? '<small>بدايته</small>' : ''}</span>
       ${current ? '<em class="pt-badge">الآن</em>' : ''}
       <span class="pt-time">${tm(at)}</span></div>`;
   }).join('');

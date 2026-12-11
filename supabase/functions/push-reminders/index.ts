@@ -5,6 +5,7 @@
 //   • بداية الثلث الأخير من الليل (lastThird)
 //   • محاسبة الليل بعد العشاء بساعتين إن لم تُكتب (reflect)
 //   • في أيام العذر (تستمر وحدها حتى تُنهى) لا يُرسل شيء من الثلاثة الأولى
+//   • يوم الجمعة للرجل غير المسافر: «الجمعة» بدل «الظهر»، و«هل صلّيت الجمعة؟» بعد الصلاة لا أثناء الخطبة
 //   • المواسم (seasons): أول رجب وشعبان ورمضان، وليلة الاثنين والخميس والأيام البيض لمن ينوي الصيام
 // تقرأ سجل اليوم من day_records لتعرف ما سُجّل (ولا ترسل محتواه، سوى عدد الصلوات المسجّلة).
 // النصوص مطابقة لما في web/notify.js (التذكيرات والتطبيق مفتوح) — عدّل الاثنين معاً.
@@ -26,6 +27,10 @@ const FALLBACK: Record<string, string> = { Jordan: 'MuslimWorldLeague', Tunisia:
 const MIN = 60_000, WINDOW = 6 * MIN;   // ما حان في آخر ٦ دقائق (الاستدعاء كل ٥)
 // أزرار تسجيل الصلاة من الإشعار (أندرويد والكمبيوتر؛ آيفون يتجاهلها) — قيمها من PRAYER_OPTS في التطبيق
 const LOG_ACTIONS = [{ action: 'jamaa', title: 'صلّيتها في جماعة' }, { action: 'alone', title: 'صلّيتها فرادى' }];
+const JUMUAH_LOG_ACTIONS = [{ action: 'first', title: 'صلّيتها مع الخطبة' }, { action: 'alone', title: 'صلّيتها ظهراً' }];
+const LOG_AFTER_MIN = 25, JUMUAH_LOG_AFTER_MIN = 75;
+// يوم الجمعة يبدأ من JUMUAH_FROM — مطابق لـ Scoring.isJumuah في web/core/scoring.js؛ عدّل الاثنين معاً
+const JUMUAH_FROM = '2026-12-11';
 
 const num = (n: number) => n.toLocaleString('ar-EG');
 // مدة بالعربية: «٤٠ دقيقة»، «ساعتان و٥ دقائق»، «٣ ساعات و٨ دقائق»
@@ -113,25 +118,37 @@ Deno.serve(async () => {
       return excused;
     };
 
+    // الجمعة: نقرأ نوع الحساب والسفر فقط يوم الجمعة وحين يقترب تنبيه صلاة بعد الظهر
+    const inWin = (t: number) => now.getTime() >= t && now.getTime() - t <= WINDOW;
+    let jumuah = false;
+    if (weekday(day) === 5 && day >= JUMUAH_FROM
+      && PRAYERS.slice(1).some(p => [0, LOG_AFTER_MIN, JUMUAH_LOG_AFTER_MIN].some(m => inWin(((pt as any)[p] as Date).getTime() + m * MIN)))) {
+      const { data: st } = await supa.from('user_settings').select('settings').eq('user_id', sub.user_id).maybeSingle();
+      jumuah = !!(st && st.settings && st.settings.gender === 'male') && !(await record()).travel;
+    }
+    const lab = (p: string) => p === 'dhuhr' && jumuah ? 'الجمعة' : LABEL[p];
+
     PRAYERS.forEach((pid, i) => {
       const at = (pt as any)[pid] as Date;
+      const jm = pid === 'dhuhr' && jumuah;
       const end = pid === 'fajr' ? pt.sunrise : pid === 'isha' ? null : (pt as any)[PRAYERS[i + 1]] as Date;
       if (types.prayerTime) due.push({
         id: `time-${pid}`, tag: `prayer-${pid}`, at, card: pid, always: true, excusable: true,
-        title: `${LABEL[pid]} · ${clock(at)}`,
+        title: `${lab(pid)} · ${clock(at)}`,
         body: '',
         // ما سُجّل قبلها اليوم: «الفجر ✓ — هذه الثانية من خمس اليوم.»
         build: r => {
-          const before = PRAYERS.slice(0, i).filter(p => logged(r, p)).map(p => `${LABEL[p]} ✓`).join(' ');
+          if (jm) return `${call}${ya}. أنصت للخطبة، وأكثر من الصلاة على النبي ﷺ.`;
+          const before = PRAYERS.slice(0, i).filter(p => logged(r, p)).map(p => `${lab(p)} ✓`).join(' ');
           return i === 0 ? `${call}${ya}، أول صلوات يومك.` : `${call}${ya}. ${before ? before + ' — ' : ''}هذه ${ORDINAL[i]} من خمس اليوم.`;
         },
       });
-      if (types.prayerLog) {
-        const logAt = new Date(at.getTime() + 25 * MIN);
+      const logAt = new Date(at.getTime() + (jm ? JUMUAH_LOG_AFTER_MIN : LOG_AFTER_MIN) * MIN);
+      if (types.prayerLog && (!end || logAt < end)) {   // لا تذكير بعد خروج الوقت
         due.push({
-          id: `log-${pid}`, tag: `prayer-${pid}`, at: logAt, card: pid, actions: LOG_ACTIONS, excusable: true,
-          title: `هل صلّيت ${LABEL[pid]}؟`,
-          body: end ? `باقٍ على ${pid === 'fajr' ? 'الشروق' : LABEL[PRAYERS[i + 1]]} ${duration(end.getTime() - logAt.getTime())}. اضغط لتسجّلها.` : 'سجّلها بضغطة قبل أن تنام.',
+          id: `log-${pid}`, tag: `prayer-${pid}`, at: logAt, card: pid, actions: jm ? JUMUAH_LOG_ACTIONS : LOG_ACTIONS, excusable: true,
+          title: `هل صلّيت ${lab(pid)}؟`,
+          body: end ? `باقٍ على ${pid === 'fajr' ? 'الشروق' : lab(PRAYERS[i + 1])} ${duration(end.getTime() - logAt.getTime())}. اضغط لتسجّلها.` : 'سجّلها بضغطة قبل أن تنام.',
           needRec: r => !logged(r, pid),
         });
       }

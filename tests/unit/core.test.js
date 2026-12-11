@@ -170,3 +170,29 @@ test('أيام العذر تستمر وحدها حتى تُنهى، وبحد أ�
   assert.equal(Scoring.applicable(f, q, { v: {} }, '2027-03-03'), false);
   assert.equal(Scoring.applicable(f, q, { v: {} }, '2027-03-06'), true);
 });
+
+/* ---------- يوم الجمعة ---------- */
+test('الجمعة: النافلة القبلية خارج النسبة للرجل غير المسافر فقط، ومن تاريخ البدء', () => {
+  const pre = it('dhuhr_pre', 'count', { min: 2, full: 4 });
+  const ghusl = it('fri_ghusl', 'check', { good: true, fri: true, jm: true });
+  const kahf = it('fri_kahf', 'check', { good: true, fri: true });
+  const fri = '2026-12-18', sat = '2026-12-19', oldFri = '2026-12-04';
+  const men = makeCtx(), women = makeCtx({ settings: { gender: 'female' } });
+  const travel = makeCtx({ days: { [fri]: { v: {}, travel: true } } });
+  assert.equal(Scoring.isJumuah(men, fri), true);
+  assert.equal(Scoring.isJumuah(men, sat), false);
+  assert.equal(Scoring.isJumuah(men, oldFri), false);   // قبل JUMUAH_FROM: لا تتغيّر النسب الماضية
+  assert.equal(Scoring.isJumuah(women, fri), false);
+  assert.equal(Scoring.isJumuah(travel, fri), false);
+  assert.equal(Scoring.counts(men, pre, fri, { v: {} }), false);
+  assert.equal(Scoring.counts(men, pre, sat, { v: {} }), true);
+  assert.equal(Scoring.counts(men, pre, oldFri, { v: {} }), true);
+  assert.equal(Scoring.counts(women, pre, fri, { v: {} }), true);
+  assert.equal(Scoring.counts(travel, pre, fri, { v: {}, travel: true }), true);
+  // سنن الجمعة: للجميع يوم الجمعة، والغسل والتبكير لمن تلزمه الجمعة
+  assert.equal(Scoring.visibleOn(women, kahf, fri), true);
+  assert.equal(Scoring.visibleOn(men, kahf, sat), false);
+  assert.equal(Scoring.visibleOn(men, ghusl, fri), true);
+  assert.equal(Scoring.visibleOn(women, ghusl, fri), false);
+  assert.equal(Scoring.visibleOn(travel, ghusl, fri), false);
+});

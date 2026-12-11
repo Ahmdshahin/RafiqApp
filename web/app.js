@@ -40,6 +40,12 @@ const SECTIONS = [
     { id: 'dhuhr_post', name: 'السنة البعدية', type: 'count', min: 2, max: 4, step: 2, ex: 1, tr: 1 },
     { id: 'dhuhr_after', name: 'أذكار بعد الصلاة', type: 'check', after: 1, ex: 1 },
   ]},
+  // سنن الجمعة: تظهر يوم الجمعة فقط ولا تدخل في النسبة؛ «الغسل والتبكير» لمن تلزمه الجمعة (jm) — انظر Scoring.isJumuah
+  { id: 'friday', name: 'سنن الجمعة', good: true, fri: true, items: [
+    { id: 'fri_ghusl', name: 'الغسل والتبكير', type: 'check', jm: 1, sub: 'والإنصات للخطبة' },
+    { id: 'fri_kahf', name: 'سورة الكهف', type: 'check', sub: 'نورٌ ما بين الجمعتين' },
+    { id: 'fri_dua', name: 'دعاء ساعة الإجابة', type: 'check', sub: 'آخر ساعة بعد العصر' },
+  ]},
   { id: 'asr', name: 'العصر', items: [
     { id: 'asr', name: 'صلاة العصر', type: 'prayer', ex: 1 },
     { id: 'asr_after', name: 'أذكار بعد الصلاة', type: 'check', after: 1, ex: 1 },
@@ -88,6 +94,7 @@ for (const sec of SECTIONS) {
     it.good = !!sec.good;
     it.ram = !!sec.ram;
     it.l10 = !!sec.l10;
+    it.fri = !!sec.fri;
     const generic = ['أذكار بعد الصلاة', 'السنة القبلية', 'السنة البعدية'].includes(it.name);
     it.label = generic ? `${it.name} (${sec.name})` : it.name;
     ITEMS.push(it);
@@ -333,6 +340,16 @@ const excusedOut = (it, day, k) => Scoring.excusedOut(scoringCtx(), it, day, k);
 const applicable = (it, day, k) => Scoring.applicable(scoringCtx(), it, day, k);
 const visibleOn = (it, k) => Scoring.visibleOn(scoringCtx(), it, k);
 const counts = (it, k, day) => Scoring.counts(scoringCtx(), it, k, day);
+/* يوم الجمعة (للرجل غير المسافر): تتغيّر الأسماء والخيارات فقط، والبنود المخزّنة كما هي — انظر Scoring.isJumuah */
+const isJumuah = (k, day) => Scoring.isJumuah(scoringCtx(), k, day);
+const PRAYER_NAMES = { fajr: 'الفجر', duha: 'الضحى', dhuhr: 'الظهر', asr: 'العصر', maghrib: 'المغرب', isha: 'العشاء' };
+const prayerName = (pid, k = todayKey()) => pid === 'dhuhr' && isJumuah(k) ? 'الجمعة' : PRAYER_NAMES[pid];
+const JUMUAH_NAMES = { dhuhr: 'صلاة الجمعة', dhuhr_pre: 'نافلة قبل الجمعة', dhuhr_post: 'سنة الجمعة البعدية' };
+const JUMUAH_SUBS = { dhuhr_pre: 'ما تيسّر · لا تدخل في النسبة', dhuhr_post: 'أربع في المسجد، أو ركعتان في البيت' };
+// قيم الخيارات هي نفسها (first/jamaa/alone/qada) فتبقى المؤشرات صحيحة؛ «صلّيتها ظهراً» لمن فاتته الجمعة
+const JUMUAH_OPTS = { first: 'مع الخطبة', jamaa: 'أدركت الصلاة', alone: 'صلّيتها ظهراً', qada: 'قضاء' };
+const itemName = (it, k) => (isJumuah(k) && JUMUAH_NAMES[it.id]) || it.name;
+const secName = (sec, k) => sec.id === 'dhuhr' && isJumuah(k) ? 'الجمعة' : sec.name;
 const isDone = (it, v) => Scoring.isDone(scoringCtx(), it, v);
 const dayProgress = k => Scoring.dayProgress(scoringCtx(), k);
 const inRange = k => Scoring.inRange(scoringCtx(), k);
@@ -827,11 +844,11 @@ function renderToday() {
     if (!items.length) return '';
     let head;
     if (sec.good) {
-      head = `<h2>${sec.name}<span class="hint">لا تدخل في النسبة</span></h2>`;
+      head = `<h2>${secName(sec, k)}<span class="hint">لا تدخل في النسبة</span></h2>`;
     } else {
       const c = items.filter(it => counts(it, k, day));
       const d = c.filter(it => isDone(it, day.v[it.id])).length;
-      head = `<h2>${sec.name}</h2><span>${c.length ? `${d} / ${c.length}` : ''}</span>`;
+      head = `<h2>${secName(sec, k)}</h2><span>${c.length ? `${d} / ${c.length}` : ''}</span>`;
     }
     return `<section class="section"><div class="section-head">${head}</div>
       <div class="cards">${items.map(it => cardHTML(it, day, k)).join('')}</div></section>`;
@@ -852,7 +869,7 @@ function renderToday() {
   else cheer = 'أتممت يومك — تقبّل الله منك.';
 
   // الصلوات الخمس في نظرة واحدة
-  const PRAYER_SHORT = { fajr: 'الفجر', duha: 'الضحى', dhuhr: 'الظهر', asr: 'العصر', maghrib: 'المغرب', isha: 'العشاء' };
+  const PRAYER_SHORT = { ...PRAYER_NAMES, dhuhr: prayerName('dhuhr', k) };
   const excused = ex.on;
   const prayed = PRAYERS.filter(pid => day.v[pid]).length;
   // خط الصلوات: المنقضية بلون، والتي عليها الدور مميّزة، والقادمة باهتة — والمسجّلة ذهبية
@@ -1045,27 +1062,32 @@ document.addEventListener('input', e => {
 function cardHTML(it, day, k = cur) {
   const v = day.v[it.id];
   const app = applicable(it, day, k);
-  const done = isDone(it, v);
+  const jm = isJumuah(k, day);
+  // نافلة قبل الجمعة «ما تيسّر»: ركعتان تكفي لتمامها
+  const done = jm && it.id === 'dhuhr_pre' ? (v || 0) >= it.min : isDone(it, v);
   const cls = `card${done ? ' done' : ''}${!app ? ' muted' : ''}`;
   const off = !app ? `<span class="sub">${excusedOut(it, day, k) ? 'خارج النسبة (عذر)' : 'خارج النسبة (سفر)'}</span>` : '';
+  const name = itemName(it, k);
+  const sub = (jm && JUMUAH_SUBS[it.id]) || it.sub;
+  const subHTML = sub ? `<span class="sub">${sub}</span>` : '';
 
   switch (it.type) {
     case 'check':
       return `<button class="${cls}" id="card-${it.id}" data-act="check" data-id="${it.id}" aria-pressed="${done}">
-        <span class="name">${it.name}${off || srcSub(it, v)}</span><span class="tick">${TICK}</span></button>`;
+        <span class="name">${name}${off || srcSub(it, v) || subHTML}</span><span class="tick">${TICK}</span></button>`;
 
     case 'prayer':
-      return `<div class="${cls} prayer" id="card-${it.id}"><span class="name">${it.name}${off}</span>
-        <div class="seg" role="group" aria-label="${it.name}">
-          ${PRAYER_OPTS.map(([val, lab]) => `<button class="${val}" data-act="prayer" data-id="${it.id}" data-val="${val}" aria-pressed="${v === val}">${lab}</button>`).join('')}
+      return `<div class="${cls} prayer" id="card-${it.id}"><span class="name">${name}${off}</span>
+        <div class="seg" role="group" aria-label="${name}">
+          ${PRAYER_OPTS.map(([val, lab]) => `<button class="${val}" data-act="prayer" data-id="${it.id}" data-val="${val}" aria-pressed="${v === val}">${jm && it.id === 'dhuhr' ? JUMUAH_OPTS[val] : lab}</button>`).join('')}
         </div></div>`;
 
     case 'count': {
       const n = v || 0;
       const need = it.full || it.min;
       const minTxt = need === 1 ? 'ركعة' : need === 2 ? 'ركعتين' : need === 4 ? 'أربع ركعات' : `${need} ركعات`;
-      const sub = off || `<span class="sub">مكتمل من ${minTxt}</span>`;
-      return `<div class="${cls}" id="card-${it.id}"><span class="name">${it.name}${sub}</span>${stepper(it, n, 'ركعات')}</div>`;
+      const note = off || subHTML || `<span class="sub">مكتمل من ${minTxt}</span>`;
+      return `<div class="${cls}" id="card-${it.id}"><span class="name">${name}${note}</span>${stepper(it, n, 'ركعات')}</div>`;
     }
 
     case 'pages': {

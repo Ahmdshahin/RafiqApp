@@ -105,7 +105,7 @@ function trackDay(cat) {
   return pt && new Date() < pt.fajr ? addDays(k, -1) : k;
 }
 const AFTER_IDS = { fajr: 'fajr_after', dhuhr: 'dhuhr_after', asr: 'asr_after', maghrib: 'maghrib_after', isha: 'isha_after' };
-const PRAYER_NAME = { fajr: 'الفجر', dhuhr: 'الظهر', asr: 'العصر', maghrib: 'المغرب', isha: 'العشاء' };
+// أسماء الصلوات من app.js (prayerName): يوم الجمعة «الجمعة» بدل «الظهر»
 // هل يمكن تسجيل البند؟ (مستهدف، ومطبَّق اليوم، ولم يُسجَّل)
 function trackable(itemId, k) {
   const it = BY_ID[itemId];
@@ -141,7 +141,7 @@ function dkAutoLog(cat) {
   setVal(k, id, 1);
   noteSrc(k, id, 'تلقائياً', FMT_TIME.format(new Date()));
   dkAuto[cat.id] = { k, id };
-  toastAction(cat.track === 'after' ? `سُجّلت أذكار بعد ${PRAYER_NAME[afterPid(id)]} — تقبّل الله منك` : 'سُجّلت في جدول اليوم — تقبّل الله منك', 'تراجع', () => {
+  toastAction(cat.track === 'after' ? `سُجّلت أذكار بعد ${prayerName(afterPid(id))} — تقبّل الله منك` : 'سُجّلت في جدول اليوم — تقبّل الله منك', 'تراجع', () => {
     const r = dkAuto[cat.id];
     if (!r) return;
     setVal(r.k, r.id, null); noteSrc(r.k, r.id, null); r.undone = true;
@@ -156,8 +156,8 @@ function dkAutoStamp(cat) {
     <span class="dk-stamp">✓ سُجّلت في جدول اليوم</span></div>`;
   const alts = PRAYERS.filter(p => AFTER_IDS[p] !== r.id && trackable(AFTER_IDS[p], r.k));
   return `<div class="dk-finish"><b>تقبّل الله منك</b><span>أتممت أذكار بعد الصلاة.</span>
-    <span class="dk-stamp">✓ سُجّلت لصلاة ${PRAYER_NAME[afterPid(r.id)]}</span>
-    ${alts.length ? `<div class="dk-alt"><small>ليست ${PRAYER_NAME[afterPid(r.id)]}؟</small>${alts.map(p => `<button class="btn-soft" data-adhkar-move="${AFTER_IDS[p]}">${PRAYER_NAME[p]}</button>`).join('')}</div>` : ''}</div>`;
+    <span class="dk-stamp">✓ سُجّلت لصلاة ${prayerName(afterPid(r.id))}</span>
+    ${alts.length ? `<div class="dk-alt"><small>ليست ${prayerName(afterPid(r.id))}؟</small>${alts.map(p => `<button class="btn-soft" data-adhkar-move="${AFTER_IDS[p]}">${prayerName(p)}</button>`).join('')}</div>` : ''}</div>`;
 }
 
 /* ---------- الحالة ---------- */
@@ -360,7 +360,7 @@ function finishHTML(cat, complete) {
     const opts = PRAYERS.filter(pid => trackable(AFTER_IDS[pid], k));
     if (!opts.length) return `<div class="dk-finish"><b>تقبّل الله منك</b><span>أتممت أذكار بعد الصلاة.</span></div>`;
     return `<div class="dk-finish"><b>تقبّل الله منك</b><span>بعد أي صلاة كانت؟ نسجّلها في جدول اليوم:</span>
-      <div class="dk-prayers">${opts.map(pid => `<button class="${pid === sug ? 'primary' : 'btn-soft'}" data-adhkar-track="${AFTER_IDS[pid]}">${PRAYER_NAME[pid]}</button>`).join('')}</div></div>`;
+      <div class="dk-prayers">${opts.map(pid => `<button class="${pid === sug ? 'primary' : 'btn-soft'}" data-adhkar-track="${AFTER_IDS[pid]}">${prayerName(pid)}</button>`).join('')}</div></div>`;
   }
   const k = trackDay(cat);
   if (!trackable(cat.track, k)) return `<div class="dk-finish"><b>ما شاء الله، أتممت ${cat.title}</b><span>تقبّل الله منك.</span></div>`;
@@ -455,7 +455,7 @@ document.addEventListener('click', e => {
       setVal(r.k, r.id, null); noteSrc(r.k, r.id, null);
       r.id = move.dataset.adhkarMove;
       setVal(r.k, r.id, 1); noteSrc(r.k, r.id, 'تلقائياً', FMT_TIME.format(new Date()));
-      toast(`نُقلت إلى أذكار بعد ${PRAYER_NAME[afterPid(r.id)]}`);
+      toast(`نُقلت إلى أذكار بعد ${prayerName(afterPid(r.id))}`);
     }
     updateCatProgress(cat);
     return;

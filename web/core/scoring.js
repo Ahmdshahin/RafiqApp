@@ -47,14 +47,24 @@ const Scoring = (() => {
   }
   // مع k تُحسب الحال الفعلية (بالوراثة)؛ بدونه علامة اليوم وحدها
   const hasExcuse = (ctx, day, k) => isFemale(ctx) && (k ? excuseInfo(ctx, k).on : !!day.excuse);
-  // الورد القرآني يخرج في أيام العذر فقط إن اختارت ذلك من الإعدادات
-  const excusedItem = (ctx, it) => !!it.ex || (it.id === 'quran' && ctx.settings.excuseQuran === true);
+  // الورد القرآني (وسورة الكهف يوم الجمعة) يخرج في أيام العذر فقط إن اختارت ذلك من الإعدادات
+  const excusedItem = (ctx, it) => !!it.ex || ((it.id === 'quran' || it.id === 'fri_kahf') && ctx.settings.excuseQuran === true);
   const excusedOut = (ctx, it, day, k) => excusedItem(ctx, it) && hasExcuse(ctx, day, k);
   const applicable = (ctx, it, day, k) => !excusedOut(ctx, it, day, k) && !(day.travel && it.tr);
+  /* يوم الجمعة: للرجل غير المسافر يصير «الظهر» «الجمعة» — تتغيّر الأسماء فقط والبنود المخزّنة كما هي (dhuhr…)،
+   * والسنة القبلية تصير «نافلة قبل الجمعة» خارج النسبة. يبدأ من JUMUAH_FROM حتى لا تتغيّر نسب الجمع الماضية.
+   * سنن الجمعة (fri) تظهر للجميع يوم الجمعة، و«الغسل والتبكير» (jm) لمن تلزمه الجمعة فقط.
+   * مطابق لدالة الإشعارات في supabase/functions/push-reminders — عدّل الاثنين معاً */
+  const JUMUAH_FROM = '2026-12-11';
+  const JUMUAH_OUT = ['dhuhr_pre'];
+  const isFriday = k => k >= JUMUAH_FROM && dateOf(k).getDay() === 5;
+  const isJumuah = (ctx, k, day) => ctx.settings.gender === 'male' && isFriday(k) && !(day || ctx.getDay(k) || {}).travel;
   // بنود العشر الأواخر (l10) تظهر من اليوم العشرين — انظر Seasons.LAST10_FROM
-  const visibleOn = (ctx, it, k) => (!it.ram || isRamadan(ctx, k)) && (!it.l10 || ctx.hijri(k).d >= 20) && isTargeted(ctx, it);
+  const visibleOn = (ctx, it, k) => (!it.ram || isRamadan(ctx, k)) && (!it.l10 || ctx.hijri(k).d >= 20)
+    && (!it.fri || isFriday(k)) && (!it.jm || isJumuah(ctx, k)) && isTargeted(ctx, it);
   // هل يدخل البند في نسبة هذا اليوم؟
-  const counts = (ctx, it, k, day) => !it.good && visibleOn(ctx, it, k) && applicable(ctx, it, day, k);
+  const counts = (ctx, it, k, day) => !it.good && visibleOn(ctx, it, k) && applicable(ctx, it, day, k)
+    && !(JUMUAH_OUT.includes(it.id) && isJumuah(ctx, k, day));
   const inRange = (ctx, k) => k >= ctx.startDate && k <= ctx.today;
   // أيام الفترة المسجَّلة فعلاً في الحساب (بعد تاريخ البداية وحتى اليوم)
   const activeKeys = (ctx, keys) => keys.filter(k => inRange(ctx, k));
@@ -185,7 +195,7 @@ const Scoring = (() => {
   }
 
   return {
-    isFemale, isTargeted, isRamadan, hasExcuse, excuseInfo, excusedOut, applicable, EXCUSE_MAX, visibleOn, counts, inRange, activeKeys,
+    isFemale, isTargeted, isRamadan, isFriday, isJumuah, JUMUAH_OUT, hasExcuse, excuseInfo, excusedOut, applicable, EXCUSE_MAX, visibleOn, counts, inRange, activeKeys,
     isDone, dayProgress, itemRate, overallRate, prayerStats, sumTimes, quranStats, loggedDays,
     sectionRates, weekdayRates,
   };

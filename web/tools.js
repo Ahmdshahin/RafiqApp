@@ -150,8 +150,8 @@ const COMPASS_NAMES = ['الشمال', 'الشمال الشرقي', 'الشرق'
 
 // الصلاة القادمة ووقتها
 function nextPrayerInfo() {
-  const names = { fajr: 'الفجر', duha: 'الضحى', dhuhr: 'الظهر', asr: 'العصر', maghrib: 'المغرب', isha: 'العشاء' };
   const k = todayKey(), tl = prayerTimeline(k);
+  const names = { ...PRAYER_NAMES, dhuhr: prayerName('dhuhr', k) };
   const nx = (tl.rail || PRAYERS).find(pid => pid !== 'duha' && (tl.state[pid] === 'up' || tl.state[pid] === 'next'));
   if (nx && tl.times[nx]) return { name: names[nx], time: FMT_TIME ? FMT_TIME.format(tl.times[nx]) : '' };
   const tm = prayerTimesFor(addDays(k, 1));

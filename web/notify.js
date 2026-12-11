@@ -37,13 +37,17 @@ const NOTIFY_TYPES = [
   ['seasons', 'المواسم والصيام', 'أول رجب وشعبان ورمضان، وليلة الاثنين والخميس والأيام البيض', 'push'],
   ['missed', 'يوم لم يُسجَّل', 'رسالة واحدة لطيفة صباح اليوم التالي'],
 ];
-const PRAYER_LABEL = { fajr: 'الفجر', dhuhr: 'الظهر', asr: 'العصر', maghrib: 'المغرب', isha: 'العشاء' };
+// اسم الصلاة في يوم k: يوم الجمعة «الجمعة» بدل «الظهر» لمن تلزمه (prayerName في app.js)
+const prayerLabel = (pid, k) => prayerName(pid, k);
 
 /* ---------- نصوص التذكيرات (مطابقة لدالة الخادم supabase/functions/push-reminders — عدّل الاثنين معاً) ---------- */
 const PRAYER_ORDINAL = ['الأولى', 'الثانية', 'الثالثة', 'الرابعة', 'الخامسة'];
 const PRAYER_CALLS = ['حيّ على الصلاة', 'حيّ على الفلاح', 'الصلاة نور'];   // تتبدّل بين الأيام
 // أزرار تسجيل الصلاة من الإشعار (أندرويد والكمبيوتر؛ آيفون يتجاهلها) — قيمها من PRAYER_OPTS
 const LOG_ACTIONS = [{ action: 'jamaa', title: 'صلّيتها في جماعة' }, { action: 'alone', title: 'صلّيتها فرادى' }];
+// الجمعة: «هل صلّيت الجمعة؟» بعد الصلاة لا أثناء الخطبة، وأزرارها بقيم PRAYER_OPTS نفسها
+const JUMUAH_LOG_ACTIONS = [{ action: 'first', title: 'صلّيتها مع الخطبة' }, { action: 'alone', title: 'صلّيتها ظهراً' }];
+const LOG_AFTER_MIN = 25, JUMUAH_LOG_AFTER_MIN = 75;
 const numAr = n => Number(n).toLocaleString('ar-EG');
 function durationAr(ms) {
   const total = Math.max(1, Math.round(ms / MIN)), h = Math.floor(total / 60), m = total % 60;
@@ -57,14 +61,15 @@ const prayerCall = k => PRAYER_CALLS[Math.floor(Date.UTC(...k.split('-').map((x,
 function prayerTimeBody(pid, day, ya, k) {
   const i = PRAYERS.indexOf(pid), call = prayerCall(k);
   if (i === 0) return `${call}${ya}، أول صلوات يومك.`;
-  const before = PRAYERS.slice(0, i).filter(p => day.v[p]).map(p => `${PRAYER_LABEL[p]} ✓`).join(' ');
+  if (pid === 'dhuhr' && isJumuah(k, day)) return `${call}${ya}. أنصت للخطبة، وأكثر من الصلاة على النبي ﷺ.`;
+  const before = PRAYERS.slice(0, i).filter(p => day.v[p]).map(p => `${prayerLabel(p, k)} ✓`).join(' ');
   return `${call}${ya}. ${before ? before + ' — ' : ''}هذه ${PRAYER_ORDINAL[i]} من خمس اليوم.`;
 }
-function prayerLogBody(pid, now, pt) {
+function prayerLogBody(pid, now, pt, k) {
   const i = PRAYERS.indexOf(pid);
   if (pid === 'isha') return 'سجّلها بضغطة قبل أن تنام.';
   const end = pid === 'fajr' ? pt.sunrise : pt[PRAYERS[i + 1]];
-  return `باقٍ على ${pid === 'fajr' ? 'الشروق' : PRAYER_LABEL[PRAYERS[i + 1]]} ${durationAr(end - now)}. اضغط لتسجّلها.`;
+  return `باقٍ على ${pid === 'fajr' ? 'الشروق' : prayerLabel(PRAYERS[i + 1], k)} ${durationAr(end - now)}. اضغط لتسجّلها.`;
 }
 function reflectBody(day, ya) {
   const n = PRAYERS.filter(p => day.v[p]).length;
@@ -140,11 +145,12 @@ function dueReminders(now, log, pt, synced) {
     const next = PRAYERS[i + 1] ? pt[PRAYERS[i + 1]] : t(at.getTime() + 4 * 60 * MIN);
     const end = pid === 'fajr' ? pt.sunrise : next;
     // صلاة واحدة = إشعار واحد: «هل صلّيت؟» يحلّ محل «دخول الوقت» (نفس الوسم)
+    const jm = pid === 'dhuhr' && isJumuah(k, day);
     add('prayerTime', `time-${pid}`, at, t(at.getTime() + 20 * MIN),
-      `${PRAYER_LABEL[pid]} · ${clockAr(at)}`, prayerTimeBody(pid, day, ya, k), { card: pid, tag: `prayer-${pid}` });
+      `${prayerLabel(pid, k)} · ${clockAr(at)}`, prayerTimeBody(pid, day, ya, k), { card: pid, tag: `prayer-${pid}` });
     if (synced && !day.v[pid]) {
-      add('prayerLog', `log-${pid}`, t(at.getTime() + 25 * MIN), end,
-        `هل صلّيت ${PRAYER_LABEL[pid]}؟`, prayerLogBody(pid, now, pt), { card: pid, action: 'سجّل', tag: `prayer-${pid}`, actions: LOG_ACTIONS });
+      add('prayerLog', `log-${pid}`, t(at.getTime() + (jm ? JUMUAH_LOG_AFTER_MIN : LOG_AFTER_MIN) * MIN), end,
+        `هل صلّيت ${prayerLabel(pid, k)}؟`, prayerLogBody(pid, now, pt, k), { card: pid, action: 'سجّل', tag: `prayer-${pid}`, actions: jm ? JUMUAH_LOG_ACTIONS : LOG_ACTIONS });
     }
   });
 
@@ -264,7 +270,8 @@ function openFromNotice(data) {
     const k = data.day || todayKey();
     if (!getDay(k).v[data.card]) {
       setVal(k, data.card, data.log);
-      toast(`سُجّلت ${PRAYER_LABEL[data.card]} (${PRAYER_OPTS.find(o => o[0] === data.log)[1]}) ✓`);
+      const jm = data.card === 'dhuhr' && isJumuah(k);
+      toast(`سُجّلت ${prayerLabel(data.card, k)} (${jm ? JUMUAH_OPTS[data.log] : PRAYER_OPTS.find(o => o[0] === data.log)[1]}) ✓`);
     }
   }
   view = 'today';

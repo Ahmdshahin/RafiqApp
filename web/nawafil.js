@@ -23,7 +23,8 @@ const NF_TRACK = {
 // بنود اليوم الظاهرة في جدولك لهذه النافلة، مع حالتها
 function nfToday(id) {
   const k = todayKey(), day = getDay(k);
-  return (NF_TRACK[id] || []).map(i => BY_ID[i]).filter(it => it && visibleOn(it, k) && applicable(it, day, k))
+  // يوم الجمعة ليس قبلها سنة راتبة (نافلة قبل الجمعة خارج النسبة)
+  return (NF_TRACK[id] || []).map(i => BY_ID[i]).filter(it => it && visibleOn(it, k) && applicable(it, day, k) && counts(it, k, day))
     .map(it => ({ it, done: isDone(it, day.v[it.id]) }));
 }
 const nfDoneToday = id => { const t = nfToday(id); return t.length > 0 && t.every(x => x.done); };
@@ -76,7 +77,7 @@ function nfTodayHTML(id) {
   return `<div class="nf-today${all ? ' all' : ''}">
     <div class="nf-today-head"><b>${all ? '✓ أدّيتها اليوم — تقبّل الله' : 'في جدول اليوم'}</b><small>اضغط لتسجيلها في شاشة اليوم</small></div>
     ${rows.map(({ it, done }) => `<button class="nf-today-row${done ? ' done' : ''}" data-nf-track="${it.id}">
-      <span class="nf-dot" aria-hidden="true">${done ? '✓' : ''}</span><span>${esc(it.name)}${it.id.endsWith('_pre') || it.id.endsWith('_post') ? ` <small>(${esc(SECTIONS.find(s => s.items.includes(it)).name)})</small>` : ''}</span>
+      <span class="nf-dot" aria-hidden="true">${done ? '✓' : ''}</span><span>${esc(itemName(it, todayKey()))}${(it.id.endsWith('_pre') || it.id.endsWith('_post')) && itemName(it, todayKey()) === it.name ? ` <small>(${esc(secName(SECTIONS.find(s => s.items.includes(it)), todayKey()))})</small>` : ''}</span>
       <small>${done ? 'أُدّيت' : 'لم تُسجّل'}</small><span class="tl-chev" aria-hidden="true">‹</span></button>`).join('')}
   </div>`;
 }
