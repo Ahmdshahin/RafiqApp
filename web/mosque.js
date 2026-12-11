@@ -39,15 +39,23 @@ function mosqueQuery(lat, lng, r) {
   return `[out:json][timeout:25];(nwr["amenity"="place_of_worship"]["religion"="muslim"]${a};nwr["building"="mosque"]${a};);out center tags 120;`;
 }
 // جولتان على الخوادم: الخادم المشغول يرد سريعاً بـ502/504 فنجرّب غيره ثم نعيد بعد مهلة قصيرة.
-// خادم يرفض لكثرة الطلبات (429) لا نعيد إليه (احتراماً لسياسة الاستخدام).
+// خادم يرفض لكثرة الطلبات (429) لا نعيد إليه في هذا الطلب، وخادم يحظرنا (403 أو خطأ في JSON)
+// نتركه طوال فتح التطبيق (احتراماً لسياسة الاستخدام).
+// بعض الخوادم ترد 200 ومعها خطأ (حظر في JSON، أو صفحة HTML لقاعدة بيانات معطلة):
+// لا نعدّ الرد ناجحاً إلا إن كان JSON فيه قائمة elements وبلا خطأ، وإلا جربنا الخادم التالي.
+const overpassSkip = new Set();   // في الذاكرة فقط: خوادم حظرتنا أثناء فتح التطبيق
+let overpassFirst = 0;            // آخر خادم نجح نبدأ به في الطلب التالي
 async function fetchOverpass(q) {
   let lastErr = null;
-  const refused = new Set();
+  const n = OVERPASS_ENDPOINTS.length, refused = new Set();
+  if (OVERPASS_ENDPOINTS.every(ep => overpassSkip.has(ep))) overpassSkip.clear();   // لا نترك زر «حاول مرة أخرى» بلا أثر
   for (let pass = 0; pass < 2; pass++) {
     if (pass) await new Promise(r => setTimeout(r, 2500));
-    for (const ep of OVERPASS_ENDPOINTS) {
-      if (refused.has(ep)) continue;
-      const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 20000);
+    for (let k = 0; k < n; k++) {
+      const i = (overpassFirst + k) % n, ep = OVERPASS_ENDPOINTS[i];
+      if (overpassSkip.has(ep) || refused.has(ep)) continue;
+      // خادم لا يرد خلال 12 ثانية (مزدحم) لا نعيد إليه في هذا الطلب، حتى لا يطول الانتظار قبل البديل
+      const ctl = new AbortController(), timer = setTimeout(() => { refused.add(ep); ctl.abort(); }, 12000);
       try {
         const res = await fetch(ep, {
           method: 'POST', signal: ctl.signal,
@@ -55,8 +63,15 @@ async function fetchOverpass(q) {
           body: 'data=' + encodeURIComponent(q),
         });
         if (res.status === 429) { refused.add(ep); throw new Error('http 429'); }
+        if (res.status === 403) { overpassSkip.add(ep); throw new Error('http 403'); }
         if (!res.ok) throw new Error('http ' + res.status);
-        return await res.json();
+        let data;
+        try { data = await res.json(); } catch (e) { throw new Error('not json'); }
+        if (data && data.error) { overpassSkip.add(ep); throw new Error('refused: ' + data.error); }
+        if (!data || !Array.isArray(data.elements)) throw new Error('no elements');
+        if (/runtime error/i.test(data.remark || '') && !data.elements.length) throw new Error('remark: ' + data.remark);
+        overpassFirst = i;
+        return data;
       } catch (e) { lastErr = e; }
       finally { clearTimeout(timer); }
     }
@@ -121,26 +136,59 @@ function parseMosques(data, lat, lng) {
 async function findMosques(lat, lng) {
   let list = [], radius = 0;
   for (const r of MOSQUE_RADII) {
-    radius = r;
-    list = parseMosques(await fetchOverpass(mosqueQuery(lat, lng, r)), lat, lng);
+    let found;
+    try { found = parseMosques(await fetchOverpass(mosqueQuery(lat, lng, r)), lat, lng); }
+    catch (e) {
+      if (list.length) break;                      // فشل التوسيع: نعرض ما وجدناه في النطاق الأصغر
+      return findMosquesNominatim(lat, lng, e);    // كل خوادم Overpass معطلة: البديل الأخير
+    }
+    radius = r; list = found;
     if (list.length >= 5) break;
   }
   return { list, radius };
+}
+
+// بديل أخير حين تتعطل كل خوادم Overpass: بحث Nominatim (من OpenStreetMap أيضاً).
+// نتائجه أقل (حتى 40 مرتبة بالأهمية لا بالقرب)، فنعلّمها «جزئية» ولا نحفظها في الذاكرة حتى نجرب Overpass في المرة التالية.
+// طلبان على الأكثر بينهما ثانية (سياسة استخدام Nominatim)، ونُبقي المساجد فقط (لا الشوارع ولا دور العبادة الأخرى).
+async function nominatimMosques(lat, lng, r) {
+  const dLat = r / 111320, dLng = r / (111320 * Math.cos(lat * Math.PI / 180));
+  const vb = [lng - dLng, lat + dLat, lng + dLng, lat - dLat].map(v => v.toFixed(5)).join(',');
+  const res = await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&q=mosque&limit=40&bounded=1&extratags=1&accept-language=ar&viewbox=${vb}`);
+  if (!res.ok) throw new Error('nominatim ' + res.status);
+  const arr = await res.json();
+  if (!Array.isArray(arr)) throw new Error('nominatim');
+  return arr.filter(e => (e.category === 'amenity' && e.type === 'place_of_worship' && (e.extratags || {}).religion === 'muslim')
+      || (e.category === 'building' && e.type === 'mosque'))
+    .map(e => ({ type: e.osm_type, id: e.osm_id, lat: +e.lat, lon: +e.lon, tags: { ...(e.extratags || {}), name: e.name || '' } }));
+}
+async function findMosquesNominatim(lat, lng, overpassErr) {
+  const els = [];
+  let radius = 0, list = [];
+  for (const r of MOSQUE_RADII.slice(0, 2)) {
+    if (radius) await new Promise(res => setTimeout(res, 1100));
+    try { els.push(...await nominatimMosques(lat, lng, r)); } catch (e) { break; }
+    radius = r;
+    list = parseMosques({ elements: els }, lat, lng).filter(m => m.d <= r);
+    if (list.length >= 5) break;
+  }
+  if (!list.length) throw overpassErr;   // لا نقول «لا مساجد» من مصدر جزئي: نعرض الخطأ وزر إعادة المحاولة
+  return { list, radius, partial: true };
 }
 
 function ensureMosques(force) {
   const loc = userLocation(), key = mosqueKey(loc);
   if (!force && mosqueState.key === key && mosqueState.status !== 'idle') return;
   if (!force && mosqueMem[key]) {
-    Object.assign(mosqueState, { status: mosqueMem[key].list.length ? 'ready' : 'empty', key, ...mosqueMem[key], selected: null });
+    Object.assign(mosqueState, { status: mosqueMem[key].list.length ? 'ready' : 'empty', key, ...mosqueMem[key], selected: null, partial: false });
     return;
   }
   const req = ++mosqueState.reqId;
-  Object.assign(mosqueState, { status: 'loading', key, list: [], selected: null });
+  Object.assign(mosqueState, { status: 'loading', key, list: [], selected: null, partial: false });
   findMosques(loc.lat, loc.lng).then(res => {
     if (req !== mosqueState.reqId) return;
-    mosqueMem[key] = res;
-    Object.assign(mosqueState, { status: res.list.length ? 'ready' : 'empty', ...res });
+    if (!res.partial) mosqueMem[key] = res;
+    Object.assign(mosqueState, { status: res.list.length ? 'ready' : 'empty', partial: false, ...res });
   }).catch(() => {
     if (req !== mosqueState.reqId) return;
     mosqueState.status = 'error';
@@ -281,8 +329,10 @@ function renderMosque() {
   </div>
 
   ${st === 'ready' ? '<h2 class="dk-sec">الأقرب إليك</h2>' : ''}
+  ${st === 'ready' && mosqueState.partial ? `<div class="m-msg m-partial"><p>خدمة المساجد الرئيسية مشغولة الآن، فهذه نتائج من بحث بديل وقد تنقصها مساجد قريبة.</p>
+      <button class="btn-ghost m-retry" data-mosque-retry>حاول مرة أخرى</button></div>` : ''}
   ${listHTML}
-  <p class="q-map-src">بيانات المساجد والخريطة من OpenStreetMap (رخصة ODbL)، وقد لا تكون كل المساجد مسجّلة أو لها اسم — ويمكن لأي أحد إضافة اسم المسجد على <a href="https://www.openstreetmap.org" target="_blank" rel="noopener">openstreetmap.org</a> لينتفع غيره. للبحث تُرسَل إحداثيات موقعك إلى خدمة Overpass التابعة لـOpenStreetMap، وعند اختيار مسجد بلا اسم نسأل خدمة Nominatim عن أقرب شارع إليه، ولا يُحفظ شيء على جهازك.</p>`;
+  <p class="q-map-src">بيانات المساجد والخريطة من OpenStreetMap (رخصة ODbL)، وقد لا تكون كل المساجد مسجّلة أو لها اسم — ويمكن لأي أحد إضافة اسم المسجد على <a href="https://www.openstreetmap.org" target="_blank" rel="noopener">openstreetmap.org</a> لينتفع غيره. للبحث تُرسَل إحداثيات موقعك إلى خدمة Overpass التابعة لـOpenStreetMap (وإن تعطلت فإلى خدمة Nominatim التابعة لها أيضاً)، وعند اختيار مسجد بلا اسم نسأل Nominatim عن أقرب شارع إليه، ولا يُحفظ شيء على جهازك.</p>`;
 }
 
 document.addEventListener('click', e => {
