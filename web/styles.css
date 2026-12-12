@@ -2724,3 +2724,4 @@ body.sheet-open { overflow: hidden; }
 .sh-acts .btn-soft { background: var(--fill); color: var(--text); }
 .du-share { display: inline-flex; align-items: center; gap: 5px; font-size: 13px; }
 .du-share svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.wn-dua { margin: 10px 4px 0; font-size: 13.5px; line-height: 1.8; color: var(--muted); text-align: center; }

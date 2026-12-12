@@ -65,6 +65,20 @@ function renderChanges() {
 }
 
 /* ---------- عن رفيق ---------- */
+// عن المطور: وسائل التواصل تظهر فقط إن كانت مكتوبة هنا
+const DEV = {
+  name: 'أحمد شاهين',
+  facebook: 'https://www.facebook.com/profile.php?id=61597318986966',
+  email: 'ahmd.shahinn@gmail.com',
+  whatsapp: '201000478762',   // بالصيغة الدولية بلا + ولا مسافات
+  links() {
+    const out = [];
+    if (this.facebook) out.push({ label: 'صفحة رفيق على فيسبوك', hint: 'آخر الأخبار، وراسلنا من هناك', href: this.facebook });
+    if (this.email) out.push({ label: 'البريد الإلكتروني', hint: this.email, href: `mailto:${this.email}?subject=${encodeURIComponent('رفيق')}` });
+    if (this.whatsapp) out.push({ label: 'واتساب', hint: 'لاقتراح أو للإبلاغ عن مشكلة', href: `https://wa.me/${this.whatsapp}` });
+    return out;
+  },
+};
 function renderAboutApp() {
   const cur = CHANGELOG[0];
   return `<button class="circle-btn wn-back" data-wn="back" aria-label="رجوع">›</button>
@@ -80,6 +94,13 @@ function renderAboutApp() {
       <div class="wn-row static"><span class="wn-tx">الأحاديث والأذكار<small>من كتب السنة، وكل نص بمصدره</small></span></div>
       <div class="wn-row static"><span class="wn-tx">المواقيت والتقويم<small>حساب على جهازك، وAladhan، وتقويم أم القرى</small></span></div>
     </div>
+  </div>
+  <div class="panel"><h3>عن المطور</h3>
+    <div class="set-group wn-links">
+      <div class="wn-row static"><span class="wn-tx">${esc(DEV.name)}<small>صمّم رفيق وطوّره</small></span></div>
+      ${DEV.links().map(l => `<a class="wn-row" href="${esc(l.href)}" target="_blank" rel="noopener"><span class="wn-tx">${l.label}<small>${esc(l.hint)}</small></span><span class="chev" aria-hidden="true">‹</span></a>`).join('')}
+    </div>
+    <p class="wn-dua">إن نفعك رفيق، فلا تنسَ صاحبه ووالديه من دعائك.</p>
   </div>
   <div class="panel">
     <div class="set-group wn-links">
