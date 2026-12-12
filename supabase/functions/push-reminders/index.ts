@@ -4,6 +4,8 @@
 //   • «هل صلّيت؟» بعد الأذان بـ٢٥ دقيقة إن لم تُسجَّل الصلاة (prayerLog) — يحلّ محل إشعار دخول الوقت (نفس الوسم)
 //   • بداية الثلث الأخير من الليل (lastThird)
 //   • محاسبة الليل بعد العشاء بساعتين إن لم تُكتب (reflect)
+//   • أذكار الصباح بعد الشروق بـ٢٠ دقيقة، والمساء بعد العصر بـ٣٠ دقيقة، إن لم تُسجَّل وكانت من بنوده (adhkar)
+//   • ساعات الهدوء: من الساعة المختارة حتى الفجر (أو من منتصف الليل حتى الفجر) — مثل quietHours في التطبيق
 //   • في أيام العذر (تستمر وحدها حتى تُنهى) لا يُرسل شيء من الثلاثة الأولى
 //   • يوم الجمعة للرجل غير المسافر: «الجمعة» بدل «الظهر»، و«هل صلّيت الجمعة؟» بعد الصلاة لا أثناء الخطبة
 //   • المواسم (seasons): أول رجب وشعبان ورمضان، وليلة الاثنين والخميس والأيام البيض لمن ينوي الصيام
@@ -82,7 +84,16 @@ function times(sub: any, day: string) {
   return new adhan.PrayerTimes(new adhan.Coordinates(sub.lat, sub.lng), noonUTC(day), params);
 }
 
-type Due = { id: string; tag: string; at: Date; title: string; body: string; card: string | null; always?: boolean; excusable?: boolean; actions?: any[]; needRec?: (rec: any) => boolean; build?: (rec: any) => string };
+// ساعات الهدوء — مطابقة لـ inQuietHours في web/notify.js؛ عدّل الاثنين معاً.
+// quietFrom: ٢١ أو ٢٢ أو ٢٣ (من تلك الساعة حتى الفجر)، أو ٠ (من منتصف الليل حتى الفجر)، أو null (بدون)
+export function isQuiet(now: Date, fajr: Date, hour: number, quietFrom: number | null | undefined) {
+  if (quietFrom === null || quietFrom === undefined) return false;
+  if (now < fajr) return true;           // بعد منتصف الليل وقبل فجر اليوم
+  if (quietFrom < 12) return false;      // «منتصف الليل»: حتى الفجر فقط
+  return hour >= quietFrom;              // من الساعة المختارة حتى منتصف الليل
+}
+
+type Due = { id: string; tag: string; at: Date; title: string; body: string; card: string | null; always?: boolean; excusable?: boolean; actions?: any[]; needTarget?: string; needRec?: (rec: any) => boolean; build?: (rec: any) => string };
 
 Deno.serve(async () => {
   const now = new Date();
@@ -95,7 +106,7 @@ Deno.serve(async () => {
     const pt = times(sub, day);
     const clock = (d: Date) => new Intl.DateTimeFormat('ar-EG', { timeZone: sub.tz, hour: 'numeric', minute: '2-digit' }).format(d);
     const ya = sub.name ? ` يا ${sub.name}` : '';
-    const quiet = sub.quiet_from !== null && sub.quiet_from !== undefined && (hour >= sub.quiet_from || hour < 4);
+    const quiet = isQuiet(now, pt.fajr, hour, sub.quiet_from === null || sub.quiet_from === undefined ? null : Number(sub.quiet_from));
     const call = CALLS[Math.floor(noonUTC(day).getTime() / (24 * 60 * MIN)) % CALLS.length];
     const due: Due[] = [];
     let rec: any = null;
@@ -166,6 +177,24 @@ Deno.serve(async () => {
       }
     }
 
+    // أذكار الصباح والمساء — نفس نصوص web/notify.js؛ لمن يستهدفها ولم يسجّلها اليوم
+    let targets: Record<string, boolean> | null = null;
+    const targeted = async (id: string) => {
+      if (targets === null) {
+        const { data: st } = await supa.from('user_settings').select('settings').eq('user_id', sub.user_id).maybeSingle();
+        targets = (st && st.settings && st.settings.targets) || {};
+      }
+      return targets![id] !== false;
+    };
+    if (types.adhkar) {
+      due.push({ id: 'adhkar-morning', tag: 'adhkar-morning', at: new Date(pt.sunrise.getTime() + 20 * MIN), card: 'morning',
+        title: `صباح الخير${ya}`, body: 'أذكار الصباح في انتظارك، دقائق يسيرة تحفظ يومك بإذن الله.',
+        needTarget: 'morning', needRec: r => !(r.v && r.v.morning) });
+      due.push({ id: 'adhkar-evening', tag: 'adhkar-evening', at: new Date(pt.asr.getTime() + 30 * MIN), card: 'evening',
+        title: 'أذكار المساء', body: `قبل المغرب، خذ دقائق لأذكار المساء${ya}.`,
+        needTarget: 'evening', needRec: r => !(r.v && r.v.evening) });
+    }
+
     if (types.reflect) due.push({ id: 'reflect', tag: 'reflect', at: new Date(pt.isha.getTime() + 120 * MIN), card: 'reflect',
       title: 'محاسبة الليل', body: '',
       needRec: r => !(r.r && r.r.g && r.r.i),
@@ -201,6 +230,7 @@ Deno.serve(async () => {
       if (now < r.at || now.getTime() - r.at.getTime() > WINDOW) continue;
       if (quiet && !r.always) continue;
       if (r.excusable && await isExcused()) continue;   // أيام العذر
+      if (r.needTarget && !(await targeted(r.needTarget))) continue;   // ليس من بنوده المستهدفة
       if (r.needRec && !r.needRec(await record())) continue;   // ما سُجّل لا يُذكَّر به
       const body = r.build ? r.build(await record()) : r.body;
       const key = `${day}|${r.id}`;
