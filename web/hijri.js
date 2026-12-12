@@ -189,8 +189,7 @@ function renderHijri() {
 /* ---------- التفاعل ---------- */
 const hjOpen = () => view === 'tools' && toolState.open === 'hijri';
 function hjRedrawMonth() { const el = document.getElementById('hjMonth'); if (el) el.outerHTML = hjMonthHTML(); }
-document.addEventListener('click', e => {
-  if (!hjOpen()) return;
+onToolClick('hijri', e => {
   const t = e.target;
   const mb = t.closest('[data-hj-month]');
   if (mb && !mb.disabled) {

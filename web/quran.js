@@ -10,7 +10,7 @@
  * - الورد والختمة: مربوط ببند «الورد القرآني» في جدول اليوم وهدفه من الإعدادات.
  * - موضع القراءة والعلامة والختمة على هذا الجهاز فقط.
  * يعتمد على: app.js (S, render, esc, toast, view, todayKey, getDay, setVal, isTargeted, BY_ID)
- *           و tools.js و adhkar.js (FONT_SIZES) و dua.js (AR_NUM, COPY_ICON).
+ *           و tools.js و ui/common.js (FONT_SIZES, AR_NUM, COPY_ICON) و infra/audio.js (AudioFocus).
  */
 let qData = null, qLoading = null, qError = false, qLines = null;
 let qTafsir = null, qTafsirLoading = null;
@@ -86,7 +86,7 @@ function qStore() {
     reciter: QR_RECITERS.some(r => r.id === o.reciter) ? o.reciter : QR_RECITERS[0].id,
   };
 }
-function qSave(o) { try { localStorage.setItem(qKey(), JSON.stringify(o)); } catch (e) { /* لا شيء */ } }
+function qSave(o) { try { localStorage.setItem(qKey(), JSON.stringify(o)); } catch (e) { return; } ToolSync.touch('quran'); }
 const qUpdate = fn => { const o = qStore(); fn(o); qSave(o); return o; };
 
 /* ---------- التلاوة ---------- */
@@ -116,7 +116,7 @@ function qAudioEl() {
   return a;
 }
 function qStart(s, a) {
-  if (typeof rdStop === 'function') rdStop();   // لا تلاوتان معاً: توقف الإذاعة
+  AudioFocus.claim('quran', qStop);   // صوت واحد: يوقف الإذاعة أو غيرها (infra/audio.js)
   qPlay.on = true; qPlay.paused = false; qPlay.s = s; qPlay.a = a;
   qPlay.basmala = a === 1 && s !== 1 && s !== 9;     // البسملة قبل أول السورة (تسجيل بسملة الفاتحة)
   qPlayCurrent();
@@ -143,6 +143,7 @@ function qPauseToggle() {
 function qStop() {
   if (qPlay.audio) { qPlay.audio.pause(); qPlay.audio.removeAttribute('src'); qPlay.audio.load(); }
   qPlay.on = false; qPlay.paused = false;
+  AudioFocus.release('quran');
   qSyncPlaying();
 }
 // تحديث الآية المضيئة وشريط التشغيل في مكانهما
@@ -514,6 +515,7 @@ function qSheetHTML() {
       <button data-q-act="tafsir"${qState.sheet === 'tafsir' ? ' aria-pressed="true"' : ''}><svg viewBox="0 0 24 24"><path d="M5 4h11l3 3v13H5z"/><path d="M8 10h8M8 14h8M8 18h5"/></svg>التفسير</button>
       <button data-q-act="copy">${COPY_ICON}نسخ</button>
       <button data-q-act="mark"${marked ? ' aria-pressed="true"' : ''}><svg viewBox="0 0 24 24"><path d="M7 4h10v16l-5-3.5L7 20z"/></svg>${marked ? 'محفوظة' : 'ضع علامة'}</button>
+      <button data-q-act="share">${SHARE_IC}مشاركة</button>
     </div>
   </div>`;
 }
@@ -538,6 +540,7 @@ function renderQuranRead() {
       <button class="circle-btn sm q-hz" data-q-hifz aria-label="وضع الحفظ: إخفاء الآيات" aria-pressed="${!!qState.hifz}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12s3.3-6 9-6 9 6 9 6-3.3 6-9 6-9-6-9-6Z"/><circle cx="12" cy="12" r="2.6"/><path d="M4 4l16 16"/></svg></button>
       <span class="q-dl-wrap"><button class="circle-btn sm q-dl" data-q-dl aria-label="تنزيل السورة للاستماع بلا إنترنت"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11"/><path d="m7.5 10.5 4.5 4.5 4.5-4.5"/><path d="M5 19.5h14"/></svg></button></span>
       <button class="circle-btn sm q-bm" data-q-bm aria-label="علامة" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h10v16l-5-3.5L7 20z"/></svg></button>
+      <button class="circle-btn sm q-sharepg" data-q-sharepg aria-label="مشاركة الصفحة كصورة">${SHARE_IC}</button>
       <button class="circle-btn sm q-playbtn" data-q-playsurah aria-label="استمع للسورة"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z"/></svg></button>
     </div>
   </div>
@@ -778,9 +781,7 @@ function qWirdDone() {
 }
 function qCopy(s, a) {
   const text = `${qData.text[s - 1][a - 1]} ﴿${AR_NUM(a)}﴾ [${qSurah(s).name}]`;
-  const done = () => toast('نُسخت الآية');
-  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done).catch(() => toast('تعذّر النسخ'));
-  else toast('النسخ غير متاح في هذا المتصفح');
+  copyText(text, 'نُسخت الآية');
 }
 
 document.addEventListener('click', e => {
@@ -841,11 +842,13 @@ document.addEventListener('click', e => {
   if (t.closest('[data-q-pause]')) { qPauseToggle(); return; }
   if (t.closest('[data-q-stop]')) { qStop(); return; }
   if (t.closest('[data-q-unsel]')) { qSelect(qState.sel); return; }
+  if (t.closest('[data-q-sharepg]')) { const p = qrCurrentPage() || qPageOf(qState.s, 1); shOpenPage(p); return; }
   const act = t.closest('[data-q-act]');
   if (act && qState.sel) {
     const s = qState.s, a = qState.sel;
     if (act.dataset.qAct === 'play') { qStart(s, a); qSelect(a); }
     else if (act.dataset.qAct === 'copy') qCopy(s, a);
+    else if (act.dataset.qAct === 'share') shOpenAyah(s, a);
     else if (act.dataset.qAct === 'mark') { qToggleMark('a', s, a); qRedrawSheet(); }
     else if (act.dataset.qAct === 'tafsir') {
       qState.sheet = qState.sheet === 'tafsir' ? null : 'tafsir'; qRedrawSheet();

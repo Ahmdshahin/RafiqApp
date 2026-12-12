@@ -114,8 +114,8 @@ function renderNawafil() {
 }
 
 /* ---------- التفاعل ---------- */
-document.addEventListener('click', e => {
-  if (!nfOpen() || !nfData) return;
+onToolClick('nawafil', e => {
+  if (!nfData) return;
   const t = e.target;
   const o = t.closest('[data-nf-open]');
   if (o) { nfState.id = o.dataset.nfOpen; render(); window.scrollTo(0, 0); return; }
@@ -132,9 +132,7 @@ document.addEventListener('click', e => {
   }
   const c = t.closest('[data-nf-copy]');
   if (c) {
-    const done = () => toast('نُسخ الحديث');
-    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(c.dataset.nfCopy).then(done).catch(() => toast('تعذّر النسخ'));
-    else toast('النسخ غير متاح في هذا المتصفح');
+    copyText(c.dataset.nfCopy, 'نُسخ الحديث');
   }
 });
 

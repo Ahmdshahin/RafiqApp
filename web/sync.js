@@ -65,9 +65,10 @@ const Sync = (() => {
       .select('settings,start_date,client_updated_at').eq('user_id', id).maybeSingle();
     if (e1) throw e1;
     if (st) {
-      if ((st.client_updated_at || 0) > (S.settingsU || 0)) {
-        S.settings = Object.assign({}, S.settings, st.settings || {});
-        S.settingsU = st.client_updated_at;
+      const ms = Merge.settings(S.settings, S.settingsU, st.settings, st.client_updated_at);
+      if (ms) {
+        S.settings = ms.settings;
+        S.settingsU = ms.u;
         S.pendingSettings = false;
         changed = true;
       }
@@ -81,20 +82,14 @@ const Sync = (() => {
         .select('day,data,client_updated_at').eq('user_id', id).order('day').range(from, from + 999);
       if (error) throw error;
       for (const r of data) {
-        const local = S.days[r.day];
-        const lu = local ? (local.u || 0) : 0;
-        const ru = Number(r.client_updated_at) || 0;
-        if (ru > lu) {
-          const d = r.data || {};
-          S.days[r.day] = { v: d.v || {}, u: ru };
-          if (d.excuse) S.days[r.day].excuse = true;
-          if (d.excuseOff) S.days[r.day].excuseOff = true;
-          if (d.travel) S.days[r.day].travel = true;
-          if (d.r && typeof d.r === 'object') S.days[r.day].r = d.r;
+        // الأحدث يفوز (core/merge.js)
+        const m = Merge.day(S.days[r.day], r.data, r.client_updated_at);
+        if (m.take) {
+          S.days[r.day] = m.take;
           delete S.pending[r.day];
           if (r.day < S.startDate) S.startDate = r.day;
           changed = true;
-        } else if (ru === lu) {
+        } else if (m.same) {
           delete S.pending[r.day];
         }
       }
@@ -111,12 +106,7 @@ const Sync = (() => {
     for (let i = 0; i < keys.length; i += 500) {
       const rows = keys.slice(i, i + 500).map(k => {
         const d = S.days[k] || { v: {} };
-        const data = { v: d.v || {} };
-        if (d.excuse) data.excuse = true;
-        if (d.excuseOff) data.excuseOff = true;   // انتهاء أيام العذر في هذا اليوم
-        if (d.travel) data.travel = true;
-        if (d.r) data.r = d.r;   // محاسبة الليل
-        return { user_id: id, day: k, data, client_updated_at: d.u || Date.now() };
+        return { user_id: id, day: k, data: Merge.dayToData(d), client_updated_at: d.u || Date.now() };
       });
       const { error } = await db().from('day_records').upsert(rows, { onConflict: 'user_id,day' });
       if (error) throw error;
@@ -146,8 +136,10 @@ const Sync = (() => {
     const forUser = uid();
     running = (async () => {
       try {
-        const changed = await pull();
+        let changed = await pull();
         await push();
+        // تقدّم الأدوات (infra/toolsync.js): أخطاؤه لا توقف مزامنة الأيام
+        if (typeof ToolSync !== 'undefined' && await ToolSync.sync(db())) changed = true;
         if (uid() !== forUser) return; // خرج المستخدم أثناء المزامنة
         save();
         setStatus('synced');
@@ -216,6 +208,7 @@ const Sync = (() => {
       if (r1.error && classify(r1.error) !== 'setup') throw r1.error;
       const r2 = await db().from('user_settings').delete().eq('user_id', id);
       if (r2.error && classify(r2.error) !== 'setup') throw r2.error;
+      if (typeof ToolSync !== 'undefined') await ToolSync.wipe(db());
     },
   };
 })();

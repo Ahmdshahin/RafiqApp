@@ -160,8 +160,7 @@ function zkOnInput(e) {
 }
 document.addEventListener('input', zkOnInput);
 document.addEventListener('change', e => { if (e.target.matches('select[data-zk-pref], input[type=checkbox][data-zk-pref]')) zkOnInput(e); });
-document.addEventListener('click', e => {
-  if (!zkOpen()) return;
+onToolClick('zakat', e => {
   const b = e.target.closest('[data-zk-basis]');
   if (b) {
     zkPrefs().basis = b.dataset.zkBasis; zkSavePrefs();

@@ -91,7 +91,7 @@ function rdStart(id, retry) {
   const st = rdFind(id);
   if (!st) return;
   rdPlay.retried = !!retry;
-  if (typeof qStop === 'function' && typeof qPlay !== 'undefined' && qPlay.on) qStop();   // لا تلاوتان معاً
+  AudioFocus.claim('radio', rdStop);   // صوت واحد: يوقف التلاوة أو غيرها (infra/audio.js)
   rdTeardown();
   rdPlay.st = st;
   localStorage.setItem(RD_LAST_KEY, id);
@@ -127,6 +127,7 @@ function rdStop() {
   if (!rdPlay.st) return;
   rdTeardown();
   rdPlay.st = null;
+  AudioFocus.release('radio');
   rdSet('idle');
   if ('mediaSession' in navigator) navigator.mediaSession.metadata = null;
 }

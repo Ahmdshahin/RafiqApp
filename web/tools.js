@@ -286,3 +286,17 @@ document.addEventListener('click', e => {
 
 // النقطة تظهر من أول تحميل
 syncToolsDot();
+
+/* ---------- موجّه النقرات للأدوات ----------
+ * كل أداة تسجّل معالج نقراتها: onToolClick('dua', e => {...})، فيُستدعى فقط والأداة مفتوحة،
+ * بدل أن يستمع كل ملف للصفحة كلها ويفحص بنفسه أي شاشة ظاهرة.
+ * المستمع الواحد يُسجَّل بعد تحميل كل السكربتات، فيبقى ترتيب التنفيذ كما كان (بعد المستمعين العامين).
+ */
+const TOOL_CLICK = {};
+function onToolClick(id, fn) { (TOOL_CLICK[id] || (TOOL_CLICK[id] = [])).push(fn); }
+function toolClickRoute(e) {
+  if (view !== 'tools' || !toolState.open) return;
+  for (const fn of TOOL_CLICK[toolState.open] || []) fn(e);
+}
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => document.addEventListener('click', toolClickRoute), { once: true });
+else document.addEventListener('click', toolClickRoute);

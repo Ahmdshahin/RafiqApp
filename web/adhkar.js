@@ -87,15 +87,6 @@ function remainingFor(catId, it, p) {
   return c && typeof c[it.id] === 'number' ? c[it.id] : it.repeat;
 }
 
-/* ---------- حجم الخط (تفضيل على الجهاز) ---------- */
-const FONT_KEY = 'rafiq.adhkarFont';
-const FONT_SIZES = [17, 19, 21, 24, 27];
-function adhkarFont() {
-  let i = 1;
-  try { i = Number(localStorage.getItem(FONT_KEY)); } catch (e) { i = 1; }
-  return Number.isInteger(i) && i >= 0 && i < FONT_SIZES.length ? i : 1;
-}
-
 /* ---------- الربط بجدول اليوم ---------- */
 // أذكار النوم بعد منتصف الليل وقبل الفجر تُحسب لليوم السابق
 function trackDay(cat) {
@@ -162,20 +153,6 @@ function dkAutoStamp(cat) {
 
 /* ---------- الحالة ---------- */
 const adhkarState = { cat: null, loadError: false, page: 0 };
-
-/* ---------- طريقة القراءة: تمرير لأعلى وأسفل، أو تقليب صفحات يميناً ويساراً (على هذا الجهاز) ---------- */
-const READ_KEY = 'rafiq.readMode';
-function readMode() {
-  let m;
-  try { m = localStorage.getItem(READ_KEY); } catch (e) { m = null; }
-  return m === 'pages' ? 'pages' : 'scroll';
-}
-const READ_IC = {
-  scroll: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14M5 12h14M5 18h14"/></svg>',
-  pages: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="4" width="10" height="16" rx="2"/><path d="M3.5 9v6M20.5 9v6"/></svg>',
-};
-const readModeHTML = () => `<span class="rd-mode" role="group" aria-label="طريقة القراءة">
-  ${['scroll', 'pages'].map(m => `<button data-read-mode="${m}" aria-pressed="${readMode() === m}" aria-label="${m === 'scroll' ? 'تمرير لأعلى وأسفل' : 'تقليب الصفحات'}">${READ_IC[m]}</button>`).join('')}</span>`;
 
 /* ---------- العرض ---------- */
 // النص كما هو؛ نلفّ ملاحظة المساء في عنصر للتنسيق فقط (لا يتغير أي حرف)
@@ -265,6 +242,7 @@ function dkpPageHTML(cat, it, left, i, label) {
       <small>${left === 0 ? 'أتممته — قلّب للذكر التالي' : it.repeat > 1 ? `اضغط للعدّ · ${it.repeat} مرات` : 'اضغط عند الإتمام'}</small>
       ${it.repeat >= 10 && left > 0 ? `<button class="link-btn dk-all" data-dk-all="${it.id}">إتمام</button>` : ''}
     </div>
+    <button class="dk-share" data-dk-share="${it.id}" aria-label="مشاركة الذكر كصورة">${SHARE_IC}</button>
   </section>`;
 }
 function renderAdhkarPages(cat) {
@@ -295,13 +273,6 @@ function dkpSync() {
   const i = dkpIndex(), n = el.children.length - 1;
   adhkarState.page = i;
   pos.textContent = i < n ? `${i + 1} من ${n}` : 'الختام';
-}
-// ارتفاع منطقة الصفحات = ما تبقّى من الشاشة فوق شريط التنقل
-// أعلى الشريط السفلي العائم من موضعه الثابت (bottom) لا من مكانه المرئي، لأن حركة الشاشة قد تزيحه مؤقتاً
-function tabbarTop() {
-  const bar = document.querySelector('.tabbar');
-  if (!bar || !bar.offsetHeight) return window.innerHeight - 10;
-  return window.innerHeight - (parseFloat(getComputedStyle(bar).bottom) || 0) - bar.offsetHeight;
 }
 function dkpFit() {
   const el = dkpEl(); if (!el) return;
@@ -345,6 +316,7 @@ function adhkarCardHTML(cat, it, left) {
     <div class="dk-foot">
       <span class="dk-count"><b>${left}</b>${it.repeat > 1 ? ` / ${it.repeat}` : ''}</span>
       ${it.repeat >= 10 && !fin ? `<button class="link-btn dk-all" data-dk-all="${it.id}">إتمام</button>` : ''}
+      <button class="dk-share" data-dk-share="${it.id}" aria-label="مشاركة الذكر كصورة">${SHARE_IC}</button>
       <span class="dk-check" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M3.5 8.5l3 3 6-7"/></svg></span>
     </div>
   </div>`;
@@ -425,6 +397,13 @@ document.addEventListener('click', e => {
       try { localStorage.setItem(READ_KEY, rm.dataset.readMode); } catch (err) { /* لا شيء */ }
       adhkarState.page = 0; render(); window.scrollTo(0, 0);
     }
+    return;
+  }
+  const shb = t.closest('[data-dk-share]');
+  if (shb) {
+    e.stopPropagation();
+    const it = catItems(cat).find(x => x.id === Number(shb.dataset.dkShare));
+    if (it) shOpenDhikr(cat.only === 'evening' && it.evening ? it.evening : it.text, cat.title);
     return;
   }
   const go = t.closest('[data-dkp-go]');

@@ -16,7 +16,7 @@ const wnCmp = (a, b) => {
   for (let i = 0; i < Math.max(x.length, y.length); i++) { const d = (x[i] || 0) - (y[i] || 0); if (d) return d; }
   return 0;
 };
-function wnSeen() { try { return localStorage.getItem(WN_KEY); } catch (e) { return APP_VERSION; } }
+function wnSeen() { if (window.RAFIQ_DEMO) return APP_VERSION; try { return localStorage.getItem(WN_KEY); } catch (e) { return APP_VERSION; } }
 function wnMarkSeen() { try { localStorage.setItem(WN_KEY, APP_VERSION); } catch (e) { /* تكفي الجلسة */ } }
 const wnUnseen = () => { const s = wnSeen(); return !!s && wnCmp(APP_VERSION, s) > 0; };
 
@@ -24,6 +24,7 @@ const WN_MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'ما
 const wnDate = (k, year) => { const [y, m, d] = k.split('-').map(Number); return `${d} ${WN_MONTHS[m - 1]}${year ? ' ' + y : ''}`; };
 const WN_TAGS = { new: ['جديد', 't-new'], imp: ['تحسين', 't-imp'], fix: ['إصلاح', 't-fix'] };
 const WN_ICONS = {
+  share: '<path d="M12 15V4"/><path d="m7.5 8.5 4.5-4.5 4.5 4.5"/><path d="M5 13v6.5h14V13"/>',
   moon: '<path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z"/>',
   cal: '<rect x="4" y="5" width="16" height="15" rx="3"/><path d="M8 3v4M16 3v4M4 10h16M9 15l2 2 4-4"/>',
   bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15Z"/><path d="M10 20a2 2 0 0 0 4 0"/>',

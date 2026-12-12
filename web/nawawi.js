@@ -27,7 +27,8 @@ function nwMemorized() {
   return new Set(Array.isArray(a) ? a.filter(n => Number.isInteger(n) && n >= 1 && n <= 42) : []);
 }
 function nwSaveMemorized(set) {
-  try { localStorage.setItem(nwKey(), JSON.stringify([...set].sort((a, b) => a - b))); } catch (e) { /* لا شيء */ }
+  try { localStorage.setItem(nwKey(), JSON.stringify([...set].sort((a, b) => a - b))); } catch (e) { return; }
+  ToolSync.touch('nawawi');
 }
 
 /* ---------- مساعدات ---------- */
@@ -119,8 +120,8 @@ function renderNawawi() {
 }
 
 /* ---------- التفاعل ---------- */
-document.addEventListener('click', e => {
-  if (!(view === 'tools' && toolState.open === 'nawawi') || !nwData) return;
+onToolClick('nawawi', e => {
+  if (!nwData) return;
   const t = e.target;
   const o = t.closest('[data-nw-open]');
   if (o) { nwState.n = Number(o.dataset.nwOpen); nwPager.page = nwState.n - 1; render(); window.scrollTo(0, 0); return; }
@@ -150,9 +151,7 @@ document.addEventListener('click', e => {
   }
   if (t.closest('[data-nw-copy]')) {
     const text = `${nwPlain(h.text)}\n— الأربعون النووية (${h.n})`;
-    const done = () => toast('نُسخ الحديث');
-    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done).catch(() => toast('تعذّر النسخ'));
-    else toast('النسخ غير متاح في هذا المتصفح');
+    copyText(text, 'نُسخ الحديث');
   }
 });
 

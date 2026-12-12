@@ -436,7 +436,7 @@ setInterval(tickNotify, 30000);
   let data = null;
   try { const q = new URLSearchParams(location.search).get('n'); data = q ? JSON.parse(q) : null; } catch (e) { data = null; }
   if (!data) return;
-  history.replaceState(null, '', location.pathname + location.hash);
+  history.replaceState(null, '', location.pathname + (window.RAFIQ_DEMO ? '?demo=1' : '') + location.hash);
   let tries = 0;
   const go = () => {
     if (S.session && !document.body.classList.contains('onboarding')) { openFromNotice(data); return; }

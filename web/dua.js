@@ -61,22 +61,20 @@ const duaState = { cat: null, page: 0 };
 pagerReset.dua = () => { duaState.page = 0; };
 
 /* ---------- البطاقات ---------- */
-const AR_NUM = n => String(n).replace(/\d/g, x => '٠١٢٣٤٥٦٧٨٩'[x]);
-const COPY_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></svg>';
 
 function verseCardHTML(key) {
   const v = duaData.verses[key];
   return `<div class="dk-card rq-quran du-card" data-copy-key="v:${key}">
     <div class="rq-head"><b>سورة ${esc(v.surah)}</b><small>الآية ${AR_NUM(v.n)}</small></div>
     <p class="dk-text rq-text">${esc(v.text)} <span class="qn" aria-label="آية ${v.n}">${AR_NUM(v.n)}</span></p>
-    <div class="dk-foot"><button class="link-btn du-copy" data-du-copy="v:${key}">${COPY_ICON}نسخ</button></div>
+    <div class="dk-foot"><button class="link-btn du-copy" data-du-copy="v:${key}">${COPY_ICON}نسخ</button><button class="link-btn du-share" data-du-share="v:${key}">${SHARE_IC}مشاركة</button></div>
   </div>`;
 }
 function hisnCardHTML(it) {
   return `<div class="dk-card du-card">
     <p class="dk-text">${quranInlineHTML(it.text, it.q)}</p>
     <div class="dk-foot">${it.repeat > 1 ? `<span class="dk-count">${AR_NUM(it.repeat)} مرات</span>` : ''}
-      <button class="link-btn du-copy" data-du-copy="h:${it.id}">${COPY_ICON}نسخ</button></div>
+      <button class="link-btn du-copy" data-du-copy="h:${it.id}">${COPY_ICON}نسخ</button><button class="link-btn du-share" data-du-share="h:${it.id}">${SHARE_IC}مشاركة</button></div>
   </div>`;
 }
 function manualCardHTML(id) {
@@ -84,7 +82,7 @@ function manualCardHTML(id) {
   return `<div class="dk-card du-card">
     <p class="dk-text">${esc(m.text)}</p>
     <p class="du-ref">${esc(m.ref)}</p>
-    <div class="dk-foot"><button class="link-btn du-copy" data-du-copy="m:${id}">${COPY_ICON}نسخ</button></div>
+    <div class="dk-foot"><button class="link-btn du-copy" data-du-copy="m:${id}">${COPY_ICON}نسخ</button><button class="link-btn du-share" data-du-share="m:${id}">${SHARE_IC}مشاركة</button></div>
   </div>`;
 }
 function copyTextFor(key) {
@@ -93,6 +91,23 @@ function copyTextFor(key) {
   if (type === 'm') return duaData.manual[id] ? duaData.manual[id].text : '';
   for (const sec of Object.values(duaData.hisn)) { const it = sec.items.find(x => String(x.id) === id); if (it) return it.text; }
   return '';
+}
+
+// مشاركة كصورة (share.js): آية الدعاء ببطاقة الآية في المصحف، وغيرها ببطاقة الذكر
+function duaShare(key) {
+  const [type, id] = [key.slice(0, 1), key.slice(2)];
+  const cat = duaState.cat && DUA_BY_ID[duaState.cat];
+  const title = cat ? cat.title : 'دعاء';
+  if (type === 'v') {
+    const v = duaData.verses[id];
+    if (v) loadQuran().then(() => shOpenAyah(v.s, v.n)).catch(() => toast('تعذّر تحميل المصحف — تحقق من الاتصال'));
+    return;
+  }
+  if (type === 'm') { const m = duaData.manual[id]; if (m) shOpenDhikr(m.text, title, m.ref); return; }
+  for (const sec of Object.values(duaData.hisn)) {
+    const it = sec.items.find(x => String(x.id) === id);
+    if (it) { shOpenDhikr(it.text, title); return; }
+  }
 }
 
 /* ---------- الشاشات ---------- */
@@ -170,8 +185,8 @@ function renderDuaCat(cat) {
 }
 
 /* ---------- التفاعل ---------- */
-document.addEventListener('click', e => {
-  if (!(view === 'tools' && toolState.open === 'dua') || !duaData) return;
+onToolClick('dua', e => {
+  if (!duaData) return;
   const t = e.target;
   const c = t.closest('[data-du-cat]');
   if (c) { duaState.cat = c.dataset.duCat; duaState.page = 0; render(); window.scrollTo(0, 0); return; }
@@ -185,13 +200,13 @@ document.addEventListener('click', e => {
     const pg = pgEl(); if (pg) pg.style.setProperty('--dk-fs', FONT_SIZES[i] + 3 + 'px');
     return;
   }
+  const sh = t.closest('[data-du-share]');
+  if (sh) { duaShare(sh.dataset.duShare); return; }
   const cp = t.closest('[data-du-copy]');
   if (cp) {
     const text = copyTextFor(cp.dataset.duCopy);
     if (!text) return;
-    const done = () => toast('نُسخ الدعاء');
-    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done).catch(() => toast('تعذّر النسخ'));
-    else toast('النسخ غير متاح في هذا المتصفح');
+    copyText(text, 'نُسخ الدعاء');
   }
 });
 

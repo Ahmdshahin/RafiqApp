@@ -44,7 +44,8 @@ function libProgress() {
 }
 function libSaveProgress(book, ch) {
   const o = libProgress(); o[book] = ch;
-  try { localStorage.setItem(libKey(), JSON.stringify(o)); } catch (e) { /* لا شيء */ }
+  try { localStorage.setItem(libKey(), JSON.stringify(o)); } catch (e) { return; }
+  ToolSync.touch('library');
 }
 const LIB_FONT_KEY = 'rafiq.libFont';
 function libFont() {
@@ -226,8 +227,8 @@ function libShow(screen, patch) {
   render();
   if (libState.jump == null) window.scrollTo(0, 0);
 }
-document.addEventListener('click', e => {
-  if (!libOpen() || !libSeerah) return;
+onToolClick('library', e => {
+  if (!libSeerah) return;
   const t = e.target;
   if (t.closest('[data-lib-home]')) { libShow('home', { q: '' }); return; }
   const go = t.closest('[data-lib-go]');

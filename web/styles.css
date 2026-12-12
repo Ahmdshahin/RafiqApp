@@ -2031,7 +2031,7 @@ html[dir="ltr"] .sec-switch.part::after { transform: translateX(10px); }
 .q-sheet-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
 .q-sheet-head b { font-size: 14.5px; }
 .q-sheet-tf { max-height: 34vh; overflow: auto; font-size: 14.5px; line-height: 1.9; color: var(--text); background: var(--fill); border-radius: 14px; padding: 10px 12px; margin-bottom: 10px; }
-.q-sheet-btns { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.q-sheet-btns { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
 .q-sheet-btns button {
   border: 0; background: var(--fill); color: var(--text); border-radius: 14px; padding: 9px 2px; font: inherit; font-size: 12px;
   display: grid; justify-items: center; gap: 4px;
@@ -2689,3 +2689,38 @@ body.sheet-open { overflow: hidden; }
 .wn-sheet .primary { margin-top: 8px; flex: none; }
 .wn-all { display: block; margin: 8px auto 0; }
 .wn-sheet:focus { outline: none; }
+
+/* ---------- المشاركة كصورة (share.js) ---------- */
+.q-sharepg svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.dk-share { border: 0; background: color-mix(in srgb, var(--tint) 10%, transparent); color: var(--tint); width: 32px; height: 32px; border-radius: 50%;
+  display: grid; place-items: center; padding: 0; margin-inline-start: auto; flex: none; cursor: pointer; }
+.dk-share svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.dk-foot .dk-share + .dk-check { margin-inline-start: 0; }
+.dkp-page { position: relative; }
+.dkp-page > .dk-share { position: absolute; top: 4px; inset-inline-end: 16px; margin: 0; }
+#shHost.closing .cal-sheet { animation: calDown .18s ease-in both; }
+#shHost.closing .cal-backdrop { animation: calFade .18s ease-in reverse both; }
+.sh-sheet { max-height: 94vh; overflow-y: auto; z-index: 31; }
+#shHost .cal-backdrop { z-index: 30; }
+.sh-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+.sh-head b { font-family: var(--font-display); font-size: 17px; }
+.sh-prev { display: grid; place-items: center; }
+.sh-prev canvas { width: min(100%, 46vh); height: auto; border-radius: 14px; box-shadow: 0 6px 22px rgba(0, 0, 0, .18); }
+.sh-prev.tall canvas { width: auto; height: min(52vh, 560px); max-width: 100%; }
+.sh-lb { font-size: 12px; color: var(--muted); margin: 12px 2px 6px; }
+.sh-themes { display: flex; gap: 8px; flex-wrap: wrap; }
+.sh-themes button { width: 34px; height: 34px; border-radius: 50%; border: 0; padding: 0; cursor: pointer; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .12); }
+.sh-themes button[aria-checked="true"] { box-shadow: 0 0 0 2px var(--cell), 0 0 0 4px var(--accent); }
+.sh-row { display: flex; gap: 10px; }
+.sh-row > div { flex: 1; min-width: 0; }
+.sh-seg { display: flex; background: var(--fill); border-radius: 12px; padding: 3px; align-items: center; }
+.sh-seg button { flex: 1; border: 0; background: none; color: var(--text); font: inherit; font-size: 13.5px; padding: 7px 0; border-radius: 9px; cursor: pointer; }
+.sh-seg button[aria-pressed="true"] { background: var(--cell); font-weight: 600; box-shadow: 0 1px 3px rgba(0, 0, 0, .12); }
+.sh-seg button:disabled { opacity: .35; cursor: default; }
+.sh-step span { flex: 1.3; text-align: center; font-weight: 600; font-size: 14px; }
+.sh-acts { display: grid; grid-template-columns: 2fr 1fr; gap: 8px; margin-top: 16px; }
+.sh-acts:has(> :only-child) { grid-template-columns: 1fr; }
+.sh-acts button { padding: 13px; border-radius: 14px; font: inherit; font-weight: 600; font-size: 15px; }
+.sh-acts .btn-soft { background: var(--fill); color: var(--text); }
+.du-share { display: inline-flex; align-items: center; gap: 5px; font-size: 13px; }
+.du-share svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }

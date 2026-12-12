@@ -5,110 +5,8 @@
  * البيانات محفوظة على هذا الجهاز فقط (localStorage). لا نقاط ولا منافسة في هذه المرحلة.
  */
 
-const STORE_KEY = 'rafiq.v1';
 
-/* ============================================================
- * البنود
- * type: prayer | check | count | pages | counter | times
- * ex: يُستثنى من النسبة في أيام العذر
- * tr: يُستثنى من النسبة في السفر
- * after: من أذكار بعد الصلاة (للتأشير الجماعي)
- * ============================================================ */
-const SECTIONS = [
-  { id: 'ramadan', name: 'رمضان', ram: true, items: [
-    { id: 'fast_ramadan', name: 'صيام رمضان', type: 'check', ex: 1, tr: 1 },
-    { id: 'taraweeh', name: 'صلاة التراويح', type: 'count', min: 2, max: 20, step: 2, ex: 1 },
-  ]},
-  // العشر الأواخر: تظهر من ٢٠ رمضان، ولا تدخل في النسبة (انظر ui/seasons.js)
-  { id: 'last10', name: 'العشر الأواخر', ram: true, l10: true, good: true, items: [
-    { id: 'qadr_dua', name: 'دعاء ليلة القدر', type: 'check' },
-    { id: 'itikaf', name: 'الاعتكاف', type: 'check' },
-  ]},
-  { id: 'fajr', name: 'الفجر', items: [
-    { id: 'wake', name: 'أذكار الاستيقاظ', type: 'check' },
-    { id: 'fajr_sunnah', name: 'سنة الفجر', type: 'count', min: 2, max: 2, step: 2, ex: 1 },
-    { id: 'fajr', name: 'صلاة الفجر', type: 'prayer', ex: 1 },
-    { id: 'fajr_after', name: 'أذكار بعد الصلاة', type: 'check', after: 1, ex: 1 },
-    { id: 'morning', name: 'أذكار الصباح', type: 'check' },
-  ]},
-  { id: 'duha', name: 'الضحى', items: [
-    { id: 'duha', name: 'صلاة الضحى', type: 'count', min: 2, max: 12, step: 2, ex: 1 },
-  ]},
-  { id: 'dhuhr', name: 'الظهر', items: [
-    { id: 'dhuhr_pre', name: 'السنة القبلية', type: 'count', min: 2, max: 4, full: 4, step: 2, ex: 1, tr: 1 },
-    { id: 'dhuhr', name: 'صلاة الظهر', type: 'prayer', ex: 1 },
-    { id: 'dhuhr_post', name: 'السنة البعدية', type: 'count', min: 2, max: 4, step: 2, ex: 1, tr: 1 },
-    { id: 'dhuhr_after', name: 'أذكار بعد الصلاة', type: 'check', after: 1, ex: 1 },
-  ]},
-  // سنن الجمعة: تظهر يوم الجمعة فقط ولا تدخل في النسبة؛ «الغسل والتبكير» لمن تلزمه الجمعة (jm) — انظر Scoring.isJumuah
-  { id: 'friday', name: 'سنن الجمعة', good: true, fri: true, items: [
-    { id: 'fri_ghusl', name: 'الغسل والتبكير', type: 'check', jm: 1, sub: 'والإنصات للخطبة' },
-    { id: 'fri_kahf', name: 'سورة الكهف', type: 'check', sub: 'نورٌ ما بين الجمعتين' },
-    { id: 'fri_dua', name: 'دعاء ساعة الإجابة', type: 'check', sub: 'آخر ساعة بعد العصر' },
-  ]},
-  { id: 'asr', name: 'العصر', items: [
-    { id: 'asr', name: 'صلاة العصر', type: 'prayer', ex: 1 },
-    { id: 'asr_after', name: 'أذكار بعد الصلاة', type: 'check', after: 1, ex: 1 },
-    { id: 'evening', name: 'أذكار المساء', type: 'check' },
-  ]},
-  { id: 'maghrib', name: 'المغرب', items: [
-    { id: 'maghrib', name: 'صلاة المغرب', type: 'prayer', ex: 1 },
-    { id: 'maghrib_post', name: 'السنة البعدية', type: 'count', min: 2, max: 2, step: 2, ex: 1, tr: 1 },
-    { id: 'maghrib_after', name: 'أذكار بعد الصلاة', type: 'check', after: 1, ex: 1 },
-  ]},
-  { id: 'isha', name: 'العشاء', items: [
-    { id: 'isha', name: 'صلاة العشاء', type: 'prayer', ex: 1 },
-    { id: 'isha_post', name: 'السنة البعدية', type: 'count', min: 2, max: 2, step: 2, ex: 1, tr: 1 },
-    { id: 'isha_after', name: 'أذكار بعد الصلاة', type: 'check', after: 1, ex: 1 },
-  ]},
-  { id: 'night', name: 'قيام الليل والوتر', items: [
-    { id: 'qiyam', name: 'قيام الليل', type: 'check', ex: 1 },
-    { id: 'witr', name: 'الوتر', type: 'count', min: 1, max: 11, step: 2, ex: 1 },
-    { id: 'sleep', name: 'أذكار النوم', type: 'check' },
-  ]},
-  { id: 'general', name: 'أعمال اليوم العامة', items: [
-    { id: 'quran', name: 'الورد القرآني', type: 'pages' },
-    { id: 'dhikr', name: 'الذكر والتسبيح', type: 'counter' },
-    { id: 'istighfar', name: 'الاستغفار', type: 'counter' },
-    { id: 'salawat', name: 'الصلاة على النبي ﷺ', type: 'counter' },
-  ]},
-  // قضاء رمضان: يظهر ما دام عليك أيام قضاء (أو سجّلت قضاءً في هذا اليوم)، ولا يدخل في النسبة
-  { id: 'qada', name: 'قضاء رمضان', good: true, items: [
-    { id: 'fast_qada', name: 'صيام قضاء', type: 'check', ex: 1 },
-  ]},
-  { id: 'good', name: 'أعمال الخير', good: true, items: [
-    { id: 'sadaqa', name: 'الصدقة', type: 'times' },
-    { id: 'rahim', name: 'صلة الرحم', type: 'times' },
-    { id: 'birr', name: 'بر الوالدين', type: 'times' },
-    { id: 'ihsan', name: 'الإحسان', type: 'times' },
-    { id: 'sick', name: 'زيارة مريض', type: 'times' },
-    { id: 'fast_vol', name: 'صيام تطوع', type: 'check' },
-  ]},
-];
-
-const ITEMS = [];
-const BY_ID = {};
-for (const sec of SECTIONS) {
-  for (const it of sec.items) {
-    it.section = sec;
-    it.good = !!sec.good;
-    it.ram = !!sec.ram;
-    it.l10 = !!sec.l10;
-    it.fri = !!sec.fri;
-    const generic = ['أذكار بعد الصلاة', 'السنة القبلية', 'السنة البعدية'].includes(it.name);
-    it.label = generic ? `${it.name} (${sec.name})` : it.name;
-    ITEMS.push(it);
-    BY_ID[it.id] = it;
-  }
-}
-const DAILY = ITEMS.filter(i => !i.good);
-const PRAYERS = ['fajr', 'dhuhr', 'asr', 'maghrib', 'isha'];
-const PRAYER_OPTS = [
-  ['first', 'جماعة أولى'],
-  ['jamaa', 'جماعة'],
-  ['alone', 'فرادى'],
-  ['qada', 'قضاء'],
-];
+// كتالوج البنود (SECTIONS, ITEMS, BY_ID, DAILY, PRAYERS, PRAYER_OPTS) في core/catalog.js
 
 /* ============================================================
  * التواريخ (مفاتيح محلية YYYY-MM-DD، والأسبوع من السبت للجمعة)
@@ -145,162 +43,9 @@ function hijriOf(k) {
 }
 const hijriMonth = k => hijriOf(k).m;
 
-/* ============================================================
- * التخزين
- * ============================================================ */
-// كل حساب له مخزن مستقل على الجهاز؛ و«rafiq.v1» لما قبل تسجيل الدخول
-const ANON_KEY = STORE_KEY;
-const LAST_USER_KEY = 'rafiq.lastUser';
-const userKey = id => 'rafiq.u.' + id;
-let storeKey = ANON_KEY;
+// التخزين وحالة الحساب S (load, save, getDay, editDay, setVal...) في infra/store.js
 
-function readKey(key) {
-  try { return JSON.parse(localStorage.getItem(key)); } catch (e) { return null; }
-}
-function writeKey(key, data) {
-  try { localStorage.setItem(key, JSON.stringify(data)); return true; } catch (e) { return false; }
-}
-function readAnon() {
-  const anon = readKey(ANON_KEY) || {};
-  anon.session = null; // الجلسة تُحفظ في مخزن الحساب فقط
-  return anon;
-}
-
-function load() {
-  let last = null;
-  try { last = localStorage.getItem(LAST_USER_KEY); } catch (e) { last = null; }
-  if (last) {
-    const u = readKey(userKey(last));
-    if (u && u.session && u.session.user) { storeKey = userKey(last); return normalize(u); }
-  }
-  storeKey = ANON_KEY;
-  return normalize(readAnon());
-}
-
-// عند الدخول: ننتقل لمخزن الحساب. أول دخول على هذا الجهاز يتبنّى سجلات ما قبل الدخول
-function switchToUser(user) {
-  const key = userKey(user.id);
-  let data = readKey(key);
-  if (!data) {
-    const anon = readAnon();
-    const days = anon.days && typeof anon.days === 'object' ? anon.days : {};
-    data = { settings: anon.settings, startDate: anon.startDate, days, pending: {}, settingsU: 1, pendingSettings: true };
-    // u = 1 حتى تفوز نسخة الخادم إن وُجدت لنفس اليوم
-    for (const k of Object.keys(days)) { days[k].u = 1; data.pending[k] = 1; }
-    if (Object.keys(days).length) { anon.days = {}; delete anon.startDate; writeKey(ANON_KEY, anon); }
-  }
-  storeKey = key;
-  S = normalize(data);
-  try { localStorage.setItem(LAST_USER_KEY, user.id); } catch (e) { /* ignore */ }
-}
-
-function switchToAnon() {
-  storeKey = ANON_KEY;
-  S = normalize(readAnon());
-  try { localStorage.removeItem(LAST_USER_KEY); } catch (e) { /* ignore */ }
-}
-function normalize(s) {
-  if (!s || typeof s !== 'object') s = {};
-  s.settings = Object.assign({
-    targets: {},
-    quranTarget: 2,
-    charityTarget: 2,
-    ramadanAuto: true,
-    qada: null,   // قضاء رمضان: { n, since } — انظر core/seasons.js
-    fitr: 0,      // آخر سنة هجرية أُخرجت فيها زكاة الفطر
-    gender: null, // 'male' | 'female' — يُختار عند أول تشغيل
-    theme: 'auto',
-    palette: 'sakina',
-  }, s.settings || {});
-  // التذكيرات: التفضيلات تُزامَن مع الحساب (سجل ما أُرسل يبقى على الجهاز — انظر notify.js)
-  s.settings.notify = Object.assign({ level: 'balanced', quietFrom: 23, cap: 6 }, s.settings.notify || {});
-  s.settings.notify.types = Object.assign(
-    { prayerTime: false, prayerLog: true, adhkar: true, nawafil: false, missed: true },
-    s.settings.notify.types || {});
-  s.days = s.days && typeof s.days === 'object' ? s.days : {};
-  s.session = s.session && s.session.user ? s.session : null;
-  if (!s.startDate) s.startDate = todayKey();
-  // المزامنة: الأيام بانتظار الرفع، ووقت آخر تعديل للإعدادات
-  s.pending = s.pending && typeof s.pending === 'object' ? s.pending : {};
-  s.settingsU = Number(s.settingsU) || 0;
-  s.pendingSettings = !!s.pendingSettings;
-  s._sh = JSON.stringify([s.settings, s.startDate]);
-  return s;
-}
-let S = load();
-
-const settingsHash = () => JSON.stringify([S.settings, S.startDate]);
-
-function save() {
-  const h = settingsHash();
-  if (h !== S._sh) {
-    S._sh = h;
-    if (S.session) { S.settingsU = Date.now(); S.pendingSettings = true; }
-  }
-  if (!writeKey(storeKey, S)) toast('تعذّر الحفظ على هذا الجهاز');
-  if (S.session && typeof Sync !== 'undefined' && (S.pendingSettings || Object.keys(S.pending).length)
-      && !['setup', 'offline', 'error'].includes(Sync.state.status)) {
-    Sync.schedule();
-  }
-}
-
-// يعلّم اليوم «بانتظار الرفع» (للحسابات المسجّلة فقط)
-function markDirty(k) {
-  EX_MEMO.clear();
-  if (!S.session) return;
-  if (S.days[k]) S.days[k].u = Date.now();
-  S.pending[k] = 1;
-}
-
-const EMPTY_DAY = Object.freeze({ v: Object.freeze({}) });
-const getDay = k => S.days[k] || EMPTY_DAY;
-function editDay(k) {
-  if (!S.days[k]) S.days[k] = { v: {} };
-  if (k < S.startDate) S.startDate = k;
-  return S.days[k];
-}
-function setVal(k, id, val) {
-  const day = editDay(k);
-  if (val === null || val === undefined || val === 0 || val === false || val === '') delete day.v[id];
-  else day.v[id] = val;
-  markDirty(k);
-  cleanup(k);
-  save();
-}
-/* ---------- التسجيل التلقائي من الأدوات (المسبحة، الأذكار، المصحف) ----------
- * العدد التلقائي يُضاف إلى ما في جدول اليوم ولا يستبدله، وما يكتبه المستخدم يدوياً يصبح عدد اليوم.
- * مصدر كل تسجيل (المسبحة، المصحف، يدوي، ووقت الأذكار) يُحفظ على هذا الجهاز لعرضه تحت البند فقط.
- */
-const autoLogOn = () => S.settings.autoLog !== false;
-const SRC_KEY = 'rafiq.autoSrc';
-function srcAll() { try { return JSON.parse(localStorage.getItem(SRC_KEY)) || {}; } catch (e) { return {}; } }
-function srcOf(k, id) { const o = srcAll(); return (o[k] && o[k][id]) || null; }
-function noteSrc(k, id, from, at) {
-  const o = srcAll();
-  for (const d of Object.keys(o)) if (d < addDays(todayKey(), -7)) delete o[d];   // أسبوع يكفي
-  const day = o[k] || (o[k] = {}), cur = day[id] || { s: [] };
-  if (from === null) delete day[id];
-  else {
-    if (from && !cur.s.includes(from)) cur.s.push(from);
-    if (at) cur.t = at;
-    day[id] = cur;
-  }
-  try { localStorage.setItem(SRC_KEY, JSON.stringify(o)); } catch (e) { /* لا شيء */ }
-}
-// يضيف n (قد يكون سالباً للتراجع) إلى بند عدّاد أو صفحات. يعيد true إن سُجّل.
-function addCount(k, id, n, from) {
-  const it = BY_ID[id], day = getDay(k);
-  if (!it || !n || !visibleOn(it, k)) return false;
-  const v = day.v[id];
-  if (it.type === 'counter') {
-    const next = Math.max(0, ((v && v.n) || 0) + n);
-    setVal(k, id, next ? { d: 1, n: next } : null);
-  } else if (it.type === 'pages') {
-    setVal(k, id, Math.max(0, Math.min(604, (Number(v) || 0) + n)));
-  } else return false;
-  if (n > 0) noteSrc(k, id, from);
-  return true;
-}
+// التسجيل التلقائي من الأدوات (addCount, noteSrc, autoLogOn...) في app/log.js
 // رسالة سفلية بزر (مثل «تراجع»)؛ تختفي وحدها
 function toastAction(msg, label, fn, ms = 5000) {
   const el = $('#toast');
@@ -310,12 +55,6 @@ function toastAction(msg, label, fn, ms = 5000) {
   clearTimeout(toast._t);
   toast._t = setTimeout(() => el.classList.remove('show'), ms);
 }
-function cleanup(k) {
-  if (S.session) return; // نُبقي اليوم الفارغ ليُرفع مسحه للخادم
-  const d = S.days[k];
-  if (d && !Object.keys(d.v).length && !d.excuse && !d.excuseOff && !d.travel && !d.r) delete S.days[k];
-}
-
 /* ============================================================
  * قواعد الحساب
  * ============================================================ */
@@ -2450,7 +2189,7 @@ function goPeriod(delta) {
 })();
 
 // تثبيت التطبيق على الموبايل والعمل بلا إنترنت
-if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
+if (!window.RAFIQ_DEMO && 'serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
   // نسجّل فوراً إن كانت الصفحة حُمّلت بالفعل، وإلا عند اكتمال التحميل
   // مع إعادة المحاولة: الاتصال البطيء قد يُفشل المحاولة الأولى
   const registerSW = (tries = 0) => navigator.serviceWorker.register('sw.js').catch(err => {
@@ -3061,7 +2800,7 @@ Auth.init((event, user) => {
   if (user) {
     if (!S.session || S.session.user.id !== user.id) signedIn(user);
     else Sync.start();
-  } else if (S.session && authState.step !== 'recover') {
+  } else if (S.session && authState.step !== 'recover' && !window.RAFIQ_DEMO) {
     // لا جلسة من الخادم: لا نُخرج المستخدم أبداً. بلا إنترنت ننتظر عودته ونعيد الفحص، ومع الإنترنت نطلب إعادة الربط للمزامنة فقط
     if (navigator.onLine) markAuthLost(); else window.addEventListener('online', recheckAuth, { once: true });
   }

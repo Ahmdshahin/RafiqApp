@@ -151,8 +151,8 @@ function rqTap(key) {
   if (canVibrate) navigator.vibrate(left - 1 === 0 ? 40 : 10);
 }
 
-document.addEventListener('click', e => {
-  if (!(view === 'tools' && toolState.open === 'ruqyah') || !ruqyahData) return;
+onToolClick('ruqyah', e => {
+  if (!ruqyahData) return;
   const t = e.target;
   const fontBtn = t.closest('[data-rq-font]');
   if (fontBtn) {

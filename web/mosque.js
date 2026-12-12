@@ -335,8 +335,7 @@ function renderMosque() {
   <p class="q-map-src">بيانات المساجد والخريطة من OpenStreetMap (رخصة ODbL)، وقد لا تكون كل المساجد مسجّلة أو لها اسم — ويمكن لأي أحد إضافة اسم المسجد على <a href="https://www.openstreetmap.org" target="_blank" rel="noopener">openstreetmap.org</a> لينتفع غيره. للبحث تُرسَل إحداثيات موقعك إلى خدمة Overpass التابعة لـOpenStreetMap (وإن تعطلت فإلى خدمة Nominatim التابعة لها أيضاً)، وعند اختيار مسجد بلا اسم نسأل Nominatim عن أقرب شارع إليه، ولا يُحفظ شيء على جهازك.</p>`;
 }
 
-document.addEventListener('click', e => {
-  if (!(view === 'tools' && toolState.open === 'mosque')) return;
+onToolClick('mosque', e => {
   const row = e.target.closest('[data-mosque]');
   if (row) { selectMosque(row.dataset.mosque, 'list'); return; }
   if (e.target.closest('[data-mosque-retry]')) { ensureMosques(true); render(); }

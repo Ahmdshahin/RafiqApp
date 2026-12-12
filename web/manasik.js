@@ -341,8 +341,8 @@ function renderManasik() {
 }
 
 /* ---------- التفاعل ---------- */
-document.addEventListener('click', e => {
-  if (!mnOpen() || !mnData) return;
+onToolClick('manasik', e => {
+  if (!mnData) return;
   const t = e.target;
   const pa = t.closest('[data-mn-path]');
   if (pa) { mnState.path = pa.dataset.mnPath; render(); return; }
@@ -371,9 +371,7 @@ document.addEventListener('click', e => {
   }
   const c = t.closest('[data-mn-copy]');
   if (c) {
-    const done = () => toast('نُسخ النص');
-    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(c.dataset.mnCopy).then(done).catch(() => toast('تعذّر النسخ'));
-    else toast('النسخ غير متاح في هذا المتصفح');
+    copyText(c.dataset.mnCopy, 'نُسخ النص');
   }
 });
 

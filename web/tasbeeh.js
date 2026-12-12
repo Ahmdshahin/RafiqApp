@@ -190,8 +190,7 @@ function tsFillReference() {
   }).catch(() => { const t = document.getElementById('tsRef'); if (t) t.textContent = ''; });
 }
 
-document.addEventListener('click', e => {
-  if (!(view === 'tools' && toolState.open === 'tasbeeh')) return;
+onToolClick('tasbeeh', e => {
   const t = e.target;
   if (t.closest('#tsTap')) { tsTap(); return; }
   const s = tsLoad();

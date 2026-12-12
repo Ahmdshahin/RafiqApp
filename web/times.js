@@ -151,8 +151,7 @@ function stopTimesTicker() {
   timesState.timer = 0;
 }
 
-document.addEventListener('click', e => {
-  if (!(view === 'tools' && toolState.open === 'times')) return;
+onToolClick('times', e => {
   const t = e.target;
   const nav = t.closest('[data-times-day]');
   if (nav) { timesState.day = addDays(timesState.day || todayKey(), Number(nav.dataset.timesDay)); render(); return; }

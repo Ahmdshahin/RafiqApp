@@ -26,7 +26,8 @@ const Auth = (() => {
     setItem: (k, v) => { try { localStorage.setItem(k, v); } catch (e) { /* التخزين غير متاح */ } },
     removeItem: k => { try { localStorage.removeItem(k); sessionStorage.removeItem(k); } catch (e) { /* لا شيء */ } },
   };
-  const sb = window.supabase && window.supabase.createClient
+  // وضع التجربة (infra/demo.js): لا عميل ولا اتصال بالخادم إطلاقاً
+  const sb = !window.RAFIQ_DEMO && window.supabase && window.supabase.createClient
     ? window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
         auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'pkce', storage: authStorage },
       })
