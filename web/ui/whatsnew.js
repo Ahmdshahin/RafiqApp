@@ -1,6 +1,6 @@
 /*
  * «ما الجديد» و«عن رفيق»
- * - مجموعة «عن التطبيق» في الإعدادات (aboutPanel)، ونقطة ذهبية على «ما الجديد» حتى يُفتح.
+ * - مجموعتا «عن التطبيق» (aboutPanel) و«عن المطور» (devPanel) في الإعدادات، ونقطة ذهبية على «ما الجديد» حتى يُفتح.
  * - شاشتان من الإعدادات: سجلّ الإصدارات (view = 'changes') وعن رفيق (view = 'about').
  * - ورقة «الجديد في رفيق» تظهر مرة واحدة بعد تحديث فيه highlights (maybeWhatsNew).
  *
@@ -24,6 +24,10 @@ const WN_MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'ما
 const wnDate = (k, year) => { const [y, m, d] = k.split('-').map(Number); return `${d} ${WN_MONTHS[m - 1]}${year ? ' ' + y : ''}`; };
 const WN_TAGS = { new: ['جديد', 't-new'], imp: ['تحسين', 't-imp'], fix: ['إصلاح', 't-fix'] };
 const WN_ICONS = {
+  user: '<circle cx="12" cy="8" r="3.6"/><path d="M4.5 20a7.5 7.5 0 0 1 15 0"/>',
+  fb: '<path d="M14 8.5h2.5V5H14a3.5 3.5 0 0 0-3.5 3.5V11H8v3.5h2.5V21H14v-6.5h2.5L17 11h-3V9a.5.5 0 0 1 .5-.5Z"/>',
+  mail: '<rect x="3.5" y="5.5" width="17" height="13" rx="2.5"/><path d="m4.5 7.5 7.5 6 7.5-6"/>',
+  chat: '<path d="M4 20l1.3-3.9A8 8 0 1 1 8 19z"/><path d="M9 10.5c.4 1.8 2.1 3.6 4 4l1.3-1.2 1.7.8"/>',
   share: '<path d="M12 15V4"/><path d="m7.5 8.5 4.5-4.5 4.5 4.5"/><path d="M5 13v6.5h14V13"/>',
   moon: '<path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z"/>',
   cal: '<rect x="4" y="5" width="16" height="15" rx="3"/><path d="M8 3v4M16 3v4M4 10h16M9 15l2 2 4-4"/>',
@@ -52,6 +56,19 @@ function aboutPanel() {
   </div>`;
 }
 
+/* ---------- مجموعة «عن المطور» في الإعدادات (تحت «عن التطبيق») ---------- */
+function devPanel() {
+  return `<div class="panel"><h3>عن المطور</h3>
+    <div class="set-group wn-links">
+      <div class="wn-row static"><span class="wn-ic">${wnIcon('user')}</span>
+        <span class="wn-tx">${esc(DEV.name)}<small>صمّم رفيق وطوّره</small></span></div>
+      ${DEV.links().map(l => `<a class="wn-row" href="${esc(l.href)}" target="_blank" rel="noopener"><span class="wn-ic">${wnIcon(l.icon)}</span>
+        <span class="wn-tx">${l.label}<small>${esc(l.hint)}</small></span><span class="chev" aria-hidden="true">‹</span></a>`).join('')}
+    </div>
+    <p class="wn-dua">إن نفعك رفيق، فلا تنسَ صاحبه ووالديه من دعائك.</p>
+  </div>`;
+}
+
 /* ---------- سجلّ الإصدارات ---------- */
 function renderChanges() {
   wnMarkSeen();
@@ -73,9 +90,9 @@ const DEV = {
   whatsapp: '201000478762',   // بالصيغة الدولية بلا + ولا مسافات
   links() {
     const out = [];
-    if (this.facebook) out.push({ label: 'صفحة رفيق على فيسبوك', hint: 'آخر الأخبار، وراسلنا من هناك', href: this.facebook });
-    if (this.email) out.push({ label: 'البريد الإلكتروني', hint: this.email, href: `mailto:${this.email}?subject=${encodeURIComponent('رفيق')}` });
-    if (this.whatsapp) out.push({ label: 'واتساب', hint: 'لاقتراح أو للإبلاغ عن مشكلة', href: `https://wa.me/${this.whatsapp}` });
+    if (this.facebook) out.push({ icon: 'fb', label: 'صفحة رفيق على فيسبوك', hint: 'آخر الأخبار، وراسلنا من هناك', href: this.facebook });
+    if (this.email) out.push({ icon: 'mail', label: 'البريد الإلكتروني', hint: this.email, href: `mailto:${this.email}?subject=${encodeURIComponent('رفيق')}` });
+    if (this.whatsapp) out.push({ icon: 'chat', label: 'واتساب', hint: 'لاقتراح أو للإبلاغ عن مشكلة', href: `https://wa.me/${this.whatsapp}` });
     return out;
   },
 };
@@ -94,13 +111,6 @@ function renderAboutApp() {
       <div class="wn-row static"><span class="wn-tx">الأحاديث والأذكار<small>من كتب السنة، وكل نص بمصدره</small></span></div>
       <div class="wn-row static"><span class="wn-tx">المواقيت والتقويم<small>حساب على جهازك، وAladhan، وتقويم أم القرى</small></span></div>
     </div>
-  </div>
-  <div class="panel"><h3>عن المطور</h3>
-    <div class="set-group wn-links">
-      <div class="wn-row static"><span class="wn-tx">${esc(DEV.name)}<small>صمّم رفيق وطوّره</small></span></div>
-      ${DEV.links().map(l => `<a class="wn-row" href="${esc(l.href)}" target="_blank" rel="noopener"><span class="wn-tx">${l.label}<small>${esc(l.hint)}</small></span><span class="chev" aria-hidden="true">‹</span></a>`).join('')}
-    </div>
-    <p class="wn-dua">إن نفعك رفيق، فلا تنسَ صاحبه ووالديه من دعائك.</p>
   </div>
   <div class="panel">
     <div class="set-group wn-links">

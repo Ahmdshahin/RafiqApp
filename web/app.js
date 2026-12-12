@@ -1548,6 +1548,7 @@ function renderSettings() {
   </div>
 
   ${typeof aboutPanel === 'function' ? aboutPanel() : ''}
+  ${typeof devPanel === 'function' ? devPanel() : ''}
 
   <p class="footnote">رفيق — تطبيق مجاني بلا إعلانات لمحاسبة النفس.<br><a href="privacy.html">سياسة الخصوصية</a> · <a href="terms.html">شروط الاستخدام</a></p>`;
 }
