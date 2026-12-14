@@ -46,9 +46,15 @@ await expect('أمس مسافر: لا رسالة أمس', sentIds(), ['adhkar-mo
 reset(T, {}, {}, day);
 await expect('أول يوم استعمال: لا رسالة أمس', sentIds(), ['adhkar-morning', 'duha', 'adhkar-evening', 'witr']);
 reset({ ...T, prayerTime: true, prayerLog: true, reflect: true, cap: 3 }, { [yday]: { v: { fajr: 'jamaa' } } });
-await expect('الحد اليومي ٣', sentIds(), ['time-fajr', 'log-fajr', 'adhkar-morning']);
+await expect('الحد اليومي ٣', sentIds(), ['time-fajr', 'log-fajr', 'fajr-ending']);
 reset({ ...T, prayerTime: true, prayerLog: true, reflect: true }, { [yday]: { v: { fajr: 'jamaa' } } }, {}, '2026-12-01', 0);
-await expect('الحد الافتراضي ٦، وهدوء منتصف الليل لا يسكت النهار', sentIds(), ['time-fajr', 'log-fajr', 'adhkar-morning', 'duha', 'time-dhuhr', 'log-dhuhr']);
+await expect('الحد الافتراضي ٦، وهدوء منتصف الليل لا يسكت النهار', sentIds(), ['time-fajr', 'log-fajr', 'fajr-ending', 'adhkar-morning', 'duha', 'time-dhuhr']);
+reset({ ...T, prayerLog: true }, { [yday]: { v: { fajr: 'jamaa' } }, [day]: { v: { fajr: 'alone' } } });
+await expect('الفجر مسجّل: لا «أدرك الفجر» ولا «هل صلّيت الفجر؟»', (async () => (await sentIds()).filter(x => x.startsWith('fajr') || x === 'log-fajr'))(), []);
+reset({ ...T, prayerLog: true, fajrEnding: false }, { [yday]: { v: { fajr: 'jamaa' } } });
+await expect('«أدرك الفجر» مُطفأ وحده', (async () => (await sentIds()).filter(x => x.startsWith('fajr') || x === 'log-fajr'))(), ['log-fajr']);
+reset({ ...T, prayerLog: true }, { [yday]: { v: { fajr: 'jamaa' } } });
+await expect('«أدرك الفجر» يتبع تسجيل الصلاة لاشتراك قديم', (async () => (await sentIds()).filter(x => x.startsWith('fajr') || x === 'log-fajr'))(), ['log-fajr', 'fajr-ending']);
 await Deno.remove(tmp);
 if (failed) { console.log(`\n${failed} failed`); Deno.exit(1); }
 console.log('\nكل السيناريوهات نجحت');

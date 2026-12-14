@@ -2,6 +2,7 @@
 // تُستدعى كل ٥ دقائق (pg_cron)، فتحسب مواقيت كل مشترك في منطقته وترسل ما حان وقته:
 //   • دخول وقت الصلاة (prayerTime)
 //   • «هل صلّيت؟» بعد الأذان بـ٢٥ دقيقة إن لم تُسجَّل الصلاة (prayerLog) — يحلّ محل إشعار دخول الوقت (نفس الوسم)
+//   • «أدرك الفجر قبل الشروق»: قبل الشروق بـ٢٠ دقيقة إن لم يُسجَّل الفجر (fajrEnding، ويتبع prayerLog إن لم يُختر)
 //   • بداية الثلث الأخير من الليل (lastThird)
 //   • محاسبة الليل بعد العشاء بساعتين إن لم تُكتب (reflect)
 //   • أذكار الصباح بعد الشروق بـ٢٠ دقيقة، والمساء بعد العصر بـ٣٠ دقيقة، إن لم تُسجَّل وكانت من بنوده (adhkar)
@@ -35,6 +36,7 @@ const LOG_ACTIONS = [{ action: 'jamaa', title: 'صلّيتها في جماعة' 
 const JUMUAH_LOG_ACTIONS = [{ action: 'first', title: 'صلّيتها مع الخطبة' }, { action: 'alone', title: 'صلّيتها ظهراً' }];
 const LOG_AFTER_MIN = 25, JUMUAH_LOG_AFTER_MIN = 75;
 const DUHA_AFTER_SUNRISE_MIN = 20;   // مثل web/app.js
+const FAJR_END_BEFORE_MIN = 20;      // «أدرك الفجر» قبل الشروق — مثل web/notify.js
 const DEFAULT_CAP = 6;               // الحد الأقصى اليومي الافتراضي — مثل الإعدادات في التطبيق
 // يوم الجمعة يبدأ من JUMUAH_FROM — مطابق لـ Scoring.isJumuah في web/core/scoring.js؛ عدّل الاثنين معاً
 const JUMUAH_FROM = '2026-12-11';
@@ -172,6 +174,15 @@ Deno.serve(async () => {
         });
       }
     });
+
+    // قبل خروج وقت الفجر: يحلّ محل «هل صلّيت الفجر؟» (نفس الوسم)، ولا يُرسل إن سُجّل الفجر
+    const fajrEndAt = new Date(pt.sunrise.getTime() - FAJR_END_BEFORE_MIN * MIN);
+    if ((types.fajrEnding ?? types.prayerLog) && fajrEndAt.getTime() > pt.fajr.getTime() + (LOG_AFTER_MIN + 5) * MIN) {
+      due.push({ id: 'fajr-ending', tag: 'prayer-fajr', at: fajrEndAt, card: 'fajr', actions: LOG_ACTIONS, excusable: true,
+        title: 'أدرك الفجر قبل الشروق',
+        body: `باقٍ ${duration(pt.sunrise.getTime() - fajrEndAt.getTime())} على الشروق${ya}. صلِّ الفجر، ثم سجّلها بضغطة.`,
+        needRec: r => !logged(r, 'fajr') });
+    }
 
     // الثلث الأخير من الليل (من المغرب إلى الفجر). يقع غالباً بعد منتصف الليل، فنحسب ليلتين:
     // الليلة الماضية (مغرب أمس ← فجر اليوم) والقادمة (مغرب اليوم ← فجر الغد)، والنافذة تختار ما حان

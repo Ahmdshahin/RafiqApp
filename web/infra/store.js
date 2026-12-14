@@ -77,9 +77,12 @@ function normalize(s) {
   }, s.settings || {});
   // التذكيرات: التفضيلات تُزامَن مع الحساب (سجل ما أُرسل يبقى على الجهاز — انظر notify.js)
   s.settings.notify = Object.assign({ level: 'balanced', quietFrom: 23, cap: 6 }, s.settings.notify || {});
+  const storedTypes = s.settings.notify.types || {};
   s.settings.notify.types = Object.assign(
     { prayerTime: false, prayerLog: true, adhkar: true, nawafil: false, missed: true },
-    s.settings.notify.types || {});
+    storedTypes);
+  // «قبل خروج وقت الفجر» (أُضيف لاحقاً): يتبع تذكير تسجيل الصلاة لمن لم يختره بعد
+  if (!('fajrEnding' in storedTypes)) s.settings.notify.types.fajrEnding = s.settings.notify.types.prayerLog !== false;
   s.days = s.days && typeof s.days === 'object' ? s.days : {};
   s.session = s.session && s.session.user ? s.session : null;
   if (!s.startDate) s.startDate = todayKey();

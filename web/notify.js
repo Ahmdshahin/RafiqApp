@@ -14,10 +14,10 @@
 const MIN = 60000;
 
 const NOTIFY_LEVELS = {
-  quiet: { prayerTime: false, prayerLog: true, adhkar: false, nawafil: false, reflect: false, missed: false },
-  balanced: { prayerTime: false, prayerLog: true, adhkar: true, nawafil: false, reflect: true, missed: true },
-  close: { prayerTime: true, prayerLog: true, adhkar: true, nawafil: true, reflect: true, missed: true },
-  off: { prayerTime: false, prayerLog: false, adhkar: false, nawafil: false, reflect: false, missed: false },
+  quiet: { prayerTime: false, prayerLog: true, fajrEnding: true, adhkar: false, nawafil: false, reflect: false, missed: false },
+  balanced: { prayerTime: false, prayerLog: true, fajrEnding: true, adhkar: true, nawafil: false, reflect: true, missed: true },
+  close: { prayerTime: true, prayerLog: true, fajrEnding: true, adhkar: true, nawafil: true, reflect: true, missed: true },
+  off: { prayerTime: false, prayerLog: false, fajrEnding: false, adhkar: false, nawafil: false, reflect: false, missed: false },
 };
 const NOTIFY_LEVEL_NAMES = [['quiet', 'هادئ'], ['balanced', 'متوازن'], ['close', 'رفيق قريب'], ['off', 'إيقاف']];
 const NOTIFY_LEVEL_DESC = {
@@ -30,6 +30,7 @@ const NOTIFY_LEVEL_DESC = {
 const NOTIFY_TYPES = [
   ['prayerTime', 'دخول وقت الصلاة', 'مع الأذان حسب موقعك'],
   ['prayerLog', 'تسجيل الصلاة', 'بعد الأذان بنحو ٢٥ دقيقة إن لم تسجّلها بعد'],
+  ['fajrEnding', 'قبل خروج وقت الفجر', 'قبل الشروق بـ٢٠ دقيقة إن لم تسجّل الفجر'],
   ['adhkar', 'أذكار الصباح والمساء', 'بعد الشروق، وبعد العصر'],
   ['nawafil', 'الضحى والوتر', 'في وقتهما، لو من بنودك المستهدفة — حتى والتطبيق مغلق'],
   ['reflect', 'محاسبة الليل', 'بعد العشاء بساعتين، سؤالان لدقيقة'],
@@ -48,6 +49,7 @@ const LOG_ACTIONS = [{ action: 'jamaa', title: 'صلّيتها في جماعة' 
 // الجمعة: «هل صلّيت الجمعة؟» بعد الصلاة لا أثناء الخطبة، وأزرارها بقيم PRAYER_OPTS نفسها
 const JUMUAH_LOG_ACTIONS = [{ action: 'first', title: 'صلّيتها مع الخطبة' }, { action: 'alone', title: 'صلّيتها ظهراً' }];
 const LOG_AFTER_MIN = 25, JUMUAH_LOG_AFTER_MIN = 75;
+const FAJR_END_BEFORE_MIN = 20;   // «أدرك الفجر» قبل الشروق — مطابق لدالة الخادم
 const numAr = n => Number(n).toLocaleString('ar-EG');
 function durationAr(ms) {
   const total = Math.max(1, Math.round(ms / MIN)), h = Math.floor(total / 60), m = total % 60;
@@ -153,6 +155,14 @@ function dueReminders(now, log, pt, synced) {
         `هل صلّيت ${prayerLabel(pid, k)}؟`, prayerLogBody(pid, now, pt, k), { card: pid, action: 'سجّل', tag: `prayer-${pid}`, actions: jm ? JUMUAH_LOG_ACTIONS : LOG_ACTIONS });
     }
   });
+
+  // قبل خروج وقت الفجر: قبل الشروق بـ٢٠ دقيقة إن لم تُسجَّل (ويحلّ محل «هل صلّيت الفجر؟» — نفس الوسم)
+  const fajrEndAt = t(pt.sunrise.getTime() - FAJR_END_BEFORE_MIN * MIN);
+  if (synced && !day.v.fajr && counts(BY_ID.fajr, k, day) && fajrEndAt > t(pt.fajr.getTime() + (LOG_AFTER_MIN + 5) * MIN)) {
+    add('fajrEnding', 'fajr-ending', fajrEndAt, pt.sunrise, 'أدرك الفجر قبل الشروق',
+      `باقٍ ${durationAr(pt.sunrise - now)} على الشروق${ya}. صلِّ الفجر، ثم سجّلها بضغطة.`,
+      { card: 'fajr', action: 'سجّل', tag: 'prayer-fajr', actions: LOG_ACTIONS });
+  }
 
   if (synced) {
     const due = id => { const it = BY_ID[id]; return it && counts(it, k, day) && !isDone(it, day.v[id]); };
