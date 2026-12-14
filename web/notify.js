@@ -8,8 +8,8 @@
  * - المخطِّط dueReminders() دالة خالصة تقريباً: تأخذ الوقت والمواقيت والسجل وتُرجع ما حان،
  *   والمُرسِل tickNotify() يعرضه: بانر داخل التطبيق إن كان ظاهراً، وإلا تنبيه نظام إن سُمح به.
  *
- * يعتمد على من app.js: S, save, render, todayKey, addDays, getDay, BY_ID, PRAYERS, counts, isDone,
- * prayerTimesFor, addressName, toast, esc, DUHA_AFTER_SUNRISE_MIN, view, cur, Sync.
+ * يعتمد على: infra/store.js (S, save, getDay)، core/catalog.js (BY_ID, PRAYERS)، core/dates.js (todayKey, addDays)،
+ * app.js (render, counts, isDone, prayerTimesFor, addressName, toast, esc, DUHA_AFTER_SUNRISE_MIN, view, cur)، sync.js (Sync).
  */
 const MIN = 60000;
 
@@ -31,7 +31,7 @@ const NOTIFY_TYPES = [
   ['prayerTime', 'دخول وقت الصلاة', 'مع الأذان حسب موقعك'],
   ['prayerLog', 'تسجيل الصلاة', 'بعد الأذان بنحو ٢٥ دقيقة إن لم تسجّلها بعد'],
   ['adhkar', 'أذكار الصباح والمساء', 'بعد الشروق، وبعد العصر'],
-  ['nawafil', 'الضحى والوتر', 'في وقتهما، لو من بنودك المستهدفة'],
+  ['nawafil', 'الضحى والوتر', 'في وقتهما، لو من بنودك المستهدفة — حتى والتطبيق مغلق'],
   ['reflect', 'محاسبة الليل', 'بعد العشاء بساعتين، سؤالان لدقيقة'],
   ['lastThird', 'الثلث الأخير من الليل', 'يصل والتطبيق مغلق (إشعارات الخادم)', 'push'],
   ['seasons', 'المواسم والصيام', 'أول رجب وشعبان ورمضان، وليلة الاثنين والخميس والأيام البيض', 'push'],
@@ -471,7 +471,8 @@ async function pushSync() {
     const row = {
       endpoint: j.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth,
       tz: (Intl.DateTimeFormat().resolvedOptions().timeZone) || 'Africa/Cairo', lat: loc.lat, lng: loc.lng,
-      method: prayerMethod(), asr_school: asrHanafi() ? 'hanafi' : 'std', types: nset.types || {},
+      method: prayerMethod(), asr_school: asrHanafi() ? 'hanafi' : 'std',
+      types: { ...(nset.types || {}), cap: Number(nset.cap || 6) },   // الحد اليومي يطبّقه الخادم أيضاً
       quiet_from: nset.quietFrom ?? null, name: (u.firstName || addressName(u) || '').slice(0, 30) || null,
     };
     const h = JSON.stringify(row);

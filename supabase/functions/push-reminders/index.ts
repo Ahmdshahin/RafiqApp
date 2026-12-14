@@ -5,6 +5,9 @@
 //   • بداية الثلث الأخير من الليل (lastThird)
 //   • محاسبة الليل بعد العشاء بساعتين إن لم تُكتب (reflect)
 //   • أذكار الصباح بعد الشروق بـ٢٠ دقيقة، والمساء بعد العصر بـ٣٠ دقيقة، إن لم تُسجَّل وكانت من بنوده (adhkar)
+//   • الضحى (بعد وقتها بنصف ساعة) والوتر أو قيام الليل (بعد العشاء بساعة ونصف) لمن يستهدفها ولم يسجّلها (nawafil)
+//   • يوم لم يُسجَّل: رسالة واحدة صباح اليوم التالي بين ٨ و١ ظهراً (missed)
+//   • الحد الأقصى اليومي (types.cap، الافتراضي ٦) لكل اشتراك — مثل التطبيق
 //   • ساعات الهدوء: من الساعة المختارة حتى الفجر (أو من منتصف الليل حتى الفجر) — مثل quietHours في التطبيق
 //   • في أيام العذر (تستمر وحدها حتى تُنهى) لا يُرسل شيء من الثلاثة الأولى
 //   • يوم الجمعة للرجل غير المسافر: «الجمعة» بدل «الظهر»، و«هل صلّيت الجمعة؟» بعد الصلاة لا أثناء الخطبة
@@ -31,6 +34,8 @@ const MIN = 60_000, WINDOW = 6 * MIN;   // ما حان في آخر ٦ دقائق
 const LOG_ACTIONS = [{ action: 'jamaa', title: 'صلّيتها في جماعة' }, { action: 'alone', title: 'صلّيتها فرادى' }];
 const JUMUAH_LOG_ACTIONS = [{ action: 'first', title: 'صلّيتها مع الخطبة' }, { action: 'alone', title: 'صلّيتها ظهراً' }];
 const LOG_AFTER_MIN = 25, JUMUAH_LOG_AFTER_MIN = 75;
+const DUHA_AFTER_SUNRISE_MIN = 20;   // مثل web/app.js
+const DEFAULT_CAP = 6;               // الحد الأقصى اليومي الافتراضي — مثل الإعدادات في التطبيق
 // يوم الجمعة يبدأ من JUMUAH_FROM — مطابق لـ Scoring.isJumuah في web/core/scoring.js؛ عدّل الاثنين معاً
 const JUMUAH_FROM = '2026-12-11';
 
@@ -93,7 +98,7 @@ export function isQuiet(now: Date, fajr: Date, hour: number, quietFrom: number |
   return hour >= quietFrom;              // من الساعة المختارة حتى منتصف الليل
 }
 
-type Due = { id: string; tag: string; at: Date; title: string; body: string; card: string | null; always?: boolean; excusable?: boolean; actions?: any[]; needTarget?: string; needRec?: (rec: any) => boolean; build?: (rec: any) => string };
+type Due = { id: string; tag: string; at: Date; title: string; body: string; card: string | null; always?: boolean; excusable?: boolean; actions?: any[]; needTarget?: string; needRec?: (rec: any) => boolean; skipIf?: (rec: any) => Promise<boolean>; build?: (rec: any) => string };
 
 Deno.serve(async () => {
   const now = new Date();
@@ -119,15 +124,18 @@ Deno.serve(async () => {
     };
     const logged = (r: any, pid: string) => !!(r.v && r.v[pid]);
     // في أيام العذر لا تنبيهات للصلاة ولا للثلث الأخير
-    let excused: boolean | null = null;
-    const isExcused = async () => {
-      if (excused === null) {
+    // سجلات آخر ٣١ يوماً (للعذر اليوم وأمس، ولليوم الفائت) — تُقرأ مرة واحدة عند الحاجة
+    let recent: Record<string, any> | null = null;
+    const recentRecs = async () => {
+      if (recent === null) {
         const { data } = await supa.from('day_records').select('day,data').eq('user_id', sub.user_id)
-          .gte('day', shiftDay(day, -EXCUSE_SCAN)).lte('day', day);
-        excused = excuseOn(Object.fromEntries((data || []).map((r: any) => [r.day, r.data || {}])), day);
+          .gte('day', shiftDay(day, -EXCUSE_SCAN - 1)).lte('day', day);
+        recent = Object.fromEntries((data || []).map((r: any) => [r.day, r.data || {}]));
       }
-      return excused;
+      return recent!;
     };
+    const excusedOn = async (d: string) => excuseOn(await recentRecs(), d);
+    const isExcused = () => excusedOn(day);
 
     // الجمعة: نقرأ نوع الحساب والسفر فقط يوم الجمعة وحين يقترب تنبيه صلاة بعد الظهر
     const inWin = (t: number) => now.getTime() >= t && now.getTime() - t <= WINDOW;
@@ -178,14 +186,16 @@ Deno.serve(async () => {
     }
 
     // أذكار الصباح والمساء — نفس نصوص web/notify.js؛ لمن يستهدفها ولم يسجّلها اليوم
-    let targets: Record<string, boolean> | null = null;
-    const targeted = async (id: string) => {
-      if (targets === null) {
-        const { data: st } = await supa.from('user_settings').select('settings').eq('user_id', sub.user_id).maybeSingle();
-        targets = (st && st.settings && st.settings.targets) || {};
+    let setts: { targets: Record<string, boolean>; start: string | null } | null = null;
+    const userSettings = async () => {
+      if (setts === null) {
+        const { data: st } = await supa.from('user_settings').select('settings,start_date').eq('user_id', sub.user_id).maybeSingle();
+        setts = { targets: (st && st.settings && st.settings.targets) || {}, start: (st && st.start_date) || null };
       }
-      return targets![id] !== false;
+      return setts!;
     };
+    // البند من بنوده المستهدفة ما لم يُلغِه (targets[id] === false) — مثل Scoring.isTargeted
+    const targeted = async (id: string) => (await userSettings()).targets[id] !== false;
     if (types.adhkar) {
       due.push({ id: 'adhkar-morning', tag: 'adhkar-morning', at: new Date(pt.sunrise.getTime() + 20 * MIN), card: 'morning',
         title: `صباح الخير${ya}`, body: 'أذكار الصباح في انتظارك، دقائق يسيرة تحفظ يومك بإذن الله.',
@@ -193,6 +203,36 @@ Deno.serve(async () => {
       due.push({ id: 'adhkar-evening', tag: 'adhkar-evening', at: new Date(pt.asr.getTime() + 30 * MIN), card: 'evening',
         title: 'أذكار المساء', body: `قبل المغرب، خذ دقائق لأذكار المساء${ya}.`,
         needTarget: 'evening', needRec: r => !(r.v && r.v.evening) });
+    }
+
+    // الضحى والوتر وقيام الليل — نفس نصوص web/notify.js، ولا تُرسل في أيام العذر
+    if (types.nawafil) {
+      const duha = new Date(pt.sunrise.getTime() + DUHA_AFTER_SUNRISE_MIN * MIN);
+      if (duha.getTime() + 30 * MIN < pt.dhuhr.getTime() - 15 * MIN) due.push({ id: 'duha', tag: 'duha', at: new Date(duha.getTime() + 30 * MIN), card: 'duha', excusable: true,
+        title: 'صلاة الضحى', body: 'دخل وقت الضحى، وركعتان تكفيان صدقةً عن مفاصلك كلها.',
+        needTarget: 'duha', needRec: r => !(Number(r.v && r.v.duha) >= 2) });
+      const nightAt = new Date(pt.isha.getTime() + 90 * MIN);
+      // الوتر أولاً؛ وإن صلّاه (أو ليس من بنوده) فقيام الليل
+      due.push({ id: 'witr', tag: 'witr', at: nightAt, card: 'witr', excusable: true,
+        title: 'الوتر قبل النوم', body: `اختم يومك بركعة وتر${ya}، فإن الله وترٌ يحب الوتر.`,
+        needTarget: 'witr', needRec: r => !(Number(r.v && r.v.witr) >= 1) });
+      due.push({ id: 'qiyam', tag: 'qiyam', at: nightAt, card: 'qiyam', excusable: true,
+        title: 'قيام الليل', body: `ركعتان في جوف الليل${ya}، ولو قليلاً.`,
+        needTarget: 'qiyam', needRec: r => !(r.v && r.v.qiyam),
+        skipIf: async r => (await targeted('witr')) && !(Number(r.v && r.v.witr) >= 1) });   // يُرسل الوتر بدلاً منه
+    }
+
+    // يوم لم يُسجَّل أمس: رسالة واحدة بين ٨ صباحاً و١ ظهراً (وبعد الفجر بساعة على الأقل)
+    if (types.missed && hour >= 8 && hour < 13 && now.getTime() >= pt.fajr.getTime() + 60 * MIN) {
+      const y = shiftDay(day, -1);
+      due.push({ id: `missed-${y}`, tag: `missed-${y}`, at: now, card: null,
+        title: `يوم جديد${ya}`, body: 'كل يوم بداية جديدة. وإن كنت صليت أمس ولم تسجّل، فيمكنك تسجيله الآن.',
+        skipIf: async () => {
+          const st = await userSettings(), recs = await recentRecs(), yd = recs[y] || {};
+          if (!st.start || y < st.start) return true;                 // قبل بداية استعماله
+          if (yd.travel || Object.keys(yd.v || {}).length) return true;   // سجّل شيئاً، أو كان مسافراً
+          return await excusedOn(y);                                   // يوم عذر
+        } });
     }
 
     if (types.reflect) due.push({ id: 'reflect', tag: 'reflect', at: new Date(pt.isha.getTime() + 120 * MIN), card: 'reflect',
@@ -226,16 +266,30 @@ Deno.serve(async () => {
         title: `غداً ${wd === 1 ? 'الاثنين' : 'الخميس'}`, body: `لمن ينوي الصيام: ${fajrT}` });
     }
 
+    // الحد الأقصى اليومي: ما أُرسل اليوم لهذا الاشتراك (جدول push_sent) — يُقرأ مرة واحدة عند الحاجة
+    const cap = Number(types.cap) > 0 ? Number(types.cap) : DEFAULT_CAP;
+    let sentToday: number | null = null;
+    const capReached = async () => {
+      if (sentToday === null) {
+        const { count } = await supa.from('push_sent').select('key', { count: 'exact', head: true }).eq('sub_id', sub.id).like('key', `${day}|%`);
+        sentToday = count || 0;
+      }
+      return sentToday >= cap;
+    };
+
     for (const r of due) {
       if (now < r.at || now.getTime() - r.at.getTime() > WINDOW) continue;
       if (quiet && !r.always) continue;
       if (r.excusable && await isExcused()) continue;   // أيام العذر
       if (r.needTarget && !(await targeted(r.needTarget))) continue;   // ليس من بنوده المستهدفة
       if (r.needRec && !r.needRec(await record())) continue;   // ما سُجّل لا يُذكَّر به
+      if (r.skipIf && await r.skipIf(await record())) continue;
+      if (await capReached()) continue;   // بلغ الحد اليومي
       const body = r.build ? r.build(await record()) : r.body;
       const key = `${day}|${r.id}`;
       const { error: dup } = await supa.from('push_sent').insert({ sub_id: sub.id, key });
       if (dup) continue;   // أُرسل من قبل
+      sentToday = (sentToday || 0) + 1;
       try {
         await webpush.sendNotification({ endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },
           JSON.stringify({ title: r.title, body, tag: r.tag, card: r.card, day, actions: r.actions || [] }), { TTL: 1800, urgency: 'high' });

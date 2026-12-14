@@ -2725,3 +2725,28 @@ body.sheet-open { overflow: hidden; }
 .du-share { display: inline-flex; align-items: center; gap: 5px; font-size: 13px; }
 .du-share svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .wn-dua { margin: 10px 4px 0; font-size: 13.5px; line-height: 1.8; color: var(--muted); text-align: center; }
+
+/* ---------- المسبحة: «أذكاري» (الأذكار التي يضيفها المستخدم) ---------- */
+.ts-chips .chip.mine { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--accent) 70%, transparent);
+  -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+.ts-chips .chip.mine::after { content: ''; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); margin-inline-start: 7px; vertical-align: middle; }
+.ts-chips .chip.mine[aria-pressed="true"]::after { background: var(--on-accent); }
+.ts-chips .chip.add { background: transparent; color: var(--tint); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--tint) 45%, transparent);
+  font-family: var(--font-ui); border-radius: 999px; min-width: 44px; padding-inline: 0; font-size: 22px; line-height: 1; display: inline-grid; place-items: center; }
+.ts-dim.ts-dim-clear { background: transparent; animation: none; }
+.ts-menu { position: fixed; z-index: 62; width: 210px; background: var(--cell); border-radius: 16px; box-shadow: 0 12px 34px rgba(0, 0, 0, .22); overflow: hidden; animation: tsFade .15s ease; }
+.ts-menu button { display: block; width: 100%; text-align: start; border: 0; background: none; color: var(--text); font: inherit; font-size: 15px; padding: 13px 14px; border-bottom: .5px solid var(--sep); cursor: pointer; }
+.ts-menu button:last-child { border-bottom: 0; }
+.ts-menu button.danger { color: var(--warn); }
+.ts-mine-text { width: 100%; font-family: var(--font-dhikr); font-weight: 700; font-size: 19px; line-height: 1.7; text-align: center; resize: none; margin: 2px 0 0; }
+.ts-sheet p.ts-mine-hint { margin: 4px 2px 6px; font-size: 12px; text-align: start; }
+.ts-sheet p.ts-mine-lb { margin: 8px 2px 6px; font-weight: 600; color: var(--text); }
+.ts-sheet .ts-targets { margin-bottom: 6px; }
+.ts-sheet .ts-chips.ts-wrap { flex-wrap: wrap; margin: 0 0 14px; padding-inline: 0; }
+.ts-order { margin: 10px 0 14px; }
+.ts-order-row { display: flex; align-items: center; gap: 10px; padding: 10px 6px 10px 12px; background: var(--cell); border-radius: 14px; margin-bottom: 8px;
+  box-shadow: inset 0 0 0 1px var(--sep); transition: box-shadow .15s, transform .15s; }
+.ts-order-row.lifted { box-shadow: 0 10px 24px rgba(0, 0, 0, .18); transform: scale(1.02); position: relative; z-index: 1; }
+.ts-order-row i { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); flex: none; }
+.ts-order-row span { flex: 1; font-family: var(--font-dhikr); font-weight: 700; font-size: 16px; }
+.ts-handle { border: 0; background: none; color: var(--muted); font-size: 22px; line-height: 1; padding: 6px 10px; cursor: grab; touch-action: none; }
