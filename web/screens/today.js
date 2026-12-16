@@ -96,6 +96,7 @@ function renderToday() {
           <strong>${hidePct() ? 'يومك مع الله' : p.total ? `${ex.on ? 'أنجزتِ' : 'أنجزت'} ${p.done} من ${p.total}` : ex.on ? 'أيام العذر' : 'تقدم اليوم'}</strong>
           <span>${cheer}</span>
         </div>
+        ${weatherHeroHTML(k)}
       </div>
       <div class="hero-prayers">
         <div class="hp-head"><span>الصلوات</span><b>${excused ? 'أيام عذر' : `${prayed} / 5`}</b></div>

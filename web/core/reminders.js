@@ -136,6 +136,26 @@ const Reminders = (() => {
     return { kind, at: new Date(t), now: t <= from.getTime() + 3600e3, value: hit[kind].value };
   }
 
+  // الطقس الآن (لكارت «اليوم»): ساعة التوقع الحالية ← { sky، temp } — sky: clear/partly/cloud/fog/drizzle/rain/snow/storm
+  function weatherSky(code) {
+    if (WX_STORM.includes(code)) return 'storm';
+    if (WX_FOG.includes(code)) return 'fog';
+    if (code >= 71 && code <= 77 || code === 85 || code === 86) return 'snow';
+    if (code >= 61 && code <= 67 || code >= 80 && code <= 82) return 'rain';
+    if (code >= 51 && code <= 57) return 'drizzle';
+    if (code === 3) return 'cloud';
+    if (code === 2) return 'partly';
+    return 'clear';
+  }
+  function weatherNow(w, now) {
+    if (!w || !Array.isArray(w.t)) return null;
+    const s = now.getTime() / 1000;
+    let i = -1;
+    w.t.forEach((t, j) => { if (t <= s && s - t < 3600) i = j; });
+    if (i < 0 || w.temp[i] == null) return null;
+    return { sky: weatherSky(w.code[i]), temp: w.temp[i] };
+  }
+
   // النصوص. ya: « يا فلان» أو ''. label(pid): اسم الصلاة في اليوم («الجمعة» بدل «الظهر» لمن تلزمه)
   const text = {
     prayerTimeTitle: (label, clock) => `${label} · ${clock}`,
@@ -171,6 +191,11 @@ const Reminders = (() => {
     },
     missedTitle: ya => `يوم جديد${ya}`,
     missedBody: 'كل يوم بداية جديدة. وإن كنت صليت أمس ولم تسجّل، فيمكنك تسجيله الآن.',
+    // كلمة كارت «اليوم»: حال السماء، أو التحذير إن وُجد (بالذهبي)
+    skyLabel: (sky, day) => ({ clear: day ? 'مشمس' : 'صافٍ', partly: 'غائم جزئياً', cloud: 'غائم', fog: 'شبورة',
+      drizzle: 'رذاذ', rain: 'أمطار', snow: 'ثلج', storm: 'عواصف' })[sky] || '',
+    alertLabel: kind => ({ storm: 'عواصف رعدية', rain: 'أمطار غزيرة', wind: 'رياح شديدة', heat: 'حر شديد',
+      cold: 'برد شديد', fog: 'شبورة كثيفة', dust: 'أتربة' })[kind] || '',
     // سطر التحذير (أو '' بلا تحذير). clock: وقت al.at منسّقاً («١١:٠٠ ص»)، والدقائق الصفرية تُحذف
     weatherLine(al, clock) {
       if (!al) return '';
@@ -194,7 +219,7 @@ const Reminders = (() => {
     MIN, PRAYERS, LABEL, AT, DEFAULT_CAP, LOG_ACTIONS, JUMUAH_LOG_ACTIONS,
     IQAMA_DEFAULT, IQAMA_MAX, iqamaMin, iqamaReminderAt,
     num, duration, callFor, isQuiet, text,
-    WX, round1, weatherUrls, weatherParse, weatherLoad, weatherAlert, weatherCarrier,
+    WX, round1, weatherUrls, weatherParse, weatherLoad, weatherAlert, weatherCarrier, weatherSky, weatherNow,
   };
 })();
 if (typeof module !== 'undefined') module.exports = Reminders;

@@ -114,3 +114,14 @@ test('الطقس: الإحداثيات مقرّبة في الطلب، والأت
   assert.deepEqual(w.dust, [null, 400]);
   assert.equal(R.weatherParse(null, null), null);
 });
+
+test('الطقس الآن (كارت اليوم): ساعة التوقع الحالية وحال السماء', () => {
+  const w = wxDay({ 5: { code: 3, temp: 17.6 }, 6: { code: 95 } });
+  assert.deepEqual(R.weatherNow(w, new Date(Date.UTC(2026, 11, 14, 5, 40))), { sky: 'cloud', temp: 17.6 });
+  assert.equal(R.weatherNow(w, new Date(Date.UTC(2026, 11, 14, 6, 10))).sky, 'storm');
+  assert.equal(R.weatherNow(w, new Date(Date.UTC(2026, 11, 20))), null);   // خارج التوقع
+  assert.equal(R.weatherNow(null, utc(3)), null);
+  assert.deepEqual([45, 61, 81, 53, 73, 2, 0].map(R.weatherSky), ['fog', 'rain', 'rain', 'drizzle', 'snow', 'partly', 'clear']);
+  assert.equal(R.text.skyLabel('clear', false), 'صافٍ');
+  assert.equal(R.text.alertLabel('wind'), 'رياح شديدة');
+});

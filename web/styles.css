@@ -851,6 +851,11 @@ form.panel .field:last-of-type { margin-bottom: 16px; }
 /* بطاقة التقدم */
 .hero { flex-direction: column; align-items: stretch; gap: 14px; padding: 16px; }
 .hero-top { display: flex; align-items: center; gap: 16px; }
+.hero-wx { margin-inline-start: auto; display: flex; flex-direction: column; align-items: center; gap: 3px; flex-shrink: 0; }
+.hero-wx svg { width: 30px; height: 30px; stroke: #F3D98B; fill: none; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.hero-wx b { font-size: 22px; line-height: 1.1; font-weight: 600; }
+.hero-wx small { font-size: 12px; opacity: .72; white-space: nowrap; }
+.hero-wx small.warn { color: #F3D98B; opacity: 1; font-weight: 600; }
 .hero-text strong { font-size: 18px; }
 .hero-text span { display: block; font-size: 14px; line-height: 1.5; margin-top: 2px; }
 .hero-prayers { border-top: 1px solid color-mix(in srgb, var(--on-hero) 16%, transparent); padding-top: 12px; }

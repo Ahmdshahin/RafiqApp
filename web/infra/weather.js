@@ -1,7 +1,7 @@
 'use strict';
 /*
- * رفيق — الطقس لتحذيرات التنبيهات فقط (لا يظهر في أي شاشة)
- * - يُطلب من Open-Meteo بإحداثيات مدينة المواقيت مقرّبة (~١١ كم)، فقط قرب تنبيهات الفجر والصباح والظهر،
+ * رفيق — الطقس: تحذير في التنبيهات، وركن صغير في كارت «اليوم» (ui/weather.js)
+ * - يُطلب من Open-Meteo بإحداثيات مدينة المواقيت مقرّبة (~١١ كم)، عند فتح «اليوم» وقرب تنبيهات الفجر والصباح والظهر،
  *   ومرة كل ٣ ساعات على الأكثر؛ ويُحفظ على هذا الجهاز (rafiq.weather) ولا يُزامَن.
  * - لا ننتظره أبداً: tickNotify يقرأ المحفوظ فوراً، والطلب في الخلفية. الفشل صامت (التنبيه يصل بلا سطر).
  * - القواعد والنصوص في core/reminders.js (مشتركة مع دالة الخادم).
@@ -19,8 +19,8 @@ const Weather = (() => {
     const c = read();
     return loc && c && c.loc === locKey(loc) && c.data && Date.now() - c.at < FRESH ? c.data : null;
   }
-  // طلب في الخلفية إن لزم (لا شيء في وضع التجربة أو بلا إنترنت أو إن طُلب قريباً)
-  function refresh(loc) {
+  // طلب في الخلفية إن لزم (لا شيء في وضع التجربة أو بلا إنترنت أو إن طُلب قريباً). onDone: بعد الحفظ
+  function refresh(loc, onDone) {
     if (pending || window.RAFIQ_DEMO || !loc || navigator.onLine === false) return;
     const c = read(), key = locKey(loc);
     if (c && c.loc === key && Date.now() - c.at < (c.data ? FRESH : RETRY)) return;
@@ -28,7 +28,7 @@ const Weather = (() => {
     pending = Reminders.weatherLoad(loc.lat, loc.lng, get)
       .then(data => write({ loc: key, at: Date.now(), data }))
       .catch(() => write({ loc: key, at: Date.now(), data: null }))
-      .finally(() => { pending = null; });
+      .finally(() => { pending = null; if (onDone) try { onDone(); } catch (e) { /* لا شيء */ } });
   }
   return { cached, refresh };
 })();
