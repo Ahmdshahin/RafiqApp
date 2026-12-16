@@ -1,44 +1,63 @@
-// ساعات الهدوء: دالة الخادم (supabase/functions/push-reminders) يجب أن تطابق التطبيق (web/notify.js)
+// قواعد التذكيرات المشتركة (web/core/reminders.js): نسخة الخادم مولَّدة منها، وساعات الهدوء تعمل كما يجب
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const { pathToFileURL } = require('node:url');
+const R = require('../../web/core/reminders.js');
 
-const read = f => fs.readFileSync(path.join(__dirname, '../..', f), 'utf8');
-// نقتطع الدالتين من الملفين (الخادم TypeScript: نحذف الأنواع)
-function extract(src, re) {
-  const m = src.match(re);
-  assert.ok(m, 'function not found: ' + re);
-  return m[0];
-}
-const serverSrc = extract(read('supabase/functions/push-reminders/index.ts'), /export function isQuiet\([\s\S]*?\r?\n}\r?\n/)
-  .replace('export ', '')
-  .replace('(now: Date, fajr: Date, hour: number, quietFrom: number | null | undefined)', '(now, fajr, hour, quietFrom)');
-const localSrc = extract(read('web/notify.js'), /function inQuietHours\([\s\S]*?\r?\n}\r?\n/);
-// eslint-disable-next-line no-new-func
-const { isQuiet, inQuietHours } = new Function(`${serverSrc}\n${localSrc}\nreturn { isQuiet, inQuietHours };`)();
+const root = path.join(__dirname, '../..');
+
+test('نسخة الخادم من reminders.js مطابقة للمصدر (شغّل node tools/sync-shared.mjs إن فشل)', async () => {
+  const { SHARED, generate } = await import(pathToFileURL(path.join(root, 'tools/sync-shared.mjs')).href);
+  for (const f of SHARED) {
+    const onDisk = fs.readFileSync(path.join(root, f.out), 'utf8').replace(/\r\n/g, '\n');
+    assert.equal(onDisk, generate(f), f.out);
+  }
+});
+
+test('الخادم لا يكرّر ما في الملف المشترك', () => {
+  const server = fs.readFileSync(path.join(root, 'supabase/functions/push-reminders/index.ts'), 'utf8');
+  assert.match(server, /import Reminders from '\.\/reminders\.js'/);
+  for (const dup of ['أدرك تكبيرة الإحرام', 'أول صلوات يومك', 'function duration(', 'function isQuiet(', 'IQAMA_DEFAULT ='])
+    assert.ok(!server.includes(dup), `نص مكرّر في الخادم: ${dup}`);
+});
 
 const at = (h, m) => new Date(2026, 5, 15, h, m);   // يوم واحد بالتوقيت المحلي
+const quiet = (now, fajr, q) => R.isQuiet(now, fajr, now.getHours(), q);
 
-for (const [season, fajr] of [['شتاء (الفجر ٥:٠٠)', at(5, 0)], ['صيف (الفجر ٣:١٥)', at(3, 15)]]) {
-  test(`ساعات الهدوء في الخادم = التطبيق، كل ربع ساعة — ${season}`, () => {
-    for (const q of [null, 21, 22, 23, 0]) {
-      for (let min = 0; min < 24 * 60; min += 15) {
-        const now = at(Math.floor(min / 60), min % 60);
-        assert.equal(isQuiet(now, fajr, now.getHours(), q), inQuietHours(now, { fajr }, q),
-          `quietFrom=${q} at ${now.toTimeString().slice(0, 5)}`);
-      }
-    }
-  });
-}
+test('ساعات الهدوء: من الساعة المختارة حتى الفجر', () => {
+  const fajr = at(5, 0);
+  assert.equal(quiet(at(22, 30), fajr, 22), true);
+  assert.equal(quiet(at(21, 59), fajr, 22), false);
+  assert.equal(quiet(at(4, 0), fajr, 22), true);     // بعد منتصف الليل وقبل الفجر
+  assert.equal(quiet(at(5, 30), fajr, 22), false);
+  for (const q of [null, undefined, '']) assert.equal(quiet(at(2, 0), fajr, q), false, `بدون: ${q}`);
+});
 
 test('«منتصف الليل» لا يُسكت النهار (الخطأ القديم: كل اليوم صامت)', () => {
   const fajr = at(5, 0);
-  assert.equal(isQuiet(at(15, 30), fajr, 15, 0), false);   // العصر
-  assert.equal(isQuiet(at(2, 0), fajr, 2, 0), true);       // بعد منتصف الليل
+  assert.equal(quiet(at(15, 30), fajr, 0), false);   // العصر
+  assert.equal(quiet(at(2, 0), fajr, 0), true);      // بعد منتصف الليل
 });
 
 test('تذكير الفجر في الصيف لا يُحجب بعد الفجر ولو قبل الرابعة', () => {
-  assert.equal(isQuiet(at(3, 40), at(3, 15), 3, 22), false);
+  assert.equal(quiet(at(3, 40), at(3, 15), 22), false);
+});
+
+test('الإقامة: دقائق صالحة وإلا الافتراضي، ولا تنبيه إن كانت الإقامة قريبة جداً من الأذان', () => {
+  assert.equal(R.iqamaMin({ fajr: 30 }, 'fajr'), 30);
+  assert.equal(R.iqamaMin({ fajr: 99 }, 'fajr'), R.IQAMA_DEFAULT.fajr);
+  assert.equal(R.iqamaMin(null, 'maghrib'), R.IQAMA_DEFAULT.maghrib);
+  const adhan = at(12, 0);
+  assert.equal(R.iqamaReminderAt(adhan, 12).getTime(), at(12, 7).getTime());
+  assert.equal(R.iqamaReminderAt(adhan, 7).getTime(), at(12, 2).getTime());
+  assert.equal(R.iqamaReminderAt(adhan, 6), null);
+});
+
+test('المدة بالعربية', () => {
+  assert.equal(R.duration(40 * 60000), '٤٠ دقيقة');
+  assert.equal(R.duration(125 * 60000), 'ساعتان و٥ دقائق');
+  assert.equal(R.duration(60 * 60000), 'ساعة');
 });

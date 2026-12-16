@@ -8,6 +8,7 @@ src = src.replace(/\r\n/g, '\n')
   .replace(/import \{ createClient \}[^\n]*\nimport webpush[^\n]*\n/, `import { fakeSupa, fakePush } from '${new URL('fake.ts', here).href}';\n`)
   .replace(/const supa = createClient[\s\S]*?VAPID_PRIVATE_KEY'\)!\);/, 'const supa: any = fakeSupa; const webpush: any = fakePush;')
   .replace('Deno.serve(async () => {\n  const now = new Date();', 'export async function handler(now: Date) {');
+src = src.replace("from './reminders.js'", `from '${new URL('../../supabase/functions/push-reminders/reminders.js', here).href}'`);
 src = src.trimEnd().replace(/\}\);$/, '}\n');
 const tmp = await Deno.makeTempFile({ suffix: '.ts' });
 await Deno.writeTextFile(tmp, src);
@@ -21,16 +22,20 @@ function reset(types: any, recs: Record<string, any>, settings: any = {}, start 
   DB.user_settings = [{ user_id: 'u1', settings, start_date: start }];
   DB.push_sent = []; SENT.length = 0;
 }
-async function sentIds() {
-  const t0 = Date.UTC(2026, 11, 13, 22, 0);   // منتصف ليل القاهرة
+// كل ما أُرسل في كل سيناريو بنصّه الكامل — يُقارَن بـ snapshot.json (UPDATE=1 لكتابته من جديد)
+const SNAP: Record<string, any[]> = {};
+let label = '';
+async function sentIds(t0 = Date.UTC(2026, 11, 13, 22, 0)) {   // منتصف ليل القاهرة
   for (let m = 0; m < 24 * 60; m += 5) await handler(new Date(t0 + m * 60000));
+  SNAP[label] = SENT.map(x => ({ ...x }));
   return DB.push_sent.map(k => k.key.split('|')[1]);
 }
 let failed = 0;
-async function expect(label: string, got: Promise<string[]>, want: string[]) {
+async function expect(lb: string, got: Promise<string[]>, want: string[]) {
+  label = lb;
   const g = await got, ok = JSON.stringify(g) === JSON.stringify(want);
   if (!ok) failed++;
-  console.log(`${ok ? '✓' : '✗'} ${label}${ok ? '' : `\n    got:  ${g.join(', ')}\n    want: ${want.join(', ')}`}`);
+  console.log(`${ok ? '✓' : '✗'} ${lb}${ok ? '' : `\n    got:  ${g.join(', ')}\n    want: ${want.join(', ')}`}`);
 }
 const T = { prayerTime: false, prayerLog: false, adhkar: true, nawafil: true, missed: true, reflect: false };
 reset(T, {});
@@ -64,6 +69,26 @@ reset({ ...T, prayerTime: true, prayerLog: true, iqama: true, cap: 3 }, { [yday]
 await expect('قبل الإقامة خارج الحد اليومي', (async () => { const ids = await sentIds(); return [ids.filter(x => !x.startsWith('iqama-')).length + '', ids.filter(x => x.startsWith('iqama-')).length + '']; })(), ['3', '5']);
 reset({ ...T, iqama: false }, {});
 await expect('قبل الإقامة مُطفأ', iqOnly(), []);
+// الجمعة (١٨ ديسمبر) لرجل غير مسافر: «الجمعة» بدل الظهر، ولا «قبل الإقامة» للجمعة
+const fri = Date.UTC(2026, 11, 17, 22, 0);
+reset({ ...T, prayerTime: true, prayerLog: true, iqama: true, cap: 20 }, { '2026-12-17': { v: { fajr: 'jamaa' } } }, { gender: 'male' });
+await expect('الجمعة: لا إقامة للظهر، و«هل صلّيت الجمعة؟» بعد ٧٥ دقيقة', (async () => (await sentIds(fri)).filter(x => /dhuhr/.test(x)))(), ['time-dhuhr', 'log-dhuhr']);
+reset({ ...T, prayerTime: true, prayerLog: true, iqama: true, cap: 20 }, { '2026-12-17': { v: { fajr: 'jamaa' } } }, { gender: 'female' });
+await expect('الجمعة لامرأة: الظهر كالمعتاد وله إقامة', (async () => (await sentIds(fri)).filter(x => /dhuhr/.test(x)))(), ['time-dhuhr', 'iqama-dhuhr', 'log-dhuhr']);
+
+const snapFile = new URL('snapshot.json', here);
+const snapNow = JSON.stringify(SNAP, null, 1);
+if (Deno.env.get('UPDATE')) { await Deno.writeTextFile(snapFile, snapNow); console.log('\nكُتب snapshot.json'); }
+else {
+  let old = '';
+  try { old = await Deno.readTextFile(snapFile); } catch { old = ''; }
+  if (!old) console.log('\n(لا يوجد snapshot.json بعد — شغّل UPDATE=1)');
+  else if (old !== snapNow) {
+    failed++;
+    const a = JSON.parse(old), b = SNAP;
+    for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) if (JSON.stringify(a[k]) !== JSON.stringify(b[k])) console.log(`✗ نصوص مختلفة عن snapshot.json: ${k}`);
+  } else console.log('\n✓ كل النصوص مطابقة لـ snapshot.json');
+}
 await Deno.remove(tmp);
 if (failed) { console.log(`\n${failed} failed`); Deno.exit(1); }
 console.log('\nكل السيناريوهات نجحت');

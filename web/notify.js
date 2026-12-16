@@ -8,10 +8,11 @@
  * - المخطِّط dueReminders() دالة خالصة تقريباً: تأخذ الوقت والمواقيت والسجل وتُرجع ما حان،
  *   والمُرسِل tickNotify() يعرضه: بانر داخل التطبيق إن كان ظاهراً، وإلا تنبيه نظام إن سُمح به.
  *
+ * المواعيد والنصوص وساعات الهدوء من core/reminders.js (Reminders) — مشتركة مع دالة الخادم.
  * يعتمد على: infra/store.js (S, save, getDay)، core/catalog.js (BY_ID, PRAYERS)، core/dates.js (todayKey, addDays)،
- * app.js (render, counts, isDone, prayerTimesFor, addressName, toast, esc, DUHA_AFTER_SUNRISE_MIN, view, cur)، sync.js (Sync).
+ * app.js (render, counts, isDone, prayerTimesFor, addressName, toast, esc, view, cur)، times.js (iqamaMin, iqamaAt)، sync.js (Sync).
  */
-const MIN = 60000;
+const { MIN, AT: RAT, text: RT, LOG_ACTIONS, JUMUAH_LOG_ACTIONS } = Reminders;
 
 const NOTIFY_LEVELS = {
   quiet: { prayerTime: false, prayerLog: true, fajrEnding: true, iqama: false, adhkar: false, nawafil: false, reflect: false, missed: false },
@@ -42,43 +43,17 @@ const NOTIFY_TYPES = [
 // اسم الصلاة في يوم k: يوم الجمعة «الجمعة» بدل «الظهر» لمن تلزمه (prayerName في app.js)
 const prayerLabel = (pid, k) => prayerName(pid, k);
 
-/* ---------- نصوص التذكيرات (مطابقة لدالة الخادم supabase/functions/push-reminders — عدّل الاثنين معاً) ---------- */
-const PRAYER_ORDINAL = ['الأولى', 'الثانية', 'الثالثة', 'الرابعة', 'الخامسة'];
-const PRAYER_CALLS = ['حيّ على الصلاة', 'حيّ على الفلاح', 'الصلاة نور'];   // تتبدّل بين الأيام
-// أزرار تسجيل الصلاة من الإشعار (أندرويد والكمبيوتر؛ آيفون يتجاهلها) — قيمها من PRAYER_OPTS
-const LOG_ACTIONS = [{ action: 'jamaa', title: 'صلّيتها في جماعة' }, { action: 'alone', title: 'صلّيتها فرادى' }];
-// الجمعة: «هل صلّيت الجمعة؟» بعد الصلاة لا أثناء الخطبة، وأزرارها بقيم PRAYER_OPTS نفسها
-const JUMUAH_LOG_ACTIONS = [{ action: 'first', title: 'صلّيتها مع الخطبة' }, { action: 'alone', title: 'صلّيتها ظهراً' }];
-const LOG_AFTER_MIN = 25, JUMUAH_LOG_AFTER_MIN = 75;
-const FAJR_END_BEFORE_MIN = 20;   // «أدرك الفجر» قبل الشروق — مطابق لدالة الخادم
-const IQAMA_BEFORE_MIN = 5;       // «الإقامة بعد ٥ دقائق» — مطابق لدالة الخادم (لا يُرسل إن كانت الإقامة بعد الأذان بأقل من ٧ دقائق)
-const numAr = n => Number(n).toLocaleString('ar-EG');
-function durationAr(ms) {
-  const total = Math.max(1, Math.round(ms / MIN)), h = Math.floor(total / 60), m = total % 60;
-  const hours = h === 1 ? 'ساعة' : h === 2 ? 'ساعتان' : h <= 10 ? `${numAr(h)} ساعات` : `${numAr(h)} ساعة`;
-  const mins = m === 1 ? 'دقيقة' : m === 2 ? 'دقيقتان' : m <= 10 ? `${numAr(m)} دقائق` : `${numAr(m)} دقيقة`;
-  if (!h) return mins;
-  return m ? `${hours} و${mins}` : hours;
-}
 const clockAr = d => new Intl.DateTimeFormat('ar-EG', { hour: 'numeric', minute: '2-digit' }).format(d);
-const prayerCall = k => PRAYER_CALLS[Math.floor(Date.UTC(...k.split('-').map((x, i) => i === 1 ? x - 1 : +x)) / 864e5) % PRAYER_CALLS.length];
 function prayerTimeBody(pid, day, ya, k) {
-  const i = PRAYERS.indexOf(pid), call = prayerCall(k);
-  if (i === 0) return `${call}${ya}، أول صلوات يومك.`;
-  if (pid === 'dhuhr' && isJumuah(k, day)) return `${call}${ya}. أنصت للخطبة، وأكثر من الصلاة على النبي ﷺ.`;
-  const before = PRAYERS.slice(0, i).filter(p => day.v[p]).map(p => `${prayerLabel(p, k)} ✓`).join(' ');
-  return `${call}${ya}. ${before ? before + ' — ' : ''}هذه ${PRAYER_ORDINAL[i]} من خمس اليوم.`;
+  const i = PRAYERS.indexOf(pid);
+  const done = PRAYERS.slice(0, i).filter(p => day.v[p]).map(p => prayerLabel(p, k));
+  return RT.prayerTimeBody(i, Reminders.callFor(k), ya, done, pid === 'dhuhr' && isJumuah(k, day));
 }
 function prayerLogBody(pid, now, pt, k) {
   const i = PRAYERS.indexOf(pid);
-  if (pid === 'isha') return 'سجّلها بضغطة قبل أن تنام.';
+  if (pid === 'isha') return RT.logBody(null);
   const end = pid === 'fajr' ? pt.sunrise : pt[PRAYERS[i + 1]];
-  return `باقٍ على ${pid === 'fajr' ? 'الشروق' : prayerLabel(PRAYERS[i + 1], k)} ${durationAr(end - now)}. اضغط لتسجّلها.`;
-}
-function reflectBody(day, ya) {
-  const n = PRAYERS.filter(p => day.v[p]).length;
-  const lead = n === 5 ? 'صلّيت الخمس اليوم، الحمد لله. ' : n ? `صلّيت ${numAr(n)} من ٥ اليوم. ` : '';
-  return `${lead}دقيقة قبل النوم${ya}: ما أكثر ما تحمد الله عليه؟`;
+  return RT.logBody(pid === 'fajr' ? 'الشروق' : prayerLabel(PRAYERS[i + 1], k), end - now);
 }
 
 /* ---------- إذن التنبيهات (مع فحص الدعم: آيفون بلا إضافة للشاشة الرئيسية لا يدعمها) ---------- */
@@ -111,17 +86,7 @@ function saveNotifyStore(s) {
 function notifyTimes(k) {
   const pt = prayerTimesFor(k);
   if (!pt || !pt.sunrise) return null;
-  return { ...pt, duha: new Date(pt.sunrise.getTime() + DUHA_AFTER_SUNRISE_MIN * MIN) };
-}
-
-// ساعات الهدوء: من الساعة المختارة حتى الفجر (تعبر منتصف الليل)
-function inQuietHours(now, pt, quietFrom) {
-  if (quietFrom === null || quietFrom === '' || quietFrom === undefined) return false;
-  if (now < pt.fajr) return true;
-  const from = Number(quietFrom);
-  if (from < 12) return false;          // من منتصف الليل (أو بعده) حتى الفجر فقط
-  const start = new Date(now); start.setHours(from, 0, 0, 0);
-  return now >= start;
+  return { ...pt, duha: new Date(pt.sunrise.getTime() + RAT.duhaAfterSunrise * MIN) };
 }
 
 /* ---------- المخطِّط: ما الذي حان الآن؟ ---------- */
@@ -142,66 +107,62 @@ function dueReminders(now, log, pt, synced) {
     out.push({ id, type, at, title, body, ...extra });
   };
 
+  const after = (d, m) => t(d.getTime() + m * MIN);
   PRAYERS.forEach((pid, i) => {
     const it = BY_ID[pid];
     if (!counts(it, k, day)) return;               // غير مستهدفة، أو يوم عذر
     const at = pt[pid];
-    const next = PRAYERS[i + 1] ? pt[PRAYERS[i + 1]] : t(at.getTime() + 4 * 60 * MIN);
+    const next = PRAYERS[i + 1] ? pt[PRAYERS[i + 1]] : after(at, 4 * 60);
     const end = pid === 'fajr' ? pt.sunrise : next;
-    // صلاة واحدة = إشعار واحد: «هل صلّيت؟» يحلّ محل «دخول الوقت» (نفس الوسم)
+    const label = prayerLabel(pid, k);
+    // صلاة واحدة = إشعار واحد: «هل صلّيت؟» و«قبل الإقامة» يحلّان محل «دخول الوقت» (نفس الوسم)
     const jm = pid === 'dhuhr' && isJumuah(k, day);
-    add('prayerTime', `time-${pid}`, at, t(at.getTime() + 20 * MIN),
-      `${prayerLabel(pid, k)} · ${clockAr(at)}`, prayerTimeBody(pid, day, ya, k), { card: pid, tag: `prayer-${pid}` });
+    add('prayerTime', `time-${pid}`, at, after(at, 20),
+      RT.prayerTimeTitle(label, clockAr(at)), prayerTimeBody(pid, day, ya, k), { card: pid, tag: `prayer-${pid}` });
     if (synced && !day.v[pid]) {
-      add('prayerLog', `log-${pid}`, t(at.getTime() + (jm ? JUMUAH_LOG_AFTER_MIN : LOG_AFTER_MIN) * MIN), end,
-        `هل صلّيت ${prayerLabel(pid, k)}؟`, prayerLogBody(pid, now, pt, k), { card: pid, action: 'سجّل', tag: `prayer-${pid}`, actions: jm ? JUMUAH_LOG_ACTIONS : LOG_ACTIONS });
+      add('prayerLog', `log-${pid}`, after(at, jm ? RAT.jumuahLogAfter : RAT.logAfter), end,
+        RT.logTitle(label), prayerLogBody(pid, now, pt, k), { card: pid, action: 'سجّل', tag: `prayer-${pid}`, actions: jm ? JUMUAH_LOG_ACTIONS : LOG_ACTIONS });
     }
-    // قبل الإقامة بـ٥ دقائق (لا للجمعة، ولا لما سُجّل)
-    const iq = iqamaMin(pid);
-    if (synced && !jm && !day.v[pid] && iq - IQAMA_BEFORE_MIN >= 2) {
-      const iqAt = t(at.getTime() + iq * MIN);
-      add('iqama', `iqama-${pid}`, t(iqAt.getTime() - IQAMA_BEFORE_MIN * MIN), iqAt,
-        `إقامة ${prayerLabel(pid, k)} بعد ٥ دقائق`, `الإقامة الساعة ${clockAr(iqAt)}${ya}، أدرك تكبيرة الإحرام.`, { card: pid, tag: `prayer-${pid}` });
+    // قبل الإقامة (لا للجمعة، ولا لما سُجّل)
+    const iqAt = iqamaAt(pt, pid, k), remindAt = iqAt && Reminders.iqamaReminderAt(at, iqamaMin(pid));
+    if (synced && remindAt && !day.v[pid]) {
+      add('iqama', `iqama-${pid}`, remindAt, iqAt, RT.iqamaTitle(label), RT.iqamaBody(clockAr(iqAt), ya), { card: pid, tag: `prayer-${pid}` });
     }
   });
 
-  // قبل خروج وقت الفجر: قبل الشروق بـ٢٠ دقيقة إن لم تُسجَّل (ويحلّ محل «هل صلّيت الفجر؟» — نفس الوسم)
-  const fajrEndAt = t(pt.sunrise.getTime() - FAJR_END_BEFORE_MIN * MIN);
-  if (synced && !day.v.fajr && counts(BY_ID.fajr, k, day) && fajrEndAt > t(pt.fajr.getTime() + (LOG_AFTER_MIN + 5) * MIN)) {
-    add('fajrEnding', 'fajr-ending', fajrEndAt, pt.sunrise, 'أدرك الفجر قبل الشروق',
-      `باقٍ ${durationAr(pt.sunrise - now)} على الشروق${ya}. صلِّ الفجر، ثم سجّلها بضغطة.`,
+  // قبل خروج وقت الفجر (ويحلّ محل «هل صلّيت الفجر؟» — نفس الوسم)
+  const fajrEndAt = after(pt.sunrise, -RAT.fajrEndBefore);
+  if (synced && !day.v.fajr && counts(BY_ID.fajr, k, day) && fajrEndAt > after(pt.fajr, RAT.logAfter + 5)) {
+    add('fajrEnding', 'fajr-ending', fajrEndAt, pt.sunrise, RT.fajrEndingTitle, RT.fajrEndingBody(pt.sunrise - now, ya),
       { card: 'fajr', action: 'سجّل', tag: 'prayer-fajr', actions: LOG_ACTIONS });
   }
 
   if (synced) {
     const due = id => { const it = BY_ID[id]; return it && counts(it, k, day) && !isDone(it, day.v[id]); };
-    if (due('morning')) add('adhkar', 'adhkar-morning', t(pt.sunrise.getTime() + 20 * MIN), pt.dhuhr,
-      `صباح الخير${ya}`, 'أذكار الصباح في انتظارك، دقائق يسيرة تحفظ يومك بإذن الله.', { card: 'morning', action: 'افتح' });
-    if (due('evening')) add('adhkar', 'adhkar-evening', t(pt.asr.getTime() + 30 * MIN), pt.maghrib,
-      'أذكار المساء', `قبل المغرب، خذ دقائق لأذكار المساء${ya}.`, { card: 'evening', action: 'افتح' });
-    if (due('duha')) add('nawafil', 'duha', t(pt.duha.getTime() + 30 * MIN), t(pt.dhuhr.getTime() - 15 * MIN),
-      'صلاة الضحى', 'دخل وقت الضحى، وركعتان تكفيان صدقةً عن مفاصلك كلها.', { card: 'duha', action: 'افتح' });
-    const nightAt = t(pt.isha.getTime() + 90 * MIN), nightEnd = t(pt.isha.getTime() + 5 * 60 * MIN);
-    if (due('witr')) add('nawafil', 'witr', nightAt, nightEnd,
-      'الوتر قبل النوم', `اختم يومك بركعة وتر${ya}، فإن الله وترٌ يحب الوتر.`, { card: 'witr', action: 'افتح' });
-    else if (due('qiyam')) add('nawafil', 'qiyam', nightAt, nightEnd,
-      'قيام الليل', `ركعتان في جوف الليل${ya}، ولو قليلاً.`, { card: 'qiyam', action: 'افتح' });
+    if (due('morning')) add('adhkar', 'adhkar-morning', after(pt.sunrise, RAT.morningAfterSunrise), pt.dhuhr,
+      RT.morningTitle(ya), RT.morningBody, { card: 'morning', action: 'افتح' });
+    if (due('evening')) add('adhkar', 'adhkar-evening', after(pt.asr, RAT.eveningAfterAsr), pt.maghrib,
+      RT.eveningTitle, RT.eveningBody(ya), { card: 'evening', action: 'افتح' });
+    if (due('duha')) add('nawafil', 'duha', after(pt.duha, RAT.duhaNotifyAfter), after(pt.dhuhr, -RAT.duhaBeforeDhuhr),
+      RT.duhaTitle, RT.duhaBody, { card: 'duha', action: 'افتح' });
+    const nightAt = after(pt.isha, RAT.nightAfterIsha), nightEnd = after(pt.isha, 5 * 60);
+    if (due('witr')) add('nawafil', 'witr', nightAt, nightEnd, RT.witrTitle, RT.witrBody(ya), { card: 'witr', action: 'افتح' });
+    else if (due('qiyam')) add('nawafil', 'qiyam', nightAt, nightEnd, RT.qiyamTitle, RT.qiyamBody(ya), { card: 'qiyam', action: 'افتح' });
 
-    if (!(day.r && day.r.g && day.r.i)) add('reflect', 'reflect', t(pt.isha.getTime() + 120 * MIN), t(pt.isha.getTime() + 5 * 60 * MIN),
-      'محاسبة الليل', reflectBody(day, ya), { card: 'reflect', action: 'اكتب' });
+    if (!(day.r && day.r.g && day.r.i)) add('reflect', 'reflect', after(pt.isha, RAT.reflectAfterIsha), nightEnd,
+      RT.reflectTitle, RT.reflectBody(PRAYERS.filter(p => day.v[p]).length, ya), { card: 'reflect', action: 'اكتب' });
 
     // يوم ما اتسجّلش: رسالة واحدة صباح اليوم التالي
     const y = addDays(k, -1), yd = getDay(y);
     if (y >= S.startDate && !Object.keys(yd.v || {}).length && !excuseInfo(y).on && !yd.travel) {
       const eight = new Date(now); eight.setHours(8, 0, 0, 0);
       const one = new Date(now); one.setHours(13, 0, 0, 0);   // رسالة صباحية فقط
-      const at = new Date(Math.max(pt.fajr.getTime() + 60 * MIN, eight.getTime()));
-      add('missed', `missed-${y}`, at, one,
-        `يوم جديد${ya}`, 'كل يوم بداية جديدة. وإن كنت صليت أمس ولم تسجّل، فيمكنك تسجيله الآن.', { day: y, action: 'سجّل أمس' });
+      const at = new Date(Math.max(after(pt.fajr, 60).getTime(), eight.getTime()));
+      add('missed', `missed-${y}`, at, one, RT.missedTitle(ya), RT.missedBody, { day: y, action: 'سجّل أمس' });
     }
   }
 
-  return out.filter(r => !inQuietHours(now, pt, nset.quietFrom)).sort((a, b) => a.at - b.at);
+  return out.filter(r => !Reminders.isQuiet(now, pt.fajr, now.getHours(), nset.quietFrom)).sort((a, b) => a.at - b.at);
 }
 
 /* ---------- المُرسِل ---------- */
@@ -226,7 +187,7 @@ function tickNotify() {
   let sent = Object.entries(log).filter(([id, v]) => v !== 'skip' && !id.startsWith('iqama-')).length;
   for (const r of due) {
     const capped = r.type !== 'iqama';
-    if (capped && sent >= Number(nset.cap || 6)) { log[r.id] = 'skip'; continue; }
+    if (capped && sent >= Number(nset.cap || Reminders.DEFAULT_CAP)) { log[r.id] = 'skip'; continue; }
     if (deliverReminder(r)) { log[r.id] = Date.now(); if (capped) sent++; }
   }
   saveNotifyStore(store);
@@ -493,7 +454,7 @@ async function pushSync() {
       endpoint: j.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth,
       tz: (Intl.DateTimeFormat().resolvedOptions().timeZone) || 'Africa/Cairo', lat: loc.lat, lng: loc.lng,
       method: prayerMethod(), asr_school: asrHanafi() ? 'hanafi' : 'std',
-      types: { ...(nset.types || {}), cap: Number(nset.cap || 6), iqamaMin: { ...IQAMA_DEFAULT, ...(S.settings.iqama || {}) } },   // الحد اليومي ودقائق الإقامة يطبّقها الخادم أيضاً
+      types: { ...(nset.types || {}), cap: Number(nset.cap || Reminders.DEFAULT_CAP), iqamaMin: { ...Reminders.IQAMA_DEFAULT, ...(S.settings.iqama || {}) } },   // الحد اليومي ودقائق الإقامة يطبّقها الخادم أيضاً
       quiet_from: nset.quietFrom ?? null, name: (u.firstName || addressName(u) || '').slice(0, 30) || null,
     };
     const h = JSON.stringify(row);

@@ -1,0 +1,22 @@
+// يولّد نسخة الخادم من الملفات المشتركة بين التطبيق ودالة الإشعارات:
+//   web/core/reminders.js  →  supabase/functions/push-reminders/reminders.js (+ export default)
+// شغّله بعد أي تعديل في الملف المصدر:  node tools/sync-shared.mjs
+// وtests/unit/push.test.js يفشل إن نسي أحد التوليد.
+import { readFileSync, writeFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { dirname, join } from 'node:path';
+
+const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+export const SHARED = [
+  { src: 'web/core/reminders.js', out: 'supabase/functions/push-reminders/reminders.js', name: 'Reminders' },
+];
+const HEAD = src => `// مولَّد من ${src} بـ tools/sync-shared.mjs — لا تعدّله هنا؛ عدّل المصدر ثم شغّل الأداة.\n`;
+export const generate = ({ src, name }) =>
+  HEAD(src) + readFileSync(join(root, src), 'utf8').replace(/\r\n/g, '\n').trimEnd() + `\nexport default ${name};\n`;
+
+if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+  for (const f of SHARED) {
+    writeFileSync(join(root, f.out), generate(f));
+    console.log(`✓ ${f.out}`);
+  }
+}

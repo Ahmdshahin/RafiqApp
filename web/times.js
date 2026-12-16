@@ -4,12 +4,12 @@
  * - الصلاة القادمة مع عدّ تنازلي حي، ومواقيت اليوم (مع الشروق وبداية الضحى)،
  *   وأوقات الليل (منتصف الليل وبداية الثلث الأخير) لمن يقوم الليل.
  * - التنقل بين الأيام، وجدول الشهر كاملاً.
- * - الإقامة: عمود بجوار الأذان (دقائق يضبطها المستخدم لكل صلاة — iqamaMin في infra/store.js)،
+ * - الإقامة: عمود بجوار الأذان (دقائق يضبطها المستخدم لكل صلاة في S.settings.iqama)،
  *   وبين الأذان والإقامة يعدّ الكارت تنازلياً للإقامة. لا إقامة للجمعة.
  * - المواقيت من prayerTimesFor في app.js (Aladhan، وإلا حساب محلي)، والموقع وطريقة الحساب من الإعدادات (لا تظهر في هذه الصفحة).
  * يعتمد على: app.js (prayerTimesFor, prayerTimeline, userLocation, prayerMethod, PRAYER_METHODS,
  * prayerSettingsPanel, timesInfo, FMT_TIME, FMT_HIJRI, FMT_DAY, fmt, todayKey, addDays, dateOf, keyOf,
- * DUHA_AFTER_SUNRISE_MIN, render, esc, view) و tools.js (TOOLS_BY_ID, toolState).
+ * render, esc, view)، core/reminders.js (Reminders) و tools.js (TOOLS_BY_ID, toolState).
  */
 const TIMES_ROWS = [
   ['fajr', 'الفجر'], ['sunrise', 'الشروق'], ['duha', 'الضحى'], ['dhuhr', 'الظهر'],
@@ -19,7 +19,8 @@ const FARD = ['fajr', 'dhuhr', 'asr', 'maghrib', 'isha'];
 const FARD_NAME = { fajr: 'الفجر', dhuhr: 'الظهر', asr: 'العصر', maghrib: 'المغرب', isha: 'العشاء' };
 const timesState = { day: null, month: false, timer: 0, iqSheet: null };
 
-// وقت الإقامة لفريضة في يوم k (null للجمعة)
+// دقائق الإقامة ووقتها لفريضة في يوم k (null للجمعة) — تستعملهما المواقيت والتذكيرات (notify.js)
+const iqamaMin = pid => Reminders.iqamaMin(S.settings.iqama, pid);
 function iqamaAt(t, pid, k) {
   if (!FARD.includes(pid) || !t[pid]) return null;
   if (pid === 'dhuhr' && isJumuah(k, getDay(k))) return null;
@@ -41,7 +42,7 @@ function dayTimes(k) {
   const pt = prayerTimesFor(k);
   if (!pt) return null;
   const next = prayerTimesFor(addDays(k, 1));
-  const t = { ...pt, duha: new Date(pt.sunrise.getTime() + DUHA_AFTER_SUNRISE_MIN * 60000) };
+  const t = { ...pt, duha: new Date(pt.sunrise.getTime() + Reminders.AT.duhaAfterSunrise * 60000) };
   if (next && next.fajr) {
     const night = next.fajr - pt.maghrib;
     t.midnight = new Date(pt.maghrib.getTime() + night / 2);
@@ -158,7 +159,7 @@ function iqamaSheetHTML() {
   const row = pid => `<div class="iq-row"><b>${FARD_NAME[pid]}</b>
     <span class="stepper"><output aria-live="polite">${d[pid]}<small>دقيقة</small></output>
       <span class="pill">
-        <button data-iq-step="${pid}" data-delta="1" aria-label="زيادة دقائق إقامة ${FARD_NAME[pid]}" ${d[pid] >= IQAMA_MAX ? 'disabled' : ''}>+</button>
+        <button data-iq-step="${pid}" data-delta="1" aria-label="زيادة دقائق إقامة ${FARD_NAME[pid]}" ${d[pid] >= Reminders.IQAMA_MAX ? 'disabled' : ''}>+</button>
         <button data-iq-step="${pid}" data-delta="-1" aria-label="إنقاص دقائق إقامة ${FARD_NAME[pid]}" ${d[pid] <= 0 ? 'disabled' : ''}>−</button>
       </span></span></div>`;
   return `<div class="ts-dim" data-iq-close></div>
@@ -219,10 +220,10 @@ onToolClick('times', e => {
   const st = t.closest('[data-iq-step]');
   if (st && timesState.iqSheet) {
     const p = st.dataset.iqStep, d = timesState.iqSheet;
-    d[p] = Math.max(0, Math.min(IQAMA_MAX, d[p] + Number(st.dataset.delta)));
+    d[p] = Math.max(0, Math.min(Reminders.IQAMA_MAX, d[p] + Number(st.dataset.delta)));
     render(); return;
   }
-  if (t.closest('[data-iq-reset]') && timesState.iqSheet) { timesState.iqSheet = { ...IQAMA_DEFAULT }; render(); return; }
+  if (t.closest('[data-iq-reset]') && timesState.iqSheet) { timesState.iqSheet = { ...Reminders.IQAMA_DEFAULT }; render(); return; }
   if (t.closest('[data-iq-save]') && timesState.iqSheet) {
     S.settings.iqama = { ...timesState.iqSheet };
     timesState.iqSheet = null;

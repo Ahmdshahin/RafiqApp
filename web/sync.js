@@ -68,6 +68,7 @@ const Sync = (() => {
       const ms = Merge.settings(S.settings, S.settingsU, st.settings, st.client_updated_at);
       if (ms) {
         S.settings = ms.settings;
+        S = normalize(S);   // إعدادات الخادم قد تنقصها مفاتيح أُضيفت لاحقاً (مثل تنبيه «قبل الإقامة») فنكمّلها بقيمها الافتراضية
         S.settingsU = ms.u;
         S.pendingSettings = false;
         changed = true;
