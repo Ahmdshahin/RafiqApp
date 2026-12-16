@@ -2,6 +2,7 @@
 /*
  * رفيق — أداة الأذكار
  * النصوص من «حصن المسلم» (data/adhkar.json) كما هي حرفاً بحرف؛ لا يغيّر الكود أي حرف منها.
+ * ما أُضيف من غيره يحمل الحقل src (مصدره) ويُعرض تحته.
  *   الآيات بين ﴿ ﴾ تُعرض بنص مجمع الملك فهد وخطه (الحقل q في البيانات) — نفس الكلمات بالرسم العثماني.
  * - الصباح والمساء قائمة واحدة في الكتاب؛ نفصلهما عند العرض فقط بجدول يدوي بالمعرّفات،
  *   وملاحظة «[وإذا أمسى قال: ...]» تُعرض كما هي (مبرزة في المساء).
@@ -52,7 +53,7 @@ let adhkarData = null, adhkarLoading = null;
 function loadAdhkar() {
   if (adhkarData) return Promise.resolve(adhkarData);
   if (adhkarLoading) return adhkarLoading;
-  adhkarLoading = fetch('data/adhkar.json?v=3').then(r => (r.ok ? r.json() : Promise.reject(r.status)))
+  adhkarLoading = fetch('data/adhkar.json?v=4').then(r => (r.ok ? r.json() : Promise.reject(r.status)))
     .then(d => { adhkarData = d; return d; })
     .catch(e => { adhkarLoading = null; throw e; });
   return adhkarLoading;
@@ -165,12 +166,16 @@ function quranInlineHTML(text, q) {
   if (!q || !q.length) return esc(text);
   let k = 0;
   return text.split(/(﴿[^﴾]*﴾)/).map(part => {
-    if (!part.startsWith('﴿')) return esc(part);
+    // البسملة أو الاستعاذة قبل الآيات في سطر وحدها في المنتصف والآيات تحتها، وفاصل قبلها إن سبقتها سورة (الإخلاص والمعوذتان) — للعرض فقط، لا يتغير أي حرف
+    if (!part.startsWith('﴿')) return esc(part).replace(/\s*(بسم الله الرحمن الرحيم|أَعُوذُ بِاللَّهِ مِنَ الشَّيطَانِ الرَّجِيمِ)\s*$/, (m, b) =>
+      `${k ? '<span class="q-sep" aria-hidden="true"></span>' : ''}<span class="dk-basmala">${b}</span>`);
     const seg = q[k++];
     if (!seg) return esc(part);
     return `<span class="q-inline">${seg.t.map((t, i) => `${esc(t)} <span class="qn">${String(seg.a + i).replace(/\d/g, d => '٠١٢٣٤٥٦٧٨٩'[d])}</span>`).join(' ')}</span>`;
   }).join('');
 }
+// ذكر مُضاف من خارج «حصن المسلم» (مثل id 1001 من رواية أبي داود): مصدره يُكتب تحته
+const dkSrcHTML = it => (it.src ? `<small class="dk-src">${esc(it.src)}</small>` : '');
 function dhikrTextHTML(it, cat) {
   if (!cat || !cat.sections.includes('27')) return quranInlineHTML(it.text, it.q);
   if (cat.only === 'evening' && it.evening) return esc(it.evening);
@@ -236,7 +241,7 @@ function dkpCountHTML(it, left) {
 function dkpPageHTML(cat, it, left, i, label) {
   return `<section class="dkp-page${left === 0 ? ' fin' : ''}" data-dkp="${i}" data-dk="${it.id}">
     ${label ? `<small class="dkp-label">${esc(label)}</small>` : ''}
-    <div class="dkp-body"><p class="dk-text">${dhikrTextHTML(it, cat)}</p></div>
+    <div class="dkp-body"><p class="dk-text">${dhikrTextHTML(it, cat)}</p>${dkSrcHTML(it)}</div>
     <div class="dkp-tap">
       <button class="dkp-count" data-dk-tap="${it.id}" aria-label="عدّ الذكر، المتبقي ${left} من ${it.repeat}">${dkpCountHTML(it, left)}</button>
       <small>${left === 0 ? 'أتممته — قلّب للذكر التالي' : it.repeat > 1 ? `اضغط للعدّ · ${it.repeat} مرات` : 'اضغط عند الإتمام'}</small>
@@ -312,7 +317,7 @@ function adhkarCardHTML(cat, it, left) {
   const fin = left === 0;
   return `<div class="dk-card${fin ? ' fin' : ''}" data-dk="${it.id}" role="button" tabindex="0"
       aria-label="ذكر، المتبقي ${left} من ${it.repeat}">
-    <p class="dk-text">${dhikrTextHTML(it, cat)}</p>
+    <p class="dk-text">${dhikrTextHTML(it, cat)}</p>${dkSrcHTML(it)}
     <div class="dk-foot">
       <span class="dk-count"><b>${left}</b>${it.repeat > 1 ? ` / ${it.repeat}` : ''}</span>
       ${it.repeat >= 10 && !fin ? `<button class="link-btn dk-all" data-dk-all="${it.id}">إتمام</button>` : ''}

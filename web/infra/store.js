@@ -62,6 +62,13 @@ function switchToAnon() {
   S = normalize(readAnon());
   try { localStorage.removeItem(LAST_USER_KEY); } catch (e) { /* ignore */ }
 }
+// الإقامة: دقائق بعد الأذان لكل فريضة (يضبطها المستخدم من «المواقيت» حسب مسجده)، وتُزامَن مع الإعدادات
+const IQAMA_DEFAULT = { fajr: 25, dhuhr: 12, asr: 12, maghrib: 7, isha: 12 };
+const IQAMA_MAX = 60;
+const iqamaMin = pid => {
+  const v = Number(((S && S.settings && S.settings.iqama) || {})[pid]);
+  return Number.isFinite(v) && v >= 0 && v <= IQAMA_MAX ? v : IQAMA_DEFAULT[pid];
+};
 function normalize(s) {
   if (!s || typeof s !== 'object') s = {};
   s.settings = Object.assign({
@@ -83,6 +90,9 @@ function normalize(s) {
     storedTypes);
   // «قبل خروج وقت الفجر» (أُضيف لاحقاً): يتبع تذكير تسجيل الصلاة لمن لم يختره بعد
   if (!('fajrEnding' in storedTypes)) s.settings.notify.types.fajrEnding = s.settings.notify.types.prayerLog !== false;
+  // «قبل الإقامة» (أُضيف لاحقاً): مفعّل افتراضياً إلا لمن اختار «هادئ» أو أوقف التذكيرات
+  if (!('iqama' in storedTypes)) s.settings.notify.types.iqama = !['quiet', 'off'].includes(s.settings.notify.level);
+  s.settings.iqama = Object.assign({}, IQAMA_DEFAULT, s.settings.iqama || {});
   s.days = s.days && typeof s.days === 'object' ? s.days : {};
   s.session = s.session && s.session.user ? s.session : null;
   if (!s.startDate) s.startDate = todayKey();

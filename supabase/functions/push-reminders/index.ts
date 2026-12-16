@@ -3,6 +3,7 @@
 //   • دخول وقت الصلاة (prayerTime)
 //   • «هل صلّيت؟» بعد الأذان بـ٢٥ دقيقة إن لم تُسجَّل الصلاة (prayerLog) — يحلّ محل إشعار دخول الوقت (نفس الوسم)
 //   • «أدرك الفجر قبل الشروق»: قبل الشروق بـ٢٠ دقيقة إن لم يُسجَّل الفجر (fajrEnding، ويتبع prayerLog إن لم يُختر)
+//   • «إقامة … بعد ٥ دقائق» (iqama): دقائق الإقامة من types.iqamaMin، لا للجمعة ولا لما سُجّل، ولا يُحسب من الحد اليومي
 //   • بداية الثلث الأخير من الليل (lastThird)
 //   • محاسبة الليل بعد العشاء بساعتين إن لم تُكتب (reflect)
 //   • أذكار الصباح بعد الشروق بـ٢٠ دقيقة، والمساء بعد العصر بـ٣٠ دقيقة، إن لم تُسجَّل وكانت من بنوده (adhkar)
@@ -100,7 +101,10 @@ export function isQuiet(now: Date, fajr: Date, hour: number, quietFrom: number |
   return hour >= quietFrom;              // من الساعة المختارة حتى منتصف الليل
 }
 
-type Due = { id: string; tag: string; at: Date; title: string; body: string; card: string | null; always?: boolean; excusable?: boolean; actions?: any[]; needTarget?: string; needRec?: (rec: any) => boolean; skipIf?: (rec: any) => Promise<boolean>; build?: (rec: any) => string };
+const IQAMA_BEFORE_MIN = 5;   // مطابق لـ web/notify.js
+const IQAMA_DEFAULT: Record<string, number> = { fajr: 25, dhuhr: 12, asr: 12, maghrib: 7, isha: 12 };   // مطابق لـ web/infra/store.js
+
+type Due = { nocap?: boolean; id: string; tag: string; at: Date; title: string; body: string; card: string | null; always?: boolean; excusable?: boolean; actions?: any[]; needTarget?: string; needRec?: (rec: any) => boolean; skipIf?: (rec: any) => Promise<boolean>; build?: (rec: any) => string };
 
 Deno.serve(async () => {
   const now = new Date();
@@ -141,9 +145,13 @@ Deno.serve(async () => {
 
     // الجمعة: نقرأ نوع الحساب والسفر فقط يوم الجمعة وحين يقترب تنبيه صلاة بعد الظهر
     const inWin = (t: number) => now.getTime() >= t && now.getTime() - t <= WINDOW;
+    const iqMin = (pid: string) => {
+      const v = Number((types.iqamaMin || {})[pid]);
+      return Number.isFinite(v) && v >= 0 && v <= 60 ? v : IQAMA_DEFAULT[pid];
+    };
     let jumuah = false;
     if (weekday(day) === 5 && day >= JUMUAH_FROM
-      && PRAYERS.slice(1).some(p => [0, LOG_AFTER_MIN, JUMUAH_LOG_AFTER_MIN].some(m => inWin(((pt as any)[p] as Date).getTime() + m * MIN)))) {
+      && PRAYERS.slice(1).some(p => [0, LOG_AFTER_MIN, JUMUAH_LOG_AFTER_MIN, iqMin(p) - IQAMA_BEFORE_MIN].some(m => inWin(((pt as any)[p] as Date).getTime() + m * MIN)))) {
       const { data: st } = await supa.from('user_settings').select('settings').eq('user_id', sub.user_id).maybeSingle();
       jumuah = !!(st && st.settings && st.settings.gender === 'male') && !(await record()).travel;
     }
@@ -172,6 +180,15 @@ Deno.serve(async () => {
           body: end ? `باقٍ على ${pid === 'fajr' ? 'الشروق' : lab(PRAYERS[i + 1])} ${duration(end.getTime() - logAt.getTime())}. اضغط لتسجّلها.` : 'سجّلها بضغطة قبل أن تنام.',
           needRec: r => !logged(r, pid),
         });
+      }
+      // قبل الإقامة بـ٥ دقائق: لا للجمعة، ولا لما سُجّل
+      const iq = iqMin(pid);
+      if (types.iqama && !jm && iq - IQAMA_BEFORE_MIN >= 2) {
+        const iqAt = new Date(at.getTime() + iq * MIN);
+        due.push({ id: `iqama-${pid}`, tag: `prayer-${pid}`, at: new Date(iqAt.getTime() - IQAMA_BEFORE_MIN * MIN), card: pid, excusable: true, nocap: true,
+          title: `إقامة ${lab(pid)} بعد ٥ دقائق`,
+          body: `الإقامة الساعة ${clock(iqAt)}${ya}، أدرك تكبيرة الإحرام.`,
+          needRec: r => !logged(r, pid) });
       }
     });
 
@@ -282,7 +299,7 @@ Deno.serve(async () => {
     let sentToday: number | null = null;
     const capReached = async () => {
       if (sentToday === null) {
-        const { count } = await supa.from('push_sent').select('key', { count: 'exact', head: true }).eq('sub_id', sub.id).like('key', `${day}|%`);
+        const { count } = await supa.from('push_sent').select('key', { count: 'exact', head: true }).eq('sub_id', sub.id).like('key', `${day}|%`).not('key', 'like', `${day}|iqama-%`);
         sentToday = count || 0;
       }
       return sentToday >= cap;
@@ -295,12 +312,12 @@ Deno.serve(async () => {
       if (r.needTarget && !(await targeted(r.needTarget))) continue;   // ليس من بنوده المستهدفة
       if (r.needRec && !r.needRec(await record())) continue;   // ما سُجّل لا يُذكَّر به
       if (r.skipIf && await r.skipIf(await record())) continue;
-      if (await capReached()) continue;   // بلغ الحد اليومي
+      if (!r.nocap && await capReached()) continue;   // بلغ الحد اليومي («قبل الإقامة» خارج الحد)
       const body = r.build ? r.build(await record()) : r.body;
       const key = `${day}|${r.id}`;
       const { error: dup } = await supa.from('push_sent').insert({ sub_id: sub.id, key });
       if (dup) continue;   // أُرسل من قبل
-      sentToday = (sentToday || 0) + 1;
+      if (!r.nocap) sentToday = (sentToday || 0) + 1;
       try {
         await webpush.sendNotification({ endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },
           JSON.stringify({ title: r.title, body, tag: r.tag, card: r.card, day, actions: r.actions || [] }), { TTL: 1800, urgency: 'high' });

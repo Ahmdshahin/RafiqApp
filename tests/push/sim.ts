@@ -55,6 +55,15 @@ reset({ ...T, prayerLog: true, fajrEnding: false }, { [yday]: { v: { fajr: 'jama
 await expect('«أدرك الفجر» مُطفأ وحده', (async () => (await sentIds()).filter(x => x.startsWith('fajr') || x === 'log-fajr'))(), ['log-fajr']);
 reset({ ...T, prayerLog: true }, { [yday]: { v: { fajr: 'jamaa' } } });
 await expect('«أدرك الفجر» يتبع تسجيل الصلاة لاشتراك قديم', (async () => (await sentIds()).filter(x => x.startsWith('fajr') || x === 'log-fajr'))(), ['log-fajr', 'fajr-ending']);
+const iqOnly = async () => (await sentIds()).filter(x => x.startsWith('iqama-'));
+reset({ ...T, iqama: true }, { [yday]: { v: { fajr: 'jamaa' } } });
+await expect('قبل الإقامة: الفروض الخمس بالدقائق الافتراضية', iqOnly(), ['iqama-fajr', 'iqama-dhuhr', 'iqama-asr', 'iqama-maghrib', 'iqama-isha']);
+reset({ ...T, iqama: true, iqamaMin: { fajr: 30, dhuhr: 15, asr: 15, maghrib: 5, isha: 15 } }, { [yday]: { v: { fajr: 'jamaa' } }, [day]: { v: { asr: 'jamaa' } } });
+await expect('قبل الإقامة: ما سُجّل يُتخطّى، والمغرب ٥ دقائق أقصر من التنبيه', iqOnly(), ['iqama-fajr', 'iqama-dhuhr', 'iqama-isha']);
+reset({ ...T, prayerTime: true, prayerLog: true, iqama: true, cap: 3 }, { [yday]: { v: { fajr: 'jamaa' } } });
+await expect('قبل الإقامة خارج الحد اليومي', (async () => { const ids = await sentIds(); return [ids.filter(x => !x.startsWith('iqama-')).length + '', ids.filter(x => x.startsWith('iqama-')).length + '']; })(), ['3', '5']);
+reset({ ...T, iqama: false }, {});
+await expect('قبل الإقامة مُطفأ', iqOnly(), []);
 await Deno.remove(tmp);
 if (failed) { console.log(`\n${failed} failed`); Deno.exit(1); }
 console.log('\nكل السيناريوهات نجحت');

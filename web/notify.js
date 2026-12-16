@@ -14,10 +14,10 @@
 const MIN = 60000;
 
 const NOTIFY_LEVELS = {
-  quiet: { prayerTime: false, prayerLog: true, fajrEnding: true, adhkar: false, nawafil: false, reflect: false, missed: false },
-  balanced: { prayerTime: false, prayerLog: true, fajrEnding: true, adhkar: true, nawafil: false, reflect: true, missed: true },
-  close: { prayerTime: true, prayerLog: true, fajrEnding: true, adhkar: true, nawafil: true, reflect: true, missed: true },
-  off: { prayerTime: false, prayerLog: false, fajrEnding: false, adhkar: false, nawafil: false, reflect: false, missed: false },
+  quiet: { prayerTime: false, prayerLog: true, fajrEnding: true, iqama: false, adhkar: false, nawafil: false, reflect: false, missed: false },
+  balanced: { prayerTime: false, prayerLog: true, fajrEnding: true, iqama: true, adhkar: true, nawafil: false, reflect: true, missed: true },
+  close: { prayerTime: true, prayerLog: true, fajrEnding: true, iqama: true, adhkar: true, nawafil: true, reflect: true, missed: true },
+  off: { prayerTime: false, prayerLog: false, fajrEnding: false, iqama: false, adhkar: false, nawafil: false, reflect: false, missed: false },
 };
 const NOTIFY_LEVEL_NAMES = [['quiet', 'هادئ'], ['balanced', 'متوازن'], ['close', 'رفيق قريب'], ['off', 'إيقاف']];
 const NOTIFY_LEVEL_DESC = {
@@ -31,6 +31,7 @@ const NOTIFY_TYPES = [
   ['prayerTime', 'دخول وقت الصلاة', 'مع الأذان حسب موقعك'],
   ['prayerLog', 'تسجيل الصلاة', 'بعد الأذان بنحو ٢٥ دقيقة إن لم تسجّلها بعد'],
   ['fajrEnding', 'قبل خروج وقت الفجر', 'قبل الشروق بـ٢٠ دقيقة إن لم تسجّل الفجر'],
+  ['iqama', 'قبل الإقامة', 'قبل إقامة الصلاة بـ٥ دقائق، حسب أوقات الإقامة في «المواقيت»'],
   ['adhkar', 'أذكار الصباح والمساء', 'بعد الشروق، وبعد العصر'],
   ['nawafil', 'الضحى والوتر', 'في وقتهما، لو من بنودك المستهدفة — حتى والتطبيق مغلق'],
   ['reflect', 'محاسبة الليل', 'بعد العشاء بساعتين، سؤالان لدقيقة'],
@@ -50,6 +51,7 @@ const LOG_ACTIONS = [{ action: 'jamaa', title: 'صلّيتها في جماعة' 
 const JUMUAH_LOG_ACTIONS = [{ action: 'first', title: 'صلّيتها مع الخطبة' }, { action: 'alone', title: 'صلّيتها ظهراً' }];
 const LOG_AFTER_MIN = 25, JUMUAH_LOG_AFTER_MIN = 75;
 const FAJR_END_BEFORE_MIN = 20;   // «أدرك الفجر» قبل الشروق — مطابق لدالة الخادم
+const IQAMA_BEFORE_MIN = 5;       // «الإقامة بعد ٥ دقائق» — مطابق لدالة الخادم (لا يُرسل إن كانت الإقامة بعد الأذان بأقل من ٧ دقائق)
 const numAr = n => Number(n).toLocaleString('ar-EG');
 function durationAr(ms) {
   const total = Math.max(1, Math.round(ms / MIN)), h = Math.floor(total / 60), m = total % 60;
@@ -154,6 +156,13 @@ function dueReminders(now, log, pt, synced) {
       add('prayerLog', `log-${pid}`, t(at.getTime() + (jm ? JUMUAH_LOG_AFTER_MIN : LOG_AFTER_MIN) * MIN), end,
         `هل صلّيت ${prayerLabel(pid, k)}؟`, prayerLogBody(pid, now, pt, k), { card: pid, action: 'سجّل', tag: `prayer-${pid}`, actions: jm ? JUMUAH_LOG_ACTIONS : LOG_ACTIONS });
     }
+    // قبل الإقامة بـ٥ دقائق (لا للجمعة، ولا لما سُجّل)
+    const iq = iqamaMin(pid);
+    if (synced && !jm && !day.v[pid] && iq - IQAMA_BEFORE_MIN >= 2) {
+      const iqAt = t(at.getTime() + iq * MIN);
+      add('iqama', `iqama-${pid}`, t(iqAt.getTime() - IQAMA_BEFORE_MIN * MIN), iqAt,
+        `إقامة ${prayerLabel(pid, k)} بعد ٥ دقائق`, `الإقامة الساعة ${clockAr(iqAt)}${ya}، أدرك تكبيرة الإحرام.`, { card: pid, tag: `prayer-${pid}` });
+    }
   });
 
   // قبل خروج وقت الفجر: قبل الشروق بـ٢٠ دقيقة إن لم تُسجَّل (ويحلّ محل «هل صلّيت الفجر؟» — نفس الوسم)
@@ -213,10 +222,12 @@ function tickNotify() {
   if (!due.length) return;
   // تذكير واحد في المرة (الأحدث)، والأقدم يُعتبر فائتاً بهدوء — لا سيل من التنبيهات عند الفتح أو العودة
   if (due.length > 1) { due.slice(0, -1).forEach(r => { log[r.id] = 'skip'; }); due = due.slice(-1); }
-  let sent = Object.values(log).filter(v => v !== 'skip').length;
+  // «قبل الإقامة» لا يُحسب من الحد اليومي (مثل الخادم)، حتى لا يحجب تذكيرات آخر اليوم
+  let sent = Object.entries(log).filter(([id, v]) => v !== 'skip' && !id.startsWith('iqama-')).length;
   for (const r of due) {
-    if (sent >= Number(nset.cap || 6)) { log[r.id] = 'skip'; continue; }
-    if (deliverReminder(r)) { log[r.id] = Date.now(); sent++; }
+    const capped = r.type !== 'iqama';
+    if (capped && sent >= Number(nset.cap || 6)) { log[r.id] = 'skip'; continue; }
+    if (deliverReminder(r)) { log[r.id] = Date.now(); if (capped) sent++; }
   }
   saveNotifyStore(store);
 }
@@ -482,7 +493,7 @@ async function pushSync() {
       endpoint: j.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth,
       tz: (Intl.DateTimeFormat().resolvedOptions().timeZone) || 'Africa/Cairo', lat: loc.lat, lng: loc.lng,
       method: prayerMethod(), asr_school: asrHanafi() ? 'hanafi' : 'std',
-      types: { ...(nset.types || {}), cap: Number(nset.cap || 6) },   // الحد اليومي يطبّقه الخادم أيضاً
+      types: { ...(nset.types || {}), cap: Number(nset.cap || 6), iqamaMin: { ...IQAMA_DEFAULT, ...(S.settings.iqama || {}) } },   // الحد اليومي ودقائق الإقامة يطبّقها الخادم أيضاً
       quiet_from: nset.quietFrom ?? null, name: (u.firstName || addressName(u) || '').slice(0, 30) || null,
     };
     const h = JSON.stringify(row);

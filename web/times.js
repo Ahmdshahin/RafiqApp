@@ -4,6 +4,8 @@
  * - الصلاة القادمة مع عدّ تنازلي حي، ومواقيت اليوم (مع الشروق وبداية الضحى)،
  *   وأوقات الليل (منتصف الليل وبداية الثلث الأخير) لمن يقوم الليل.
  * - التنقل بين الأيام، وجدول الشهر كاملاً.
+ * - الإقامة: عمود بجوار الأذان (دقائق يضبطها المستخدم لكل صلاة — iqamaMin في infra/store.js)،
+ *   وبين الأذان والإقامة يعدّ الكارت تنازلياً للإقامة. لا إقامة للجمعة.
  * - المواقيت من prayerTimesFor في app.js (Aladhan، وإلا حساب محلي)، والموقع وطريقة الحساب من الإعدادات (لا تظهر في هذه الصفحة).
  * يعتمد على: app.js (prayerTimesFor, prayerTimeline, userLocation, prayerMethod, PRAYER_METHODS,
  * prayerSettingsPanel, timesInfo, FMT_TIME, FMT_HIJRI, FMT_DAY, fmt, todayKey, addDays, dateOf, keyOf,
@@ -15,7 +17,24 @@ const TIMES_ROWS = [
 ];
 const FARD = ['fajr', 'dhuhr', 'asr', 'maghrib', 'isha'];
 const FARD_NAME = { fajr: 'الفجر', dhuhr: 'الظهر', asr: 'العصر', maghrib: 'المغرب', isha: 'العشاء' };
-const timesState = { day: null, month: false, timer: 0 };
+const timesState = { day: null, month: false, timer: 0, iqSheet: null };
+
+// وقت الإقامة لفريضة في يوم k (null للجمعة)
+function iqamaAt(t, pid, k) {
+  if (!FARD.includes(pid) || !t[pid]) return null;
+  if (pid === 'dhuhr' && isJumuah(k, getDay(k))) return null;
+  return new Date(t[pid].getTime() + iqamaMin(pid) * 60000);
+}
+// بين الأذان والإقامة الآن؟
+function iqamaPending(now) {
+  const k = todayKey(), t = prayerTimesFor(k);
+  if (!t) return null;
+  for (const pid of FARD) {
+    const iq = iqamaAt(t, pid, k);
+    if (iq && t[pid] <= now && now < iq) return { pid, adhan: t[pid], at: iq };
+  }
+  return null;
+}
 
 // مواقيت يوم كاملة مع الضحى وأوقات الليل (حتى فجر اليوم التالي)
 function dayTimes(k) {
@@ -66,19 +85,34 @@ function renderTimes() {
   // الصلاة القادمة (لليوم فقط)
   let hero = '';
   if (isToday) {
-    const nx = nextFard(new Date());
-    if (nx) {
+    const iq = iqamaPending(new Date());
+    const nx = iq ? null : nextFard(new Date());
+    if (iq) {
+      hero = `<div class="pt-hero">
+        <small>أُذّن ل${FARD_NAME[iq.pid]} ${tm(iq.adhan)}</small>
+        <b>الإقامة</b>
+        <span class="pt-at">${tm(iq.at)}</span>
+        <span class="pt-cd">بعد <span id="ptCountdown" data-at="${iq.at.getTime()}">${countdownText(iq.at - new Date())}</span></span>
+      </div>`;
+    } else if (nx) {
+      const nk = nx.tomorrow ? addDays(k, 1) : k;
+      const nIq = iqamaAt(nx.tomorrow ? (prayerTimesFor(nk) || {}) : t, nx.pid, nk);
       hero = `<div class="pt-hero">
         <small>${nx.tomorrow ? 'الصلاة القادمة — غداً' : 'الصلاة القادمة'}</small>
-        <b>${nx.pid === 'dhuhr' ? prayerName('dhuhr', nx.tomorrow ? addDays(k, 1) : k) : FARD_NAME[nx.pid]}</b>
-        <span class="pt-at">${tm(nx.at)}</span>
+        <b>${nx.pid === 'dhuhr' ? prayerName('dhuhr', nk) : FARD_NAME[nx.pid]}</b>
+        <span class="pt-at">الأذان ${tm(nx.at)}</span>
         <span class="pt-cd">بعد <span id="ptCountdown" data-at="${nx.at.getTime()}">${countdownText(nx.at - new Date())}</span></span>
+        ${nIq ? `<span class="pt-iqline">الإقامة ${tm(nIq)}</span>` : ''}
       </div>`;
     }
   }
 
   // حالة كل وقت اليوم: منقضٍ / الحالي
   const tl = isToday ? prayerTimeline(k) : null;
+  const iqCell = id => {
+    const iq = iqamaAt(t, id, k);
+    return `<span class="pt-iq">${iq ? `${tm(iq)}<small>بعد ${iqamaMin(id)} د</small>` : ''}</span>`;
+  };
   const now = new Date();
   const rows = TIMES_ROWS.map(([id, name]) => {
     const at = t[id];
@@ -88,7 +122,7 @@ function renderTimes() {
     return `<div class="pt-row${fard ? '' : ' minor'}${past ? ' past' : ''}${current ? ' now' : ''}">
       <span class="pt-name">${id === 'dhuhr' ? prayerName(id, k) : name}${id === 'duha' ? '<small>بدايته</small>' : ''}</span>
       ${current ? '<em class="pt-badge">الآن</em>' : ''}
-      <span class="pt-time">${tm(at)}</span></div>`;
+      <span class="pt-cols"><span class="pt-time">${tm(at)}</span>${iqCell(id)}</span></div>`;
   }).join('');
   const night = t.midnight ? `
     <h2 class="dk-sec">أوقات الليل</h2>
@@ -108,10 +142,34 @@ function renderTimes() {
   return `${top}
   ${hero}
   ${dayNav}
+  <div class="pt-head" aria-hidden="true"><span>الصلاة</span><span class="pt-cols"><i>الأذان</i><i>الإقامة</i></span></div>
   <div class="pt-list">${rows}</div>
+  <button class="btn-soft-row" data-times-iqama>ضبط وقت الإقامة</button>
   ${night}
   <button class="btn-soft-row" data-times-month aria-expanded="${timesState.month}">${timesState.month ? 'إخفاء جدول الشهر' : 'جدول الشهر كاملاً'}</button>
-  ${month}`;   // الموقع وطريقة الحساب في تبويب الإعدادات
+  ${month}
+  ${iqamaSheetHTML()}`;   // الموقع وطريقة الحساب في تبويب الإعدادات
+}
+
+/* ---------- ضبط وقت الإقامة ---------- */
+function iqamaSheetHTML() {
+  const d = timesState.iqSheet;
+  if (!d) return '';
+  const row = pid => `<div class="iq-row"><b>${FARD_NAME[pid]}</b>
+    <span class="stepper"><output aria-live="polite">${d[pid]}<small>دقيقة</small></output>
+      <span class="pill">
+        <button data-iq-step="${pid}" data-delta="1" aria-label="زيادة دقائق إقامة ${FARD_NAME[pid]}" ${d[pid] >= IQAMA_MAX ? 'disabled' : ''}>+</button>
+        <button data-iq-step="${pid}" data-delta="-1" aria-label="إنقاص دقائق إقامة ${FARD_NAME[pid]}" ${d[pid] <= 0 ? 'disabled' : ''}>−</button>
+      </span></span></div>`;
+  return `<div class="ts-dim" data-iq-close></div>
+  <div class="ts-sheet iq-sheet" role="dialog" aria-modal="true" aria-labelledby="iqT">
+    <h3 id="iqT">وقت الإقامة</h3>
+    <p>كم دقيقة بعد الأذان تُقام الصلاة في مسجدك؟</p>
+    ${FARD.map(row).join('')}
+    <p class="iq-note">يوم الجمعة يظهر الظهر «الجمعة» بلا وقت إقامة. وتنبيه «قبل الإقامة» من الإعدادات ← التنبيهات.</p>
+    <button class="primary" data-iq-save>حفظ</button>
+    <button class="btn-ghost" data-iq-reset>الأوقات الافتراضية</button>
+  </div>`;
 }
 
 function monthTableHTML(k) {
@@ -156,7 +214,24 @@ onToolClick('times', e => {
   const nav = t.closest('[data-times-day]');
   if (nav) { timesState.day = addDays(timesState.day || todayKey(), Number(nav.dataset.timesDay)); render(); return; }
   if (t.closest('[data-times-today]')) { timesState.day = null; render(); return; }
-  if (t.closest('[data-times-month]')) { timesState.month = !timesState.month; render(); }
+  if (t.closest('[data-times-month]')) { timesState.month = !timesState.month; render(); return; }
+  if (t.closest('[data-times-iqama]')) { timesState.iqSheet = Object.fromEntries(FARD.map(p => [p, iqamaMin(p)])); render(); return; }
+  const st = t.closest('[data-iq-step]');
+  if (st && timesState.iqSheet) {
+    const p = st.dataset.iqStep, d = timesState.iqSheet;
+    d[p] = Math.max(0, Math.min(IQAMA_MAX, d[p] + Number(st.dataset.delta)));
+    render(); return;
+  }
+  if (t.closest('[data-iq-reset]') && timesState.iqSheet) { timesState.iqSheet = { ...IQAMA_DEFAULT }; render(); return; }
+  if (t.closest('[data-iq-save]') && timesState.iqSheet) {
+    S.settings.iqama = { ...timesState.iqSheet };
+    timesState.iqSheet = null;
+    save();
+    setTimeout(pushSync, 300);   // دقائق الإقامة يحتاجها الخادم لتنبيه «قبل الإقامة»
+    toast('حُفظت أوقات الإقامة');
+    render(); return;
+  }
+  if (t.closest('[data-iq-close]')) { timesState.iqSheet = null; render(); }
 });
 
 // تفعيل الأداة
@@ -165,6 +240,6 @@ Object.assign(TOOLS_BY_ID.times, {
   render: renderTimes,
   onRender: open => {
     if (open) startTimesTicker();
-    else { stopTimesTicker(); timesState.day = null; timesState.month = false; }
+    else { stopTimesTicker(); timesState.day = null; timesState.month = false; timesState.iqSheet = null; }
   },
 });

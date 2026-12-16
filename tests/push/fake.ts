@@ -9,6 +9,7 @@ class Q {
   gte(k: string, v: any) { this.f.push(r => r[k] >= v); return this; }
   lte(k: string, v: any) { this.f.push(r => r[k] <= v); return this; }
   like(k: string, p: string) { const re = new RegExp('^' + p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/%/g, '.*') + '$'); this.f.push(r => re.test(r[k])); return this; }
+  not(k: string, op: string, p: string) { if (op !== 'like') throw new Error('not: ' + op); const re = new RegExp('^' + p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/%/g, '.*') + '$'); this.f.push(r => !re.test(r[k])); return this; }
   rows() { return DB[this.t].filter(r => this.f.every(f => f(r))); }
   maybeSingle() { return Promise.resolve({ data: this.rows()[0] || null, error: null }); }
   then(res: any, rej: any) { const rows = this.rows(); return Promise.resolve(this.cnt ? { count: rows.length, error: null } : { data: rows, error: null }).then(res, rej); }
