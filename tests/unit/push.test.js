@@ -61,3 +61,56 @@ test('المدة بالعربية', () => {
   assert.equal(R.duration(125 * 60000), 'ساعتان و٥ دقائق');
   assert.equal(R.duration(60 * 60000), 'ساعة');
 });
+
+// تحذير الطقس: جدول ساعات صناعي (t بالثواني) — كل الساعات عادية إلا ما يُضبط
+const wxDay = (over = {}) => {
+  const t0 = Date.UTC(2026, 11, 14, 0) / 1000, n = 48, w = { t: [], code: [], prob: [], mm: [], gust: [], temp: [], dust: [] };
+  for (let i = 0; i < n; i++) {
+    const h = { code: 0, prob: 0, mm: 0, gust: 10, temp: 20, dust: 20, ...(over[i] || {}) };
+    w.t.push(t0 + i * 3600); for (const k of ['code', 'prob', 'mm', 'gust', 'temp', 'dust']) w[k].push(h[k]);
+  }
+  return w;
+};
+const utc = h => new Date(Date.UTC(2026, 11, 14, h));
+
+test('الطقس: يوم عادي بلا تحذير، وبلا بيانات بلا تحذير', () => {
+  assert.equal(R.weatherAlert(wxDay(), utc(3)), null);
+  assert.equal(R.weatherAlert(null, utc(3)), null);
+  assert.equal(R.text.weatherLine(null, ''), '');
+});
+
+test('الطقس: الأخطر أولاً، ووقت أول ساعة، و«الآن» خلال ساعة', () => {
+  const al = R.weatherAlert(wxDay({ 13: { code: 95 }, 9: { gust: 70 } }), utc(3));
+  assert.equal(al.kind, 'storm');
+  assert.equal(al.at.getTime(), utc(13).getTime());
+  assert.equal(al.now, false);
+  assert.equal(R.weatherAlert(wxDay({ 4: { code: 65 } }), utc(3)).now, true);
+});
+
+test('الطقس: المطر الغزير يحتاج احتمالاً وكمية، والرذاذ لا يُحذَّر منه', () => {
+  assert.equal(R.weatherAlert(wxDay({ 10: { prob: 90, mm: 1 } }), utc(3)), null);
+  assert.equal(R.weatherAlert(wxDay({ 10: { prob: 70, mm: 5 } }), utc(3)).kind, 'rain');
+});
+
+test('الطقس: الحر والبرد بأقصى قيمة، وخارج النافذة (١٥ ساعة) لا يُحسب', () => {
+  const heat = R.weatherAlert(wxDay({ 11: { temp: 41 }, 12: { temp: 44 } }), utc(3));
+  assert.deepEqual([heat.kind, heat.value], ['heat', 44]);
+  assert.equal(R.weatherAlert(wxDay({ 20: { code: 95 } }), utc(3)), null);   // بعد ١٧ ساعة
+  assert.equal(R.text.weatherLine(heat, ''), '🔥 حر شديد يصل ٤٤°، اشرب مياه كتير وتجنّب الشمس وقت الظهر.');
+});
+
+test('الطقس: سطر بوقت بلا دقائق صفرية، والتنبيهات الحاملة له فقط', () => {
+  const al = { kind: 'wind', now: false, at: utc(14) };
+  assert.equal(R.text.weatherLine(al, '٤:٠٠ م'), '💨 رياح شديدة متوقعة من ٤ م، انتبه وأنت خارج.');
+  assert.ok(R.weatherCarrier({ tag: 'prayer-fajr' }) && R.weatherCarrier({ tag: 'prayer-dhuhr' }) && R.weatherCarrier({ id: 'adhkar-morning' }));
+  assert.ok(!R.weatherCarrier({ id: 'adhkar-evening', tag: 'adhkar-evening' }) && !R.weatherCarrier({ tag: 'prayer-asr' }));
+});
+
+test('الطقس: الإحداثيات مقرّبة في الطلب، والأتربة من خدمة جودة الهواء', () => {
+  const [fc, aq] = R.weatherUrls(30.04441, 31.23571);
+  assert.match(fc, /latitude=30&longitude=31\.2&timeformat=unixtime/);
+  assert.match(aq, /^https:\/\/air-quality-api\.open-meteo\.com\/.*hourly=dust/);
+  const w = R.weatherParse({ hourly: { time: [1, 2], weather_code: [0, 95] } }, { hourly: { time: [2], dust: [400] } });
+  assert.deepEqual(w.dust, [null, 400]);
+  assert.equal(R.weatherParse(null, null), null);
+});

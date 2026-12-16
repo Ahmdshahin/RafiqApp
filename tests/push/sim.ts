@@ -9,14 +9,29 @@ src = src.replace(/\r\n/g, '\n')
   .replace(/const supa = createClient[\s\S]*?VAPID_PRIVATE_KEY'\)!\);/, 'const supa: any = fakeSupa; const webpush: any = fakePush;')
   .replace('Deno.serve(async () => {\n  const now = new Date();', 'export async function handler(now: Date) {');
 src = src.replace("from './reminders.js'", `from '${new URL('../../supabase/functions/push-reminders/reminders.js', here).href}'`);
+src = src.replace('const WX_MEMO = new Map', 'export const WX_MEMO = new Map');
 src = src.trimEnd().replace(/\}\);$/, '}\n');
 const tmp = await Deno.makeTempFile({ suffix: '.ts' });
 await Deno.writeTextFile(tmp, src);
-const { handler } = await import('file:///' + tmp.replace(/\\/g, '/'));
+// الطقس: لا شبكة في المحاكاة. الافتراضي يوم عادي (لا تحذير)؛ والسيناريوهات تغيّر WEATHER
+type Hour = { code?: number; temp?: number; gust?: number; prob?: number; mm?: number; dust?: number };
+let WEATHER: ((hourUTC14: number) => Hour) | 'fail' = () => ({});
+let wxCalls = 0;
+(globalThis as any).fetch = async (u: string) => {
+  wxCalls++;
+  if (WEATHER === 'fail') throw new Error('offline');
+  const f = WEATHER, t0 = Date.UTC(2026, 11, 13, 0) / 1000, time = Array.from({ length: 72 }, (_, i) => t0 + i * 3600);
+  const H = time.map(t => ({ code: 0, temp: 20, gust: 10, prob: 0, mm: 0, dust: 20, ...f((t - Date.UTC(2026, 11, 14) / 1000) / 3600) }));   // الساعة من منتصف ليل ١٤ ديسمبر UTC
+  const hourly = String(u).includes('air-quality') ? { time, dust: H.map(h => h.dust) }
+    : { time, weather_code: H.map(h => h.code), temperature_2m: H.map(h => h.temp), wind_gusts_10m: H.map(h => h.gust), precipitation_probability: H.map(h => h.prob), precipitation: H.map(h => h.mm) };
+  return { ok: true, json: async () => ({ hourly }) };
+};
+const { handler, WX_MEMO } = await import('file:///' + tmp.replace(/\\/g, '/'));
 
 const day = '2026-12-14', yday = '2026-12-13';   // الاثنين، القاهرة
 const base = { id: 's1', user_id: 'u1', endpoint: 'e', p256dh: 'p', auth: 'a', tz: 'Africa/Cairo', lat: 30.0444, lng: 31.2357, method: 'Egyptian', asr_school: 'std', name: 'أحمد' };
 function reset(types: any, recs: Record<string, any>, settings: any = {}, start = '2026-12-01', quiet: number | null = null) {
+  WX_MEMO.clear(); WEATHER = () => ({}); wxCalls = 0;
   DB.push_subscriptions = [{ ...base, types, quiet_from: quiet }];
   DB.day_records = Object.entries(recs).map(([d, data]) => ({ user_id: 'u1', day: d, data }));
   DB.user_settings = [{ user_id: 'u1', settings, start_date: start }];
@@ -75,6 +90,27 @@ reset({ ...T, prayerTime: true, prayerLog: true, iqama: true, cap: 20 }, { '2026
 await expect('الجمعة: لا إقامة للظهر، و«هل صلّيت الجمعة؟» بعد ٧٥ دقيقة', (async () => (await sentIds(fri)).filter(x => /dhuhr/.test(x)))(), ['time-dhuhr', 'log-dhuhr']);
 reset({ ...T, prayerTime: true, prayerLog: true, iqama: true, cap: 20 }, { '2026-12-17': { v: { fajr: 'jamaa' } } }, { gender: 'female' });
 await expect('الجمعة لامرأة: الظهر كالمعتاد وله إقامة', (async () => (await sentIds(fri)).filter(x => /dhuhr/.test(x)))(), ['time-dhuhr', 'iqama-dhuhr', 'log-dhuhr']);
+
+// تحذير الطقس: سطر في آخر تنبيهات الفجر والصباح والظهر فقط، وفي يوم فيه ظرف صعب فقط
+const bodies = () => Object.fromEntries(SENT.map((x: any) => [x.tag === 'season' ? x.title : (x.tag || x.title), x.body]));
+const WT = { ...T, prayerTime: true, prayerLog: true, reflect: false, weather: true, cap: 20 };
+reset(WT, { [yday]: { v: { fajr: 'jamaa' } } });
+await expect('طقس عادي: لا سطر، وطلب واحد لليوم', (async () => { await sentIds(); return [String(Object.values(bodies()).some((b: any) => b.includes('\n'))), String(wxCalls)]; })(), ['false', '2']);
+reset(WT, { [yday]: { v: { fajr: 'jamaa' } } });
+WEATHER = h => (h === 13 ? { code: 95 } : {});   // عاصفة الساعة ٣ م بتوقيت القاهرة
+await expect('عاصفة العصر: سطر في الفجر والصباح والظهر فقط', (async () => {
+  await sentIds();
+  return SENT.filter((x: any) => x.body.includes('⛈')).map((x: any) => x.tag).filter((t, i, a) => a.indexOf(t) === i);
+})(), ['prayer-fajr', 'adhkar-morning', 'prayer-dhuhr']);
+reset({ ...WT, weather: undefined }, { [yday]: { v: { fajr: 'jamaa' } } });
+WEATHER = h => (h === 13 ? { code: 95 } : {});
+await expect('اشتراك لم يحدّث التطبيق (بلا weather): لا طلب ولا سطر', (async () => { await sentIds(); return [String(wxCalls), String(SENT.some((x: any) => x.body.includes('⛈')))]; })(), ['0', 'false']);
+reset(WT, { [yday]: { v: { fajr: 'jamaa' } } });
+WEATHER = 'fail';
+await expect('الطقس لا يصل: التنبيهات كاملة بلا سطر', (async () => (await sentIds()).filter(x => /fajr|dhuhr|morning/.test(x)))(), ['time-fajr', 'log-fajr', 'fajr-ending', 'adhkar-morning', 'time-dhuhr', 'log-dhuhr']);
+reset(WT, { [yday]: { v: { fajr: 'jamaa' } } });
+WEATHER = h => (h >= 10 && h <= 12 ? { temp: 42 } : h === 14 ? { gust: 60 } : {});
+await expect('أكثر من ظرف: الأخطر أولاً (رياح قبل الحر)', (async () => { await sentIds(); return [bodies()['prayer-fajr'].split('\n')[1]]; })(), ['💨 رياح شديدة متوقعة من ٤ م، انتبه وأنت خارج.']);
 
 const snapFile = new URL('snapshot.json', here);
 const snapNow = JSON.stringify(SNAP, null, 1);

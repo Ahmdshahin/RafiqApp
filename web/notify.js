@@ -9,6 +9,7 @@
  *   والمُرسِل tickNotify() يعرضه: بانر داخل التطبيق إن كان ظاهراً، وإلا تنبيه نظام إن سُمح به.
  *
  * المواعيد والنصوص وساعات الهدوء من core/reminders.js (Reminders) — مشتركة مع دالة الخادم.
+ * تحذير الطقس سطرٌ في آخر تنبيهات الفجر والصباح والظهر (infra/weather.js يجلبه في الخلفية).
  * يعتمد على: infra/store.js (S, save, getDay)، core/catalog.js (BY_ID, PRAYERS)، core/dates.js (todayKey, addDays)،
  * app.js (render, counts, isDone, prayerTimesFor, addressName, toast, esc, view, cur)، times.js (iqamaMin, iqamaAt)، sync.js (Sync).
  */
@@ -39,6 +40,7 @@ const NOTIFY_TYPES = [
   ['lastThird', 'الثلث الأخير من الليل', 'يصل والتطبيق مغلق (إشعارات الخادم)', 'push'],
   ['seasons', 'المواسم والصيام', 'أول رجب وشعبان ورمضان، وليلة الاثنين والخميس والأيام البيض', 'push'],
   ['missed', 'يوم لم يُسجَّل', 'رسالة واحدة لطيفة صباح اليوم التالي'],
+  ['weather', 'تحذيرات الطقس', 'سطر في تنبيه الفجر والصباح والظهر لو متوقع مطر غزير أو رياح أو حر أو برد شديد'],
 ];
 // اسم الصلاة في يوم k: يوم الجمعة «الجمعة» بدل «الظهر» لمن تلزمه (prayerName في app.js)
 const prayerLabel = (pid, k) => prayerName(pid, k);
@@ -91,7 +93,8 @@ function notifyTimes(k) {
 
 /* ---------- المخطِّط: ما الذي حان الآن؟ ---------- */
 // now: Date · log: سجل اليوم {id: وقت} · pt: مواقيت اليوم · synced: هل وصلت بيانات الحساب
-function dueReminders(now, log, pt, synced) {
+// wx: طقس محفوظ (Weather.cached) أو لا شيء — يضيف سطر التحذير إن وُجد ظرف صعب
+function dueReminders(now, log, pt, synced, wx) {
   const nset = S.settings.notify;
   if (!nset || nset.level === 'off' || !pt) return [];
   const types = nset.types || {};
@@ -162,6 +165,10 @@ function dueReminders(now, log, pt, synced) {
     }
   }
 
+  const al = wx && types.weather ? Reminders.weatherAlert(wx, now) : null;
+  const line = al ? RT.weatherLine(al, clockAr(al.at)) : '';
+  if (line) out.forEach(r => { if (Reminders.weatherCarrier(r)) r.body += `\n${line}`; });
+
   return out.filter(r => !Reminders.isQuiet(now, pt.fajr, now.getHours(), nset.quietFrom)).sort((a, b) => a.at - b.at);
 }
 
@@ -178,7 +185,14 @@ function tickNotify() {
   const log = store.log[k] || (store.log[k] = {});
   // ننتظر أول مزامنة قبل التذكيرات المبنية على التسجيل (على جهاز جديد لم تصل البيانات بعد)
   const synced = Sync.state.at > 0 || ['offline', 'setup', 'error'].includes(Sync.state.status);
-  let due = dueReminders(now, log, pt, synced);
+  // الطقس: نطلبه في الخلفية من قبل الفجر بنصف ساعة حتى العصر، ونستعمل المحفوظ فوراً (لا ننتظر الشبكة)
+  let wx = null;
+  if (nset.types && nset.types.weather) {
+    const loc = userLocation();
+    if (now >= new Date(pt.fajr.getTime() - 30 * MIN) && now <= pt.asr) Weather.refresh(loc);
+    wx = Weather.cached(loc);
+  }
+  let due = dueReminders(now, log, pt, synced, wx);
   notifyLastTick = now.getTime();
   if (!due.length) return;
   // تذكير واحد في المرة (الأحدث)، والأقدم يُعتبر فائتاً بهدوء — لا سيل من التنبيهات عند الفتح أو العودة
@@ -358,7 +372,8 @@ function notifySettingsPanel() {
 
 function setNotifyLevel(level) {
   if (!NOTIFY_LEVELS[level]) return;
-  S.settings.notify = { ...S.settings.notify, level, types: { ...NOTIFY_LEVELS[level] } };
+  // تحذيرات الطقس إضافة على التنبيهات لا نوع منها: تبقى كما اختارها عند تغيير المستوى
+  S.settings.notify = { ...S.settings.notify, level, types: { ...NOTIFY_LEVELS[level], weather: S.settings.notify.types.weather !== false } };
   save();
   setTimeout(pushSync, 300);
 }

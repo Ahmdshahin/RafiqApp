@@ -13,6 +13,8 @@
 //   • ساعات الهدوء: من الساعة المختارة حتى الفجر (أو من منتصف الليل حتى الفجر) — مثل quietHours في التطبيق
 //   • في أيام العذر (تستمر وحدها حتى تُنهى) لا يُرسل شيء من الثلاثة الأولى
 //   • يوم الجمعة للرجل غير المسافر: «الجمعة» بدل «الظهر»، و«هل صلّيت الجمعة؟» بعد الصلاة لا أثناء الخطبة
+//   • تحذير الطقس (types.weather === true): سطر في آخر تنبيهات الفجر والصباح والظهر لو متوقع ظرف صعب
+//     (Open-Meteo، طلب واحد لكل مدينة في اليوم لكل نسخة دافئة من الدالة؛ الفشل صامت)
 //   • المواسم (seasons): أول رجب وشعبان ورمضان، وليلة الاثنين والخميس والأيام البيض لمن ينوي الصيام
 // تقرأ سجل اليوم من day_records لتعرف ما سُجّل (ولا ترسل محتواه، سوى عدد الصلوات المسجّلة).
 // المواعيد والنصوص وساعات الهدوء من reminders.js — مولَّد من web/core/reminders.js (مشترك مع التطبيق):
@@ -74,6 +76,18 @@ function times(sub: any, day: string) {
   const params = ((adhan.CalculationMethod as any)[name] || adhan.CalculationMethod.Egyptian)();
   if (sub.asr_school === 'hanafi') params.madhab = adhan.Madhab.Hanafi;
   return new adhan.PrayerTimes(new adhan.Coordinates(sub.lat, sub.lng), noonUTC(day), params);
+}
+
+// الطقس: مرة لكل مدينة (إحداثيات مقرّبة) في اليوم، ويُشارَك بين المشتركين. مهلة قصيرة لأن الإرسال متسلسل
+const WX_MEMO = new Map<string, Promise<any>>();
+const wxFetch = (u: string) => fetch(u, { signal: AbortSignal.timeout(3000) });
+function weatherFor(sub: any, day: string) {
+  const key = `${day}|${Reminders.round1(sub.lat)},${Reminders.round1(sub.lng)}`;
+  if (!WX_MEMO.has(key)) {
+    if (WX_MEMO.size > 500) WX_MEMO.clear();
+    WX_MEMO.set(key, Reminders.weatherLoad(sub.lat, sub.lng, wxFetch).catch(() => null));
+  }
+  return WX_MEMO.get(key)!;
 }
 
 type Due = { nocap?: boolean; id: string; tag: string; at: Date; title: string; body: string; card: string | null; always?: boolean; excusable?: boolean; actions?: any[]; needTarget?: string; needRec?: (rec: any) => boolean; skipIf?: (rec: any) => Promise<boolean>; build?: (rec: any) => string };
@@ -274,11 +288,15 @@ Deno.serve(async () => {
       if (r.needRec && !r.needRec(await record())) continue;   // ما سُجّل لا يُذكَّر به
       if (r.skipIf && await r.skipIf(await record())) continue;
       if (!r.nocap && await capReached()) continue;   // بلغ الحد اليومي («قبل الإقامة» خارج الحد)
-      const body = r.build ? r.build(await record()) : r.body;
+      let body = r.build ? r.build(await record()) : r.body;
       const key = `${day}|${r.id}`;
       const { error: dup } = await supa.from('push_sent').insert({ sub_id: sub.id, key });
       if (dup) continue;   // أُرسل من قبل
       if (!r.nocap) sentToday = (sentToday || 0) + 1;
+      if (types.weather === true && Reminders.weatherCarrier(r)) {   // بعد التأكد أنه سيُرسل، فلا نطلب الطقس بلا حاجة
+        const al = Reminders.weatherAlert(await weatherFor(sub, day), now);
+        if (al) body += `\n${T.weatherLine(al, clock(al.at))}`;
+      }
       try {
         await webpush.sendNotification({ endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },
           JSON.stringify({ title: r.title, body, tag: r.tag, card: r.card, day, actions: r.actions || [] }), { TTL: 1800, urgency: 'high' });

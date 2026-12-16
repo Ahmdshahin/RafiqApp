@@ -73,6 +73,69 @@ const Reminders = (() => {
     return hour >= from;                   // من الساعة المختارة حتى منتصف الليل
   }
 
+  // الطقس: تحذير واحد (الأخطر) يُضاف سطراً في آخر تنبيهات الفجر وأذكار الصباح والظهر — لا تنبيه مستقل،
+  // ولا شيء في الأيام العادية. البيانات من Open-Meteo (مجاني لغير التجاري، CC BY 4.0)، والأتربة من خدمة
+  // جودة الهواء عندهم (بيانات CAMS). الفشل صامت: التنبيه يصل بلا السطر.
+  const WX = {
+    hours: 15,                  // ما نحذّر منه: من وقت التنبيه إلى ١٥ ساعة بعده
+    rainProb: 60, rainMm: 4,    // مطر غزير: احتمال ٦٠٪+ مع ٤ مم/ساعة+، أو رمز «غزير»
+    gustKmh: 50, hotC: 40, coldC: 5,
+    dust: 300,                  // ميكروغرام/م³ قرب سطح الأرض
+  };
+  const WX_ORDER = ['storm', 'rain', 'wind', 'heat', 'cold', 'fog', 'dust'];   // الأخطر أولاً
+  const WX_STORM = [95, 96, 97, 99], WX_HEAVY_RAIN = [65, 67, 82], WX_FOG = [45, 48];   // رموز WMO
+  // الإحداثيات مقرّبة (~١١ كم): لا نرسل الموقع الدقيق، وتشترك المدينة الواحدة في طلب واحد
+  const round1 = x => Math.round(Number(x) * 10) / 10;
+  function weatherUrls(lat, lng) {
+    const q = `latitude=${round1(lat)}&longitude=${round1(lng)}&timeformat=unixtime&forecast_days=2`;
+    return [
+      `https://api.open-meteo.com/v1/forecast?${q}&hourly=weather_code,precipitation_probability,precipitation,wind_gusts_10m,temperature_2m`,
+      `https://air-quality-api.open-meteo.com/v1/air-quality?${q}&hourly=dust`,
+    ];
+  }
+  // الردّان ← جدول ساعات مختصر يُحفظ: { t (ثوانٍ UTC)، code، prob، mm، gust، temp، dust }
+  function weatherParse(fc, aq) {
+    const h = (fc && fc.hourly) || {};
+    if (!Array.isArray(h.time) || !h.time.length) return null;
+    const ah = (aq && aq.hourly) || {}, dust = {};
+    (ah.time || []).forEach((t, i) => { dust[t] = (ah.dust || [])[i]; });
+    return {
+      t: h.time, code: h.weather_code || [], prob: h.precipitation_probability || [], mm: h.precipitation || [],
+      gust: h.wind_gusts_10m || [], temp: h.temperature_2m || [], dust: h.time.map(t => (dust[t] == null ? null : dust[t])),
+    };
+  }
+  // fetchFn: fetch المتصفح أو الخادم (يُمرَّر حتى يبقى هذا الملف بلا اتصال بنفسه). الأتربة اختيارية
+  async function weatherLoad(lat, lng, fetchFn) {
+    const get = u => Promise.resolve().then(() => fetchFn(u)).then(r => (r && r.ok ? r.json() : null)).catch(() => null);
+    const [fc, aq] = await Promise.all(weatherUrls(lat, lng).map(get));
+    return weatherParse(fc, aq);
+  }
+  // أخطر ظرف من «from» إلى WX.hours بعده: { kind، at، now (بدأ أو يبدأ خلال ساعة)، value } أو null
+  function weatherAlert(w, from) {
+    if (!w || !Array.isArray(w.t)) return null;
+    const a = from.getTime() / 1000, b = a + WX.hours * 3600, hit = {};
+    const mark = (kind, t, value, better) => {
+      const h = hit[kind];
+      if (!h) hit[kind] = { t, value };
+      else if (better && better(value, h.value)) h.value = value;
+    };
+    w.t.forEach((t, i) => {
+      if (t < a || t > b) return;
+      const code = w.code[i], temp = w.temp[i];
+      if (WX_STORM.includes(code)) mark('storm', t);
+      if (WX_HEAVY_RAIN.includes(code) || (w.prob[i] >= WX.rainProb && w.mm[i] >= WX.rainMm)) mark('rain', t);
+      if (w.gust[i] >= WX.gustKmh) mark('wind', t);
+      if (temp >= WX.hotC) mark('heat', t, temp, (x, y) => x > y);
+      if (temp != null && temp <= WX.coldC) mark('cold', t, temp, (x, y) => x < y);
+      if (WX_FOG.includes(code)) mark('fog', t);
+      if (w.dust[i] >= WX.dust) mark('dust', t);
+    });
+    const kind = WX_ORDER.find(k => hit[k]);
+    if (!kind) return null;
+    const t = hit[kind].t * 1000;
+    return { kind, at: new Date(t), now: t <= from.getTime() + 3600e3, value: hit[kind].value };
+  }
+
   // النصوص. ya: « يا فلان» أو ''. label(pid): اسم الصلاة في اليوم («الجمعة» بدل «الظهر» لمن تلزمه)
   const text = {
     prayerTimeTitle: (label, clock) => `${label} · ${clock}`,
@@ -108,12 +171,30 @@ const Reminders = (() => {
     },
     missedTitle: ya => `يوم جديد${ya}`,
     missedBody: 'كل يوم بداية جديدة. وإن كنت صليت أمس ولم تسجّل، فيمكنك تسجيله الآن.',
+    // سطر التحذير (أو '' بلا تحذير). clock: وقت al.at منسّقاً («١١:٠٠ ص»)، والدقائق الصفرية تُحذف
+    weatherLine(al, clock) {
+      if (!al) return '';
+      const from = `من ${String(clock || '').replace(/[:٫]٠٠/, '')}`, deg = `${num(Math.round(al.value))}°`;
+      switch (al.kind) {
+        case 'storm': return al.now ? '⛈ عواصف رعدية الآن، خلّي بالك في طريقك.' : `⛈ متوقع عواصف رعدية ${from}، خلّي بالك في طريقك.`;
+        case 'rain': return al.now ? '🌧 أمطار غزيرة الآن، خذ احتياطك.' : `🌧 متوقع أمطار غزيرة ${from}، خذ احتياطك.`;
+        case 'wind': return al.now ? '💨 رياح شديدة الآن، انتبه وأنت خارج.' : `💨 رياح شديدة متوقعة ${from}، انتبه وأنت خارج.`;
+        case 'heat': return `🔥 حر شديد يصل ${deg}، اشرب مياه كتير وتجنّب الشمس وقت الظهر.`;
+        case 'cold': return `❄ برد شديد يصل ${deg}، تدفّأ كويس.`;
+        case 'fog': return al.now ? '🌫 شبورة كثيفة الآن، انتبه لو هتسوق.' : `🌫 شبورة كثيفة متوقعة ${from}، انتبه لو هتسوق.`;
+        case 'dust': return al.now ? '🟤 أتربة في الجو الآن، لو عندك حساسية خلّي بالك.' : `🟤 أتربة متوقعة ${from}، لو عندك حساسية خلّي بالك.`;
+        default: return '';
+      }
+    },
   };
+  // التنبيهات التي يُضاف لها سطر الطقس: كل تنبيهات الفجر والظهر (تحلّ محل بعضها بنفس الوسم) وأذكار الصباح
+  const weatherCarrier = r => r.tag === 'prayer-fajr' || r.tag === 'prayer-dhuhr' || r.id === 'adhkar-morning';
 
   return {
     MIN, PRAYERS, LABEL, AT, DEFAULT_CAP, LOG_ACTIONS, JUMUAH_LOG_ACTIONS,
     IQAMA_DEFAULT, IQAMA_MAX, iqamaMin, iqamaReminderAt,
     num, duration, callFor, isQuiet, text,
+    WX, round1, weatherUrls, weatherParse, weatherLoad, weatherAlert, weatherCarrier,
   };
 })();
 if (typeof module !== 'undefined') module.exports = Reminders;

@@ -85,6 +85,8 @@ function normalize(s) {
   if (!('fajrEnding' in storedTypes)) s.settings.notify.types.fajrEnding = s.settings.notify.types.prayerLog !== false;
   // «قبل الإقامة» (أُضيف لاحقاً): مفعّل افتراضياً إلا لمن اختار «هادئ» أو أوقف التذكيرات
   if (!('iqama' in storedTypes)) s.settings.notify.types.iqama = !['quiet', 'off'].includes(s.settings.notify.level);
+  // «تحذيرات الطقس» (أُضيف لاحقاً): مفعّل افتراضياً — سطر في تنبيهات موجودة، لا تنبيه زائد
+  if (!('weather' in storedTypes)) s.settings.notify.types.weather = s.settings.notify.level !== 'off';
   // دقائق الإقامة لكل فريضة (تُضبط من «المواقيت» حسب المسجد) — core/reminders.js
   s.settings.iqama = Object.assign({}, Reminders.IQAMA_DEFAULT, s.settings.iqama || {});
   s.days = s.days && typeof s.days === 'object' ? s.days : {};
