@@ -175,18 +175,13 @@ function qSyncPlaying(follow = true) {
 function qPlayerHTML() {
   if (!qPlay.on) return '<div id="qPlayer" hidden></div>';
   const st = qStore();
-  return `<div id="qPlayer" class="q-player" role="region" aria-label="مشغّل التلاوة">
-    <button class="q-pbtn" data-q-pause aria-label="${qPlay.paused ? 'متابعة' : 'إيقاف مؤقت'}">${qPlay.paused
-      ? '<svg viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z"/></svg>'
-      : '<svg viewBox="0 0 24 24"><path d="M8 5h3v14H8zM13 5h3v14h-3z"/></svg>'}</button>
-    <div class="q-pinfo">
-      <button data-q-goto="${qPlay.s}:${qPlay.a}">سورة ${qSurah(qPlay.s).name} · ${qPlay.basmala ? 'البسملة' : `الآية ${AR_NUM(qPlay.a)}`}</button>
-      <button class="q-rc" data-q-rc aria-haspopup="listbox" aria-expanded="${!!qState.rcOpen}">${(QR_RECITERS.find(r => r.id === st.reciter) || QR_RECITERS[0]).name}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg></button>
-    </div>
-    ${qState.rcOpen ? `<div class="q-rc-menu" role="listbox" aria-label="اختر القارئ"><small>القارئ</small>${QR_RECITERS.map(r => `
-      <button role="option" aria-selected="${r.id === st.reciter}" data-q-rc-pick="${r.id}"><span>${r.name}</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></button>`).join('')}</div>` : ''}
-    <button class="q-pbtn ghost" data-q-stop aria-label="إيقاف التلاوة"><svg viewBox="0 0 24 24"><path d="M7 7h10v10H7z"/></svg></button>
-  </div>`;
+  return playerBarHTML({
+    id: 'qPlayer', label: 'مشغّل التلاوة', paused: qPlay.paused, pause: 'data-q-pause', stop: 'data-q-stop', stopLabel: 'إيقاف التلاوة',
+    info: `<button data-q-goto="${qPlay.s}:${qPlay.a}">سورة ${qSurah(qPlay.s).name} · ${qPlay.basmala ? 'البسملة' : `الآية ${AR_NUM(qPlay.a)}`}</button>
+      <button class="q-rc" data-q-rc aria-haspopup="listbox" aria-expanded="${!!qState.rcOpen}">${(QR_RECITERS.find(r => r.id === st.reciter) || QR_RECITERS[0]).name}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg></button>`,
+    extra: qState.rcOpen ? `<div class="q-rc-menu" role="listbox" aria-label="اختر القارئ"><small>القارئ</small>${QR_RECITERS.map(r => `
+      <button role="option" aria-selected="${r.id === st.reciter}" data-q-rc-pick="${r.id}"><span>${r.name}</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></button>`).join('')}</div>` : '',
+  });
 }
 
 /* ---------- البحث ---------- */
@@ -511,7 +506,7 @@ function qSheetHTML() {
       <button class="circle-btn sm" data-q-unsel aria-label="إغلاق">✕</button></div>
     ${tf}
     <div class="q-sheet-btns">
-      <button data-q-act="play"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z"/></svg>استمع من هنا</button>
+      <button data-q-act="play">${PLAY_IC}استمع من هنا</button>
       <button data-q-act="tafsir"${qState.sheet === 'tafsir' ? ' aria-pressed="true"' : ''}><svg viewBox="0 0 24 24"><path d="M5 4h11l3 3v13H5z"/><path d="M8 10h8M8 14h8M8 18h5"/></svg>التفسير</button>
       <button data-q-act="copy">${COPY_ICON}نسخ</button>
       <button data-q-act="mark"${marked ? ' aria-pressed="true"' : ''}><svg viewBox="0 0 24 24"><path d="M7 4h10v16l-5-3.5L7 20z"/></svg>${marked ? 'محفوظة' : 'ضع علامة'}</button>
@@ -541,7 +536,7 @@ function renderQuranRead() {
       <span class="q-dl-wrap"><button class="circle-btn sm q-dl" data-q-dl aria-label="تنزيل السورة للاستماع بلا إنترنت"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11"/><path d="m7.5 10.5 4.5 4.5 4.5-4.5"/><path d="M5 19.5h14"/></svg></button></span>
       <button class="circle-btn sm q-bm" data-q-bm aria-label="علامة" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h10v16l-5-3.5L7 20z"/></svg></button>
       <button class="circle-btn sm q-sharepg" data-q-sharepg aria-label="مشاركة الصفحة كصورة">${SHARE_IC}</button>
-      <button class="circle-btn sm q-playbtn" data-q-playsurah aria-label="استمع للسورة"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z"/></svg></button>
+      <button class="circle-btn sm q-playbtn" data-q-playsurah aria-label="استمع للسورة">${PLAY_IC}</button>
     </div>
   </div>
   <div class="qh">

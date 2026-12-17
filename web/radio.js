@@ -156,7 +156,7 @@ const rdNowText = () => (rdPlay.st && /^(playing|loading|paused)$/.test(rdPlay.s
 
 /* ---------- الشاشة ---------- */
 const RD_IC = {
-  play: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z"/></svg>',
+  play: PLAY_IC,   // ui/common.js
   pause: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M16 5v14"/></svg>',
   stop: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6.5" y="6.5" width="11" height="11" rx="2"/></svg>',
   wave: '<span class="rd-wave" aria-hidden="true"><i></i><i></i><i></i></span>',

@@ -1,7 +1,8 @@
 'use strict';
 /*
  * رفيق — أدوات واجهة مشتركة بين الشاشات والأدوات (كانت موزّعة في adhkar.js و dua.js).
- * - الأرقام العربية والأيقونات الصغيرة (نسخ، مشاركة).
+ * - الأرقام العربية والأيقونات الصغيرة (نسخ، مشاركة، تشغيل).
+ * - شريط التشغيل السفلي (تلاوة المصحف وصوت الأذكار).
  * - تفضيلات القراءة على الجهاز: حجم الخط، وطريقة القراءة (تمرير أو تقليب صفحات).
  * - النسخ للحافظة برسالة موحّدة.
  * يعتمد على: app.js (toast) — وقت الاستدعاء فقط.
@@ -11,7 +12,21 @@
 /* ---------- الأرقام والأيقونات ---------- */
 const AR_NUM = n => String(n).replace(/\d/g, x => '٠١٢٣٤٥٦٧٨٩'[x]);
 const SHARE_IC = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4"/><path d="m7.5 8.5 4.5-4.5 4.5 4.5"/><path d="M5 13v6.5h14V13"/></svg>';
+const PLAY_IC = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z"/></svg>';
+const PAUSE_IC = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5h3v14H8zM13 5h3v14h-3z"/></svg>';
+const STOP_IC = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7h10v10H7z"/></svg>';
 const COPY_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></svg>';
+
+/* ---------- شريط التشغيل السفلي: إيقاف مؤقت، والعنوان، وإيقاف ----------
+ * id: معرّف العنصر (يُستبدل في مكانه عند التحديث). pause/stop: خاصية data-… لكل زر.
+ * info: محتوى العنوان (HTML جاهز)، و extra يُضاف بعده (مثل قائمة القارئ في المصحف). */
+function playerBarHTML({ id, label, paused, pause, stop, stopLabel, info, extra = '' }) {
+  return `<div id="${id}" class="q-player" role="region" aria-label="${label}">
+    <button class="q-pbtn" ${pause} aria-label="${paused ? 'متابعة' : 'إيقاف مؤقت'}">${paused ? PLAY_IC : PAUSE_IC}</button>
+    <div class="q-pinfo">${info}</div>${extra}
+    <button class="q-pbtn ghost" ${stop} aria-label="${stopLabel}">${STOP_IC}</button>
+  </div>`;
+}
 
 /* ---------- النسخ للحافظة ---------- */
 function copyText(text, done = 'نُسخ النص') {

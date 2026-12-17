@@ -9,6 +9,7 @@
  * - العدّاد: ضغطة على البطاقة تُنقص العدد؛ والتقدم يُحفظ على هذا الجهاز ليوم واحد.
  * - إتمام الأذكار المتتبَّعة (الصباح، المساء، الاستيقاظ، النوم، بعد الصلاة) يعرض زراً لتسجيلها
  *   في جدول اليوم — بضغطة من المستخدم، لا تلقائياً.
+ * - الصوت (▶ أعلى الفئة وعلى كل ذكر، والعدّ عند انتهاء التسجيل) في adhkar-audio.js.
  * يعتمد على: tools.js (TOOLS_BY_ID, toolState, openTool) و app.js (S, render, esc, toast, todayKey,
  * addDays, getDay, setVal, BY_ID, counts, isDone, prayerTimesFor, prayerTimeline, view).
  */
@@ -219,13 +220,14 @@ function renderAdhkarHome() {
   <p class="footnote">المصدر: كتاب «${esc(s.book)}» — ${esc(s.author)}.</p>`;
 }
 
-function adhkarCatTop() {
+function adhkarCatTop(cat) {
   return `<div class="topbar">
     <button class="circle-btn" data-adhkar-back aria-label="رجوع لقائمة الأذكار">›</button>
     <div class="dk-font" role="group" aria-label="أدوات القراءة">
       ${readModeHTML()}
       <button class="circle-btn sm" data-adhkar-font="-1" aria-label="تصغير الخط">ـأ</button>
       <button class="circle-btn sm" data-adhkar-font="1" aria-label="تكبير الخط">أ+</button>
+      ${dkPlayAllHTML(cat)}
     </div>
   </div>`;
 }
@@ -247,7 +249,7 @@ function dkpPageHTML(cat, it, left, i, label) {
       <small>${left === 0 ? 'أتممته — قلّب للذكر التالي' : it.repeat > 1 ? `اضغط للعدّ · ${it.repeat} مرات` : 'اضغط عند الإتمام'}</small>
       ${it.repeat >= 10 && left > 0 ? `<button class="link-btn dk-all" data-dk-all="${it.id}">إتمام</button>` : ''}
     </div>
-    <button class="dk-share" data-dk-share="${it.id}" aria-label="مشاركة الذكر كصورة">${SHARE_IC}</button>
+    ${dkPlayBtnHTML(it)}<button class="dk-share" data-dk-share="${it.id}" aria-label="مشاركة الذكر كصورة">${SHARE_IC}</button>
   </section>`;
 }
 function renderAdhkarPages(cat) {
@@ -258,13 +260,14 @@ function renderAdhkarPages(cat) {
   const endMsg = done === all.length
     ? '<div class="dk-finish"><b>تقبّل الله منك</b><span>أتممت الأذكار كلها.</span></div>'
     : '<div class="dk-finish"><b>بقي بعض الأذكار</b><span>قلّب للخلف لإكمال ما بقي، أو اضغط «إعادة» للبدء من جديد.</span></div>';
-  return `${adhkarCatTop()}
+  return `${adhkarCatTop(cat)}
   <div class="dkp-head"><b>${cat.title}</b><span id="dkCount">${done} / ${all.length}</span><button class="link-btn" data-adhkar-reset>إعادة</button></div>
   <div class="dkp-bar"><i id="dkBar" style="width:${all.length ? Math.round(done / all.length * 100) : 0}%"></i></div>
   <div class="dkp-pages" id="dkPages" style="--dk-fs:${FONT_SIZES[adhkarFont()] + 3}px">${pages}
     <section class="dkp-page dkp-end" data-dkp="${i}"><div class="dkp-body"><div id="dkFinish">${finishHTML(cat, done === all.length) || endMsg}</div></div></section>
   </div>
-  <div class="dkp-foot"><button class="circle-btn sm" data-dkp-go="-1" aria-label="الذكر السابق">›</button><span id="dkpPos"></span><button class="circle-btn sm" data-dkp-go="1" aria-label="الذكر التالي">‹</button></div>`;
+  <div class="dkp-foot"><button class="circle-btn sm" data-dkp-go="-1" aria-label="الذكر السابق">›</button><span id="dkpPos"></span><button class="circle-btn sm" data-dkp-go="1" aria-label="الذكر التالي">‹</button></div>
+  ${dkPlayerHTML()}`;
 }
 const dkpEl = () => document.getElementById('dkPages');
 const dkpIndex = () => { const el = dkpEl(); return el ? Math.round(Math.abs(el.scrollLeft) / Math.max(1, el.clientWidth)) : 0; };
@@ -300,7 +303,7 @@ function renderAdhkarCat(cat) {
     ${g.label ? `<h2 class="dk-sec">${esc(g.label)}</h2>` : ''}
     ${g.items.map(it => adhkarCardHTML(cat, it, remainingFor(cat.id, it, p))).join('')}`).join('');
   return `
-  ${adhkarCatTop()}
+  ${adhkarCatTop(cat)}
   <h1 class="large-title">${cat.title}</h1>
   <p class="subtitle">${cat.hint}${cat.ref ? ' · اختر ما تيسّر منها' : ''}</p>
   <div class="dk-progress" aria-hidden="${cat.ref ? 'true' : 'false'}">
@@ -310,18 +313,19 @@ function renderAdhkarCat(cat) {
   </div>
   <div class="dk-items" style="--dk-fs:${fs}px">${body}</div>
   <div id="dkFinish">${finishHTML(cat, done === all.length)}</div>
-  <p class="footnote">المصدر: كتاب «${esc(adhkarData.source.book)}». اضغط على الذكر لعدّه.</p>`;
+  <p class="footnote">المصدر: كتاب «${esc(adhkarData.source.book)}». اضغط على الذكر لعدّه، أو ▶ للاستماع إليه (تسجيلات موقع الكتاب).</p>
+  ${dkPlayerHTML()}`;
 }
 
 function adhkarCardHTML(cat, it, left) {
   const fin = left === 0;
-  return `<div class="dk-card${fin ? ' fin' : ''}" data-dk="${it.id}" role="button" tabindex="0"
+  return `<div class="dk-card${fin ? ' fin' : ''}${dkPlayingId() === it.id ? ' playing' : ''}" data-dk="${it.id}" role="button" tabindex="0"
       aria-label="ذكر، المتبقي ${left} من ${it.repeat}">
     <p class="dk-text">${dhikrTextHTML(it, cat)}</p>${dkSrcHTML(it)}
     <div class="dk-foot">
       <span class="dk-count"><b>${left}</b>${it.repeat > 1 ? ` / ${it.repeat}` : ''}</span>
       ${it.repeat >= 10 && !fin ? `<button class="link-btn dk-all" data-dk-all="${it.id}">إتمام</button>` : ''}
-      <button class="dk-share" data-dk-share="${it.id}" aria-label="مشاركة الذكر كصورة">${SHARE_IC}</button>
+      ${dkPlayBtnHTML(it)}<button class="dk-share" data-dk-share="${it.id}" aria-label="مشاركة الذكر كصورة">${SHARE_IC}</button>
       <span class="dk-check" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M3.5 8.5l3 3 6-7"/></svg></span>
     </div>
   </div>`;
@@ -394,8 +398,9 @@ document.addEventListener('click', e => {
   const cat = adhkarState.cat && CAT_BY_ID[adhkarState.cat];
   const t = e.target;
   if (t.closest('[data-adhkar-cat]')) { adhkarState.cat = t.closest('[data-adhkar-cat]').dataset.adhkarCat; adhkarState.page = 0; render(); window.scrollTo(0, 0); return; }
-  if (t.closest('[data-adhkar-back]')) { adhkarState.cat = null; render(); window.scrollTo(0, 0); return; }
+  if (t.closest('[data-adhkar-back]')) { if (dkPlay.on) dkStop(); adhkarState.cat = null; render(); window.scrollTo(0, 0); return; }
   if (!cat) return;
+  if (dkAudioClick(t, cat)) { e.stopPropagation(); return; }   // صوت الأذكار (adhkar-audio.js)
   const rm = t.closest('[data-read-mode]');
   if (rm) {
     if (rm.dataset.readMode !== readMode()) {
@@ -426,6 +431,7 @@ document.addEventListener('click', e => {
     return;
   }
   if (t.closest('[data-adhkar-reset]')) {
+    if (dkPlay.on) dkStop();
     adhkarState.page = 0;
     const p = adhkarProgress(); delete p.cats[cat.id]; saveAdhkarProgress(p);
     render(); return;
@@ -471,7 +477,7 @@ Object.assign(TOOLS_BY_ID.adhkar, {
   render: renderAdhkar,
   // ترك الأداة يعيدها لقائمة الفئات في المرة القادمة
   onRender: open => {
-    if (!open) { adhkarState.loadError = false; adhkarState.cat = null; adhkarState.page = 0; return; }
+    if (!open) { if (dkPlay.on) dkStop(); adhkarState.loadError = false; adhkarState.cat = null; adhkarState.page = 0; return; }
     const el = dkpEl();
     if (el && !el.dataset.bound) {
       el.dataset.bound = '1';
