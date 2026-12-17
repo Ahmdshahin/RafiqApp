@@ -249,7 +249,7 @@ function dkpPageHTML(cat, it, left, i, label) {
       <small>${left === 0 ? 'أتممته — قلّب للذكر التالي' : it.repeat > 1 ? `اضغط للعدّ · ${it.repeat} مرات` : 'اضغط عند الإتمام'}</small>
       ${it.repeat >= 10 && left > 0 ? `<button class="link-btn dk-all" data-dk-all="${it.id}">إتمام</button>` : ''}
     </div>
-    ${dkPlayBtnHTML(it)}<button class="dk-share" data-dk-share="${it.id}" aria-label="مشاركة الذكر كصورة">${SHARE_IC}</button>
+    ${dkPlayBtnHTML(cat, it)}<button class="dk-share" data-dk-share="${it.id}" aria-label="مشاركة الذكر كصورة">${SHARE_IC}</button>
   </section>`;
 }
 function renderAdhkarPages(cat) {
@@ -325,7 +325,7 @@ function adhkarCardHTML(cat, it, left) {
     <div class="dk-foot">
       <span class="dk-count"><b>${left}</b>${it.repeat > 1 ? ` / ${it.repeat}` : ''}</span>
       ${it.repeat >= 10 && !fin ? `<button class="link-btn dk-all" data-dk-all="${it.id}">إتمام</button>` : ''}
-      ${dkPlayBtnHTML(it)}<button class="dk-share" data-dk-share="${it.id}" aria-label="مشاركة الذكر كصورة">${SHARE_IC}</button>
+      ${dkPlayBtnHTML(cat, it)}<button class="dk-share" data-dk-share="${it.id}" aria-label="مشاركة الذكر كصورة">${SHARE_IC}</button>
       <span class="dk-check" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M3.5 8.5l3 3 6-7"/></svg></span>
     </div>
   </div>`;

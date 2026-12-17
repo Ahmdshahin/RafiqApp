@@ -3,12 +3,13 @@
  * رفيق — صوت الأذكار: تسجيلات موقع «حصن المسلم» الرسمي، بنفس أرقام الأذكار في data/adhkar.json.
  * - ▶ أعلى الفئة: يشغّل ما بقي من أذكارها بالترتيب.  ▶ على الذكر (جنب المشاركة): هذا الذكر وحده.
  * - كل تسجيل = الذكر مرة واحدة: عند انتهائه ينقص العدّاد واحداً (كاللمس)، ويُعاد حتى يصل صفراً، ثم التالي.
- * - الأذكار المضافة من خارج الكتاب (it.src) ليس لها تسجيل، فلا زر لها.
+ * - لا زر لذكر بلا تسجيل مطابق: المضاف من خارج الكتاب (it.src)، والأذكار الستة ذات صيغة المساء (it.evening)
+ *   في المساء — تسجيلها بلفظ الصباح فلا يطابق النص المعروض.
  * - صوت واحد في التطبيق (AudioFocus)، وشريط التشغيل نفسه الذي في المصحف (playerBarHTML).
  * يعتمد على: adhkar.js (adhkarState, CAT_BY_ID, catItems, remainingFor, adhkarProgress, tapDhikr, EVE_NOTE, dkpGo)،
  * ui/common.js (PLAY_IC, PAUSE_IC, AR_NUM, playerBarHTML)، infra/audio.js (AudioFocus)، app.js (esc, toast).
  */
-const dkHasAudio = it => !it.src;
+const dkHasAudio = (cat, it) => !it.src && !(cat.only === 'evening' && it.evening);
 const dkAudioURL = id => `https://www.hisnmuslim.com/audio/ar/${id}.mp3`;
 const dkPlay = { on: false, paused: false, cat: null, queue: [], i: 0, el: null };
 const dkCat = () => (dkPlay.cat && CAT_BY_ID[dkPlay.cat]) || null;
@@ -17,12 +18,12 @@ const dkPlayingId = () => (dkPlay.on && adhkarState.cat === dkPlay.cat ? dkPlay.
 
 /* ---------- الأزرار وشريط التشغيل ---------- */
 function dkPlayAllHTML(cat) {
-  if (!catItems(cat).some(dkHasAudio)) return '';
+  if (!catItems(cat).some(it => dkHasAudio(cat, it))) return '';
   const on = dkPlay.on && dkPlay.cat === cat.id && !dkPlay.paused;
   return `<button class="circle-btn sm q-playbtn" data-dk-playall aria-label="${on ? 'إيقاف مؤقت' : 'استمع للأذكار'}">${on ? PAUSE_IC : PLAY_IC}</button>`;
 }
-function dkPlayBtnHTML(it) {
-  if (!dkHasAudio(it)) return '';
+function dkPlayBtnHTML(cat, it) {
+  if (!dkHasAudio(cat, it)) return '';
   const on = dkPlayingId() === it.id && !dkPlay.paused;
   return `<button class="circle-btn sm q-playbtn dk-play" data-dk-play="${it.id}" aria-label="${on ? 'إيقاف مؤقت' : 'استمع لهذا الذكر'}">${on ? PAUSE_IC : PLAY_IC}</button>`;
 }
@@ -50,7 +51,7 @@ function dkPlayerHTML() {
 function dkSync(follow) {
   const id = dkPlayingId();
   document.querySelectorAll('.dk-card.playing').forEach(x => x.classList.remove('playing'));
-  document.querySelectorAll('[data-dk-play]').forEach(b => { b.outerHTML = dkPlayBtnHTML({ id: Number(b.dataset.dkPlay) }); });
+  document.querySelectorAll('[data-dk-play]').forEach(b => { b.outerHTML = dkPlayBtnHTML({ only: null }, { id: Number(b.dataset.dkPlay) }); });
   const top = document.querySelector('[data-dk-playall]'), cat = adhkarState.cat && CAT_BY_ID[adhkarState.cat];
   if (top && cat) top.outerHTML = dkPlayAllHTML(cat);
   const bar = document.getElementById('dkPlayer');
@@ -114,7 +115,7 @@ function dkStop() {
 function dkAudioClick(t, cat) {
   if (t.closest('[data-dk-playall]')) {
     if (dkPlay.on && dkPlay.cat === cat.id) { dkPauseToggle(); return true; }
-    const p = adhkarProgress(), ids = catItems(cat).filter(it => dkHasAudio(it) && remainingFor(cat.id, it, p) > 0).map(it => it.id);
+    const p = adhkarProgress(), ids = catItems(cat).filter(it => dkHasAudio(cat, it) && remainingFor(cat.id, it, p) > 0).map(it => it.id);
     if (ids.length) dkStart(cat, ids); else toast('أتممت الأذكار كلها — اضغط «إعادة» للبدء من جديد');
     return true;
   }
