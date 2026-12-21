@@ -39,6 +39,11 @@ const MIN = Reminders.MIN, WINDOW = 6 * MIN;   // ما حان في آخر ٦ د�
 const JUMUAH_FROM = '2026-12-11';
 
 // تاريخ اليوم وساعته في منطقة المشترك
+// منطقة زمنية صالحة أو '' (قيمة قديمة أو تالفة لا تُسقط الدالة)
+function validTz(tz: unknown): string {
+  if (typeof tz !== 'string' || !tz) return '';
+  try { new Intl.DateTimeFormat('en', { timeZone: tz }); return tz; } catch { return ''; }
+}
 function localParts(now: Date, tz: string) {
   const f = new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', hourCycle: 'h23' });
   const p = Object.fromEntries(f.formatToParts(now).map(x => [x.type, x.value]));
@@ -101,7 +106,10 @@ Deno.serve(async () => {
     const types = sub.types || {};
     const { day, hour } = localParts(now, sub.tz);
     const pt = times(sub, day);
-    const clock = (d: Date) => new Intl.DateTimeFormat('ar-EG', { timeZone: sub.tz, hour: 'numeric', minute: '2-digit' }).format(d);
+    // الوقت في نص التنبيه بساعة المدينة المختارة (types.placeTz، كشاشة التطبيق)، وإلا منطقة الجهاز.
+    // بداية اليوم والهدوء يبقيان بمنطقة الجهاز (sub.tz): هي ساعة يوم المستخدم الفعلية.
+    const clockTz = validTz(types.placeTz) || sub.tz;
+    const clock = (d: Date) => new Intl.DateTimeFormat('ar-EG', { timeZone: clockTz, hour: 'numeric', minute: '2-digit' }).format(d);
     const ya = sub.name ? ` يا ${sub.name}` : '';
     const quiet = Reminders.isQuiet(now, pt.fajr, hour, sub.quiet_from === null || sub.quiet_from === undefined ? null : Number(sub.quiet_from));
     const call = Reminders.callFor(day);

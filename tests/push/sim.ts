@@ -112,6 +112,15 @@ reset(WT, { [yday]: { v: { fajr: 'jamaa' } } });
 WEATHER = h => (h >= 10 && h <= 12 ? { temp: 42 } : h === 14 ? { gust: 60 } : {});
 await expect('أكثر من ظرف: الأخطر أولاً (رياح قبل الحر)', (async () => { await sentIds(); return [bodies()['prayer-fajr'].split('\n')[1]]; })(), ['💨 رياح شديدة متوقعة من ٤ م، انتبه وأنت خارج.']);
 
+// ساعة المدينة: جهاز على الرياض ومدينته القاهرة — وقت النص بساعة القاهرة كالشاشة؛ وقيمة تالفة لا تُسقط الدالة
+const fajrTitle = async (sub: any) => { reset({ ...T, prayerTime: true, cap: 20 }, { [yday]: { v: { fajr: 'jamaa' } } }); DB.push_subscriptions = [{ ...base, ...sub, types: { ...T, prayerTime: true, cap: 20, ...(sub.types || {}) } }]; await sentIds(); return (SENT.find((x: any) => x.tag === 'prayer-fajr') || {} as any).title; };
+label = '';   // لا نكتب فوق نصوص آخر سيناريو في snapshot
+const cairoTitle = await fajrTitle({});
+await expect('جهاز على الرياض ومدينته القاهرة: وقت التنبيه بساعة القاهرة', (async () => [String(await fajrTitle({ tz: 'Asia/Riyadh', types: { placeTz: 'Africa/Cairo' } }) === cairoTitle)])(), ['true']);
+await expect('بلا placeTz (تطبيق قديم): بساعة الجهاز كما كان', (async () => [String(await fajrTitle({ tz: 'Asia/Riyadh' }) !== cairoTitle)])(), ['true']);
+await expect('placeTz تالفة: لا تسقط الدالة', (async () => [String(!!(await fajrTitle({ types: { placeTz: 'Not/AZone' } })))])(), ['true']);
+for (const k of Object.keys(SNAP)) if (/ساعة|placeTz/.test(k) || k === '') delete SNAP[k];   // سيناريوهات الساعة لا تدخل snapshot
+
 const snapFile = new URL('snapshot.json', here);
 const snapNow = JSON.stringify(SNAP, null, 1);
 if (Deno.env.get('UPDATE')) { await Deno.writeTextFile(snapFile, snapNow); console.log('\nكُتب snapshot.json'); }

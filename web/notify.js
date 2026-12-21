@@ -469,7 +469,8 @@ async function pushSync() {
       endpoint: j.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth,
       tz: (Intl.DateTimeFormat().resolvedOptions().timeZone) || 'Africa/Cairo', lat: loc.lat, lng: loc.lng,
       method: prayerMethod(), asr_school: asrHanafi() ? 'hanafi' : 'std',
-      types: { ...(nset.types || {}), cap: Number(nset.cap || Reminders.DEFAULT_CAP), iqamaMin: { ...Reminders.IQAMA_DEFAULT, ...(S.settings.iqama || {}) } },   // الحد اليومي ودقائق الإقامة يطبّقها الخادم أيضاً
+      types: { ...(nset.types || {}), cap: Number(nset.cap || Reminders.DEFAULT_CAP), iqamaMin: { ...Reminders.IQAMA_DEFAULT, ...(S.settings.iqama || {}) },   // الحد اليومي ودقائق الإقامة يطبّقها الخادم أيضاً
+        ...(placeTZ() ? { placeTz: placeTZ() } : {}) },   // ساعة المدينة لأوقات نص التنبيه، كالشاشة (app/prayertimes.js)
       quiet_from: nset.quietFrom ?? null, name: (u.firstName || addressName(u) || '').slice(0, 30) || null,
     };
     const h = JSON.stringify(row);
