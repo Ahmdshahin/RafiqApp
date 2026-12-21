@@ -64,7 +64,7 @@ function renderToday() {
     const timeState = tl.state[pid] || 'none';
     const done = isDuha ? isDone(BY_ID.duha, v) : !!v;
     const rec = excused ? 'off' : v === 'qada' ? 'qada' : done ? 'on' : '';
-    const tm = tl.times[pid] && FMT_TIME ? FMT_TIME.format(tl.times[pid]) : '';
+    const tm = tl.times[pid] ? prayerClock(tl.times[pid]) : '';
     const timeTxt = { past: 'انتهى وقتها', now: 'حان وقتها الآن', next: 'أقرب صلاة قادمة', up: 'لم يحن وقتها' }[timeState] || '';
     const recTxt = excused ? 'معذور' : v === 'qada' ? 'قضاء' : isDuha ? (v ? `${v} ركعات` : 'لم تُسجّل') : v ? 'سُجّلت' : 'لم تُسجّل';
     return `<button class="pd t-${timeState} ${rec}" ${excused ? 'tabindex="-1"' : `data-act="jump-card" data-id="${pid}"`} aria-label="${PRAYER_SHORT[pid]}${tm ? ' ' + tm : ''}: ${[timeTxt, recTxt].filter(Boolean).join('، ')}">

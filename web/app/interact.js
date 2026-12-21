@@ -115,6 +115,7 @@ document.addEventListener('click', e => {
       break;
     case 'prayer': {
       const v = el.dataset.val;
+      if (!getDay(k).v[id] && earlyPrayer(k, id)) return;
       setVal(k, id, getDay(k).v[id] === v ? null : v);
       if (getDay(k).v[id] && typeof maybeAskNotify === 'function') setTimeout(maybeAskNotify, 700);
       break;
@@ -396,6 +397,17 @@ document.addEventListener('click', e => {
 
 // كلمة خفيفة على البند الذي سجّلته للتو، ثم تختفي (لا تُحفظ ولا تتكرر للبند نفسه حتى يُلغى ويُعاد)
 const BLESS = { prayer: 'تقبّل الله صلاتك', sadaqa: 'تقبّل الله صدقتك', fast_vol: 'تقبّل الله صيامك', fast_ramadan: 'تقبّل الله صيامك' };
+// تسجيل صلاة اليوم قبل دخول وقتها: تنبيه أولاً، وضغطة ثانية خلال ٥ ثوانٍ تسجّلها (قد تكون المواقيت مختلفة عن مسجده)
+const early = { id: '', at: 0 };
+function earlyPrayer(k, id) {
+  if (k !== todayKey() || !notYetToday(id)) return false;
+  if (early.id === id && Date.now() - early.at < 5000) { early.id = ''; return false; }
+  Object.assign(early, { id, at: Date.now() });
+  const at = prayerTimeline(k).times[id];
+  toast(`لم يدخل وقت ${prayerName(id, k)} بعد${at ? ` — يُؤذَّن ${prayerClock(at)}` : ''}. اضغط مرة أخرى لتسجيلها`, 4500);
+  return true;
+}
+
 function blessItem(id, it) {
   if (S.settings.bless === false) return;
   const card = document.getElementById('card-' + id);

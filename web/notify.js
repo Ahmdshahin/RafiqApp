@@ -45,7 +45,7 @@ const NOTIFY_TYPES = [
 // اسم الصلاة في يوم k: يوم الجمعة «الجمعة» بدل «الظهر» لمن تلزمه (prayerName في app.js)
 const prayerLabel = (pid, k) => prayerName(pid, k);
 
-const clockAr = d => new Intl.DateTimeFormat('ar-EG', { hour: 'numeric', minute: '2-digit' }).format(d);
+const clockAr = d => (timeFmt('ar-EG', false, placeTZ()) || { format: () => '' }).format(d);   // بأرقام عربية وساعة المدينة كالشاشة (app/prayertimes.js)
 function prayerTimeBody(pid, day, ya, k) {
   const i = PRAYERS.indexOf(pid);
   const done = PRAYERS.slice(0, i).filter(p => day.v[p]).map(p => prayerLabel(p, k));

@@ -9,6 +9,7 @@
  *     hijriMonth(k),       // رقم الشهر الهجري (9 = رمضان)
  *     hijri(k),            // { y, m, d } — لبنود العشر الأواخر (l10)
  *     catalog: { DAILY, BY_ID, SECTIONS, PRAYERS },
+ *     notYet(secId),       // اختياري: هل لم يدخل بعدُ وقت صلاة هذا القسم اليوم؟ (fajr…isha، duha)
  *   }
  * تعتمد على core/dates.js (dateOf). لا DOM ولا تخزين.
  */
@@ -66,6 +67,12 @@ const Scoring = (() => {
   const counts = (ctx, it, k, day) => !it.good && visibleOn(ctx, it, k) && applicable(ctx, it, day, k)
     && !(JUMUAH_OUT.includes(it.id) && isJumuah(ctx, k, day));
   const inRange = (ctx, k) => k >= ctx.startDate && k <= ctx.today;
+  /* المؤشرات: بند اليوم الجاري الذي لم يدخل وقت صلاته بعد (ولم يُسجَّل) ليس فائتاً، فلا يدخل في النسبة بعد.
+   * قيام الليل والوتر وأذكار النوم تتبع العشاء؛ والأعمال العامة (الورد والذكر) طوال اليوم فتبقى. */
+  const TIME_SEC = { night: 'isha' };
+  const notYet = (ctx, it, k, day) => k === ctx.today && !!ctx.notYet && !day.v[it.id]
+    && !!it.section && ctx.notYet(TIME_SEC[it.section.id] || it.section.id);
+  const countsSoFar = (ctx, it, k, day) => counts(ctx, it, k, day) && !notYet(ctx, it, k, day);
   // أيام الفترة المسجَّلة فعلاً في الحساب (بعد تاريخ البداية وحتى اليوم)
   const activeKeys = (ctx, keys) => keys.filter(k => inRange(ctx, k));
 
@@ -80,11 +87,12 @@ const Scoring = (() => {
     }
   }
 
-  function dayProgress(ctx, k) {
+  // soFar: للمؤشرات — بلا صلوات اليوم التي لم يدخل وقتها (شاشة «اليوم» تعرض اليوم كاملاً)
+  function dayProgress(ctx, k, soFar) {
     const day = ctx.getDay(k);
     let done = 0, total = 0;
     for (const it of ctx.catalog.DAILY) {
-      if (!counts(ctx, it, k, day)) continue;
+      if (!(soFar ? countsSoFar : counts)(ctx, it, k, day)) continue;
       total++;
       if (isDone(ctx, it, day.v[it.id])) done++;
     }
@@ -97,7 +105,7 @@ const Scoring = (() => {
     for (const k of keys) {
       if (!inRange(ctx, k)) continue;
       const day = ctx.getDay(k);
-      if (!counts(ctx, it, k, day)) continue;
+      if (!countsSoFar(ctx, it, k, day)) continue;
       t++;
       if (isDone(ctx, it, day.v[it.id])) d++;
     }
@@ -108,7 +116,7 @@ const Scoring = (() => {
     let d = 0, t = 0;
     for (const k of keys) {
       if (!inRange(ctx, k)) continue;
-      const p = dayProgress(ctx, k);
+      const p = dayProgress(ctx, k, true);
       d += p.done; t += p.total;
     }
     return t ? d / t : null;
@@ -122,7 +130,7 @@ const Scoring = (() => {
       if (!inRange(ctx, k)) continue;
       const day = ctx.getDay(k);
       for (const pid of PRAYERS) {
-        if (!counts(ctx, BY_ID[pid], k, day)) continue;
+        if (!countsSoFar(ctx, BY_ID[pid], k, day)) continue;
         app++; per[pid].t++;
         const v = day.v[pid];
         if (!v) continue;
@@ -174,7 +182,7 @@ const Scoring = (() => {
         if (!inRange(ctx, k)) continue;
         const day = ctx.getDay(k);
         for (const it of sec.items) {
-          if (!counts(ctx, it, k, day)) continue;
+          if (!countsSoFar(ctx, it, k, day)) continue;
           t++;
           if (isDone(ctx, it, day.v[it.id])) d++;
         }
@@ -187,7 +195,7 @@ const Scoring = (() => {
   function weekdayRates(ctx, keys) {
     const acc = Array.from({ length: 7 }, () => ({ d: 0, t: 0 }));
     for (const k of activeKeys(ctx, keys)) {
-      const p = dayProgress(ctx, k);
+      const p = dayProgress(ctx, k, true);
       const w = dateOf(k).getDay();
       acc[w].d += p.done; acc[w].t += p.total;
     }

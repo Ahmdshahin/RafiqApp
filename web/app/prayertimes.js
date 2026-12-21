@@ -26,10 +26,20 @@ const DEVICE_TZ = (() => { try { return Intl.DateTimeFormat().resolvedOptions().
 const DEFAULT_LOCATION = TZ_DEFAULTS[DEVICE_TZ] || TZ_DEFAULTS['Africa/Cairo'];
 const prayerMethod = () => S.settings.prayerMethod || DEFAULT_LOCATION.method;
 // نظام الوقت من الإعدادات: ١٢ ساعة (٥:٢٤ ص، الافتراضي) أو ٢٤ ساعة (05:24)
-const FMT_TIME12 = makeFmt('ar-EG-u-nu-latn', { hour: 'numeric', minute: '2-digit', hour12: true });
-const FMT_TIME24 = makeFmt('ar-EG-u-nu-latn', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+// tz اختياري: منطقة المدينة المختارة (placeTZ) لمواقيت الصلاة؛ بدونه توقيت الجهاز
 const clock24 = () => S.settings.clock === '24';
-const FMT_TIME = { format: d => { const f = clock24() ? FMT_TIME24 : FMT_TIME12; return f ? f.format(d) : ''; } };
+const TIME_FMTS = {};
+function timeFmt(locale, h24, tz) {
+  const key = `${locale}|${h24}|${tz || ''}`;
+  if (!(key in TIME_FMTS)) {
+    const o = h24 ? { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' } : { hour: 'numeric', minute: '2-digit', hour12: true };
+    TIME_FMTS[key] = (tz && makeFmt(locale, { ...o, timeZone: tz })) || makeFmt(locale, o);   // منطقة غير معروفة: توقيت الجهاز
+  }
+  return TIME_FMTS[key];
+}
+const FMT_TIME = { format: (d, tz) => { const f = timeFmt('ar-EG-u-nu-latn', clock24(), tz); return f ? f.format(d) : ''; } };
+// مواقيت الصلاة بساعة المدينة المختارة — ولو اختلفت منطقة الجهاز (مسافر، أو جهاز مضبوط على منطقة أخرى)
+const prayerClock = d => FMT_TIME.format(d, placeTZ());
 
 // أيقونات الصلوات (رسم خاص برفيق): الشمس تتحرك في السماء من الفجر إلى العشاء
 const PRAYER_ICONS = {
@@ -66,6 +76,11 @@ function timesCacheKey(k) {
   return `${loc.lat.toFixed(3)},${loc.lng.toFixed(3)}|${ALADHAN_METHOD[prayerMethod()] || 5}${asrHanafi() ? '|h' : ''}|${k.slice(0, 7)}`;
 }
 const timesInfo = { source: '', fetchedAt: 0 };
+// المنطقة الزمنية للمدينة المختارة كما يعيدها Aladhan (meta.timezone)، وإلا '' (توقيت الجهاز)
+function placeTZ() {
+  const hit = timesCache()[timesCacheKey(todayKey())];
+  return (hit && hit.tz) || '';
+}
 
 // يجلب شهراً من Aladhan ويحفظه (مرة واحدة لكل مفتاح، ولا يكرر الطلب أثناء انتظاره)
 function fetchMonthTimes(k) {
@@ -76,14 +91,14 @@ function fetchMonthTimes(k) {
   const url = `https://api.aladhan.com/v1/calendar/${y}/${+m}?latitude=${loc.lat}&longitude=${loc.lng}&method=${ALADHAN_METHOD[prayerMethod()] || 5}&school=${asrHanafi() ? 1 : 0}&iso8601=true`;
   timesPending[key] = fetch(url).then(r => r.ok ? r.json() : Promise.reject(r.status)).then(json => {
     if (json.code !== 200 || !Array.isArray(json.data)) throw new Error('bad');
-    const days = {};
+    const days = {}, tz = (json.data[0] && json.data[0].meta && json.data[0].meta.timezone) || '';
     for (const d of json.data) {
       const g = d.date.gregorian, dk = `${g.year}-${pad(g.month.number)}-${pad(+g.day)}`, tt = d.timings;
       days[dk] = { fajr: tt.Fajr, sunrise: tt.Sunrise, dhuhr: tt.Dhuhr, asr: tt.Asr, maghrib: tt.Maghrib, isha: tt.Isha };
     }
     delete timesFailedAt[key];
     const cache = timesCache();
-    cache[key] = { at: Date.now(), days };
+    cache[key] = { at: Date.now(), days, ...(tz ? { tz } : {}) };
     const keys = Object.keys(cache).sort((a, b) => cache[b].at - cache[a].at);   // نحتفظ بآخر 6 أشهر فقط
     for (const old of keys.slice(6)) delete cache[old];
     try { localStorage.setItem(TIMES_KEY, JSON.stringify(cache)); } catch (e) { /* المساحة ممتلئة */ }
@@ -95,6 +110,8 @@ function fetchMonthTimes(k) {
 function prayerTimesFor(k) {
   const hit = timesCache()[timesCacheKey(k)];
   const day = hit && hit.days[k];
+  // ذاكرة قديمة بلا منطقة زمنية: نعيد جلب الشهر مرة لنعرف ساعة المدينة (المواقيت نفسها صحيحة)
+  if (day && !hit.tz) fetchMonthTimes(k);
   if (day) {
     Object.assign(timesInfo, { source: 'aladhan', fetchedAt: hit.at });
     const o = {};

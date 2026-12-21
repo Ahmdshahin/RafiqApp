@@ -39,6 +39,9 @@ function rdLoadReciters(force) {
       // القارئ ذو الإذاعات المتعددة: التي بلا وصف هي المرتّلة (حفص)
       const n = {}; list.forEach(r => { n[r.name] = (n[r.name] || 0) + 1; });
       list.forEach(r => { if (!r.sub && n[r.name] > 1 && !/ترجمة/.test(r.name)) r.sub = 'مرتّل'; });
+      // ما بقي بنفس الاسم والوصف (إذاعة جديدة لا نعرف رابطها): نرقّمها حتى لا تبدو مكررة
+      const seen = {};
+      list.forEach(r => { const key = r.name + '|' + r.sub; seen[key] = (seen[key] || 0) + 1; if (seen[key] > 1) r.sub = [r.sub, `إذاعة ${AR_NUM(seen[key])}`].filter(Boolean).join(' · '); });
       if (list.length) localStorage.setItem(RD_LIST_KEY, JSON.stringify(list));
       rdState.fresh = true;
     })
@@ -46,8 +49,10 @@ function rdLoadReciters(force) {
     .finally(() => { rdState.loading = false; if (rdOpen() && rdState.tab === 'reciters') rdRefresh(); });
 }
 // القارئ الواحد قد يكون له أكثر من إذاعة: نميّزها بالرواية أو الأداء من رابطها
+// الأخص أولاً (الدوري عن أبي عمرو قبل الدوري)، والترجمات بصوت القارئ المصاحب
 const RD_VARIANTS = [[/mojawwad/, 'مجوّد'], [/warsh/, 'رواية ورش'], [/khalaf/, 'رواية خلف'], [/assosi|alsosi/, 'رواية السوسي'],
-  [/bizi/, 'رواية البزي'], [/dor[ia]/, 'رواية الدوري'], [/thakwan/, 'رواية ابن ذكوان'], [/asbahani/, 'رواية الأصبهاني'], [/qalon|qaloon/, 'رواية قالون']];
+  [/bizi/, 'رواية البزي'], [/dori_an_abi_amr/, 'رواية الدوري عن أبي عمرو'], [/dor[ia]/, 'رواية الدوري'],
+  [/sds_shur/, 'مع تلاوة السديس والشريم'], [/_minsh$/, 'مع تلاوة المنشاوي'], [/english_basit/, 'مع تلاوة عبدالباسط'], [/bsfr/, 'مع تلاوة عبدالله بصفر'], [/thakwan/, 'رواية ابن ذكوان'], [/asbahani/, 'رواية الأصبهاني'], [/qalon|qaloon/, 'رواية قالون']];
 function rdVariant(url) { const slug = String(url).split('/').pop(); const v = RD_VARIANTS.find(([re]) => re.test(slug)); return v ? v[1] : ''; }
 const rdFind = id => RD_STATIONS.find(s => s.id === id) || rdReciters().find(s => s.id === id);
 

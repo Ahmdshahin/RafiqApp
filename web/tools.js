@@ -153,9 +153,9 @@ function nextPrayerInfo() {
   const k = todayKey(), tl = prayerTimeline(k);
   const names = { ...PRAYER_NAMES, dhuhr: prayerName('dhuhr', k) };
   const nx = (tl.rail || PRAYERS).find(pid => pid !== 'duha' && (tl.state[pid] === 'up' || tl.state[pid] === 'next'));
-  if (nx && tl.times[nx]) return { name: names[nx], time: FMT_TIME ? FMT_TIME.format(tl.times[nx]) : '' };
+  if (nx && tl.times[nx]) return { name: names[nx], time: prayerClock(tl.times[nx]) };
   const tm = prayerTimesFor(addDays(k, 1));
-  return tm ? { name: 'الفجر غداً', time: FMT_TIME ? FMT_TIME.format(tm.fajr) : '' } : null;
+  return tm ? { name: 'الفجر غداً', time: prayerClock(tm.fajr) } : null;
 }
 
 // بطاقة «الآن»: ما يناسب هذا الوقت من اليوم، ما لم يُسجَّل بعد في جدول اليوم

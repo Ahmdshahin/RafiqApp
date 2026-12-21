@@ -64,10 +64,9 @@ function countdownText(ms) {
   const s = Math.max(0, Math.floor(ms / 1000)), h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), sec = s % 60;
   return h ? `${h}:${pad2(m)}:${pad2(sec)}` : `${m}:${pad2(sec)}`;
 }
-const tm = d => (d && FMT_TIME ? FMT_TIME.format(d) : '—');
-const FMT_HM = makeFmt('en-US', { hour: 'numeric', minute: '2-digit', hour12: true });
+const tm = d => (d ? prayerClock(d) : '—');
 // للجدول: بلا ص/م في نظام ١٢ ساعة، و 17:40 في نظام ٢٤ ساعة
-const tmShort = d => (!d ? '—' : clock24() ? FMT_TIME.format(d) : FMT_HM ? FMT_HM.format(d).replace(/\s?[AP]M$/i, '') : '—');
+const tmShort = d => (!d ? '—' : clock24() ? prayerClock(d) : (timeFmt('en-US', false, placeTZ()) || { format: () => '—' }).format(d).replace(/\s?[AP]M$/i, ''));
 
 /* ---------- الشاشة ---------- */
 function renderTimes() {

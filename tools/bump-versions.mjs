@@ -5,7 +5,8 @@ import { execSync } from 'node:child_process';
 const git = c => execSync(`git ${c}`, { cwd: new URL('..', import.meta.url) }).toString();
 const changed = new Set(git('status --porcelain -- web').split('\n').filter(Boolean).map(l => l.slice(3).trim().replace(/^web\//, '')));
 const headIdx = git('show HEAD:web/index.html');
-const headV = f => { const m = headIdx.match(new RegExp(`${f.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\?v=(\\d+)`)); return m ? Number(m[1]) : 0; };
+// " قبل الاسم: حتى لا يطابق times.js داخل app/prayertimes.js
+const headV = f => { const m = headIdx.match(new RegExp(`"${f.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\?v=(\\d+)`)); return m ? Number(m[1]) : 0; };
 const p = new URL('../web/index.html', import.meta.url);
 let idx = readFileSync(p, 'utf8'); const out = [];
 idx = idx.replace(/(src|href)="([^"?:]+\.(?:js|css))\?v=(\d+)"/g, (all, attr, f, v) => {

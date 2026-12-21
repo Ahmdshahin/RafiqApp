@@ -6,7 +6,7 @@
  * - الخطوط ومكتبة Supabase: من المحفوظ فوراً مع تحديثها في الخلفية.
  * - طلبات Supabase نفسها (الدخول والمزامنة): لا تُخزَّن أبداً.
  */
-const CACHE = 'rafiq-v101';
+const CACHE = 'rafiq-v102';
 const AUDIO = 'rafiq-audio';   // تلاوات نزّلها المستخدم — تبقى عبر التحديثات
 const SHELL = [
   './', 'index.html', 'infra/demo.js', 'infra/audio.js', 'styles.css', 'core/dates.js', 'core/catalog.js', 'core/merge.js', 'infra/store.js', 'infra/weather.js', 'ui/weather.js', 'app/log.js', 'infra/toolsync.js', 'core/scoring.js', 'core/seasons.js', 'core/reminders.js', 'app.js', 'screens/onboarding.js', 'screens/today.js', 'screens/stats.js', 'screens/profile.js', 'screens/settings.js', 'app/interact.js', 'ui/touch.js', 'ui/calendar.js', 'app/prayertimes.js', 'app/boot.js', 'motion.js', 'auth.js', 'sync.js', 'notify.js', 'tools.js', 'qibla.js', 'adhkar.js', 'adhkar-audio.js', 'pager.js', 'data/adhkar.json', 'mosque.js', 'ruqyah.js', 'data/ruqyah.json', 'times.js', 'tasbeeh.js', 'dua.js', 'data/duas.json', 'names.js', 'data/names.json', 'nawawi.js', 'data/nawawi.json', 'nawafil.js', 'data/nawafil.json', 'hijri.js', 'zakat.js', 'quran.js', 'data/quran.json', 'data/quran-lines.json', 'data/quran-search.json', 'data/tafsir.json', 'fonts/kfgqpc-hafs.woff2', 'library.js', 'radio.js', 'manasik.js', 'share.js', 'data/manasik.json', 'ui/seasons-texts.js', 'ui/seasons.js', 'ui/changelog.js', 'ui/whatsnew.js', 'ui/common.js', 'data/cities.json', 'data/seerah.json', 'data/book-shamail.json', 'data/book-fusul.json', 'manifest.webmanifest',

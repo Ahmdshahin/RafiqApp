@@ -65,7 +65,6 @@ function qPageLast(p) {
   const [s, a] = qIdx.pageFirst[p + 1];
   return a > 1 ? [s, a - 1] : [s - 1, qSurah(s - 1).count];
 }
-const qBefore = (x, y) => x[0] < y[0] || (x[0] === y[0] && x[1] < y[1]);
 
 /* ---------- التخزين على الجهاز ---------- */
 const qKey = () => 'rafiq.quran.' + (S.session ? S.session.user.id : 'anon');

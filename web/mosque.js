@@ -1,9 +1,10 @@
 'use strict';
 /*
  * رفيق — أقرب مسجد
- * - المساجد من OpenStreetMap عبر Overpass (استعلام مباشر في كل مرة، لا يُحفظ شيء على الجهاز؛
- *   نُبقي النتيجة في الذاكرة فقط أثناء فتح التطبيق حتى لا نكرر الطلب بين الشاشات).
- * - خادم احتياطي إن كان الأساسي مشغولاً، وتوسيع النطاق تدريجياً إن قلّت النتائج.
+ * - المساجد من OpenStreetMap عبر Overpass. آخر نتائج لكل موقع تُحفظ على الجهاز ٣٠ يوماً (MOSQUE_KEY)،
+ *   فتظهر فوراً عند الفتح التالي — والمساجد نادراً ما تتغير.
+ * - الخوادم العامة كثيراً ما تكون مزدحمة: إن لم يرد الخادم خلال HEDGE_MS نسأل التالي معه،
+ *   ونأخذ أول رد صحيح ونلغي الباقي. وتوسيع النطاق تدريجياً إن قلّت النتائج.
  * - الضغط على مسجد (على الخريطة أو القائمة) يحدده، مع أزرار الاتجاهات في خرائط جوجل.
  * يعتمد على: qibla.js (loadLeaflet) و tools.js (TOOLS_BY_ID, toolState) و app.js (userLocation, render, esc, GEO_OK, view, locateMe).
  */
@@ -15,6 +16,18 @@ const OVERPASS_ENDPOINTS = [
 ];
 const MOSQUE_RADII = [1500, 4000, 10000];   // متر
 const MOSQUE_MAX = 30;
+// لا مهلة لكل خادم: التالي يُسأل بعد HEDGE_MS على أي حال، فلا نقطع خادماً بطيئاً يعمل (بعضها يرد بعد ١٥ ثانية وقت الزحام).
+// للخوادم كلها معاً OVERPASS_BUDGET_MS، ثم ننتقل إلى البديل (Nominatim) — فلا يطول الانتظار مهما تعطلت.
+const HEDGE_MS = 4000, OVERPASS_BUDGET_MS = 20000;
+const MOSQUE_KEY = 'rafiq.mosques', MOSQUE_TTL = 30 * 86400000, MOSQUE_KEEP = 5;
+function mosqueDisk() { try { return JSON.parse(localStorage.getItem(MOSQUE_KEY)) || {}; } catch (e) { return {}; } }
+function mosqueDiskGet(key) { const h = mosqueDisk()[key]; return h && Date.now() - h.at < MOSQUE_TTL ? h : null; }
+function mosqueDiskPut(key, res) {
+  const all = mosqueDisk();
+  all[key] = { at: Date.now(), list: res.list, radius: res.radius };
+  for (const old of Object.keys(all).sort((a, b) => all[b].at - all[a].at).slice(MOSQUE_KEEP)) delete all[old];
+  try { localStorage.setItem(MOSQUE_KEY, JSON.stringify(all)); } catch (e) { /* المساحة ممتلئة */ }
+}
 
 const mosqueState = { status: 'idle', list: [], radius: 0, key: '', selected: null, reqId: 0 };
 const mosqueMem = {};   // في الذاكرة فقط: مفتاح الموقع ← { list, radius }
@@ -38,43 +51,64 @@ function mosqueQuery(lat, lng, r) {
   const a = `(around:${r},${lat},${lng})`;
   return `[out:json][timeout:25];(nwr["amenity"="place_of_worship"]["religion"="muslim"]${a};nwr["building"="mosque"]${a};);out center tags 120;`;
 }
-// جولتان على الخوادم: الخادم المشغول يرد سريعاً بـ502/504 فنجرّب غيره ثم نعيد بعد مهلة قصيرة.
-// خادم يرفض لكثرة الطلبات (429) لا نعيد إليه في هذا الطلب، وخادم يحظرنا (403 أو خطأ في JSON)
-// نتركه طوال فتح التطبيق (احتراماً لسياسة الاستخدام).
+// جولتان على الخوادم: الخادم المشغول يرد سريعاً بـ502/504 فنجرّب التالي فوراً، والبطيء نسأل التالي معه بعد HEDGE_MS.
+// خادم يرفض لكثرة الطلبات (429) أو لم يرد حتى نفدت المهلة لا نعيد إليه في هذا الطلب، وخادم يحظرنا (403 أو خطأ في JSON) نتركه طوال فتح التطبيق (احتراماً لسياسة الاستخدام).
 // بعض الخوادم ترد 200 ومعها خطأ (حظر في JSON، أو صفحة HTML لقاعدة بيانات معطلة):
-// لا نعدّ الرد ناجحاً إلا إن كان JSON فيه قائمة elements وبلا خطأ، وإلا جربنا الخادم التالي.
+// لا نعدّ الرد ناجحاً إلا إن كان JSON فيه قائمة elements وبلا خطأ.
 const overpassSkip = new Set();   // في الذاكرة فقط: خوادم حظرتنا أثناء فتح التطبيق
 let overpassFirst = 0;            // آخر خادم نجح نبدأ به في الطلب التالي
+async function askOverpass(ep, q, signal, refused) {
+  const res = await fetch(ep, {
+    method: 'POST', signal,
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8' },
+    body: 'data=' + encodeURIComponent(q),
+  });
+  if (res.status === 429) { refused.add(ep); throw new Error('http 429'); }
+  if (res.status === 403) { overpassSkip.add(ep); throw new Error('http 403'); }
+  if (!res.ok) throw new Error('http ' + res.status);
+  let data;
+  try { data = await res.json(); } catch (e) { throw new Error('not json'); }
+  if (data && data.error) { overpassSkip.add(ep); throw new Error('refused: ' + data.error); }
+  if (!data || !Array.isArray(data.elements)) throw new Error('no elements');
+  if (/runtime error/i.test(data.remark || '') && !data.elements.length) throw new Error('remark: ' + data.remark);
+  return data;
+}
+// يسأل الخوادم بالترتيب: التالي عند فشل السابق أو بعد HEDGE_MS من انتظاره؛ أول رد صحيح يفوز ويُلغى الباقي
+function hedgedOverpass(eps, q, refused, deadline) {
+  return new Promise((resolve, reject) => {
+    const ctls = [];
+    let next = 0, left = eps.length, done = false, hedge = 0, lastErr = null;
+    const finish = () => { done = true; clearTimeout(hedge); ctls.forEach(c => c.abort()); };
+    const launch = () => {
+      if (done || next >= eps.length) return;
+      const ep = eps[next++], ctl = new AbortController();
+      ctls.push(ctl);
+      const timer = setTimeout(() => { refused.add(ep); ctl.abort(); }, Math.max(500, deadline - Date.now()));
+      clearTimeout(hedge); hedge = setTimeout(launch, HEDGE_MS);
+      askOverpass(ep, q, ctl.signal, refused).then(data => {
+        if (done) return;
+        overpassFirst = OVERPASS_ENDPOINTS.indexOf(ep);
+        finish(); resolve(data);
+      }).catch(e => {
+        if (done) return;
+        lastErr = e;
+        if (--left === 0) { finish(); reject(lastErr); } else launch();
+      }).finally(() => clearTimeout(timer));
+    };
+    launch();
+  });
+}
 async function fetchOverpass(q) {
   let lastErr = null;
-  const n = OVERPASS_ENDPOINTS.length, refused = new Set();
+  const n = OVERPASS_ENDPOINTS.length, refused = new Set(), deadline = Date.now() + OVERPASS_BUDGET_MS;
   if (OVERPASS_ENDPOINTS.every(ep => overpassSkip.has(ep))) overpassSkip.clear();   // لا نترك زر «حاول مرة أخرى» بلا أثر
   for (let pass = 0; pass < 2; pass++) {
+    if (pass && Date.now() + 8000 > deadline) break;   // لا وقت لجولة ثانية
     if (pass) await new Promise(r => setTimeout(r, 2500));
-    for (let k = 0; k < n; k++) {
-      const i = (overpassFirst + k) % n, ep = OVERPASS_ENDPOINTS[i];
-      if (overpassSkip.has(ep) || refused.has(ep)) continue;
-      // خادم لا يرد خلال 12 ثانية (مزدحم) لا نعيد إليه في هذا الطلب، حتى لا يطول الانتظار قبل البديل
-      const ctl = new AbortController(), timer = setTimeout(() => { refused.add(ep); ctl.abort(); }, 12000);
-      try {
-        const res = await fetch(ep, {
-          method: 'POST', signal: ctl.signal,
-          headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8' },
-          body: 'data=' + encodeURIComponent(q),
-        });
-        if (res.status === 429) { refused.add(ep); throw new Error('http 429'); }
-        if (res.status === 403) { overpassSkip.add(ep); throw new Error('http 403'); }
-        if (!res.ok) throw new Error('http ' + res.status);
-        let data;
-        try { data = await res.json(); } catch (e) { throw new Error('not json'); }
-        if (data && data.error) { overpassSkip.add(ep); throw new Error('refused: ' + data.error); }
-        if (!data || !Array.isArray(data.elements)) throw new Error('no elements');
-        if (/runtime error/i.test(data.remark || '') && !data.elements.length) throw new Error('remark: ' + data.remark);
-        overpassFirst = i;
-        return data;
-      } catch (e) { lastErr = e; }
-      finally { clearTimeout(timer); }
-    }
+    const eps = Array.from({ length: n }, (_, k) => OVERPASS_ENDPOINTS[(overpassFirst + k) % n])
+      .filter(ep => !overpassSkip.has(ep) && !refused.has(ep));
+    if (!eps.length) continue;
+    try { return await hedgedOverpass(eps, q, refused, deadline); } catch (e) { lastErr = e; }
   }
   throw lastErr || new Error('overpass');
 }
@@ -179,6 +213,7 @@ async function findMosquesNominatim(lat, lng, overpassErr) {
 function ensureMosques(force) {
   const loc = userLocation(), key = mosqueKey(loc);
   if (!force && mosqueState.key === key && mosqueState.status !== 'idle') return;
+  if (!force && !mosqueMem[key]) { const h = mosqueDiskGet(key); if (h) mosqueMem[key] = { list: h.list, radius: h.radius }; }
   if (!force && mosqueMem[key]) {
     Object.assign(mosqueState, { status: mosqueMem[key].list.length ? 'ready' : 'empty', key, ...mosqueMem[key], selected: null, partial: false });
     return;
@@ -187,7 +222,7 @@ function ensureMosques(force) {
   Object.assign(mosqueState, { status: 'loading', key, list: [], selected: null, partial: false });
   findMosques(loc.lat, loc.lng).then(res => {
     if (req !== mosqueState.reqId) return;
-    if (!res.partial) mosqueMem[key] = res;
+    if (!res.partial) { mosqueMem[key] = res; mosqueDiskPut(key, res); }
     Object.assign(mosqueState, { status: res.list.length ? 'ready' : 'empty', partial: false, ...res });
   }).catch(() => {
     if (req !== mosqueState.reqId) return;

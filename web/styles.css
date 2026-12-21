@@ -33,7 +33,7 @@
   --bg: var(--p);
   --cell: #ffffff;
   --text: #1c1c1e;
-  --muted: #86868b;
+  --muted: #6b6b70;   /* النص الثانوي: تباين ٥:١ على الأبيض (كان ٣٫٦:١ باهتاً للنص الصغير) */
   --sep: rgba(60, 60, 67, .16);
   --fill: rgba(118, 118, 128, .12);
   --hero: var(--s);
@@ -53,7 +53,7 @@
     --bg: color-mix(in srgb, var(--s) 14%, #0a0a0b);
     --cell: color-mix(in srgb, var(--s) 12%, #1c1c1e);
     --text: #f2f2f7;
-    --muted: #8e8e93;
+    --muted: #a1a1a6;
     --sep: rgba(84, 84, 88, .55);
     --fill: rgba(118, 118, 128, .24);
     --hero: color-mix(in srgb, var(--s) 92%, #ffffff);
@@ -68,7 +68,7 @@
   --bg: color-mix(in srgb, var(--s) 14%, #0a0a0b);
   --cell: color-mix(in srgb, var(--s) 12%, #1c1c1e);
   --text: #f2f2f7;
-  --muted: #8e8e93;
+  --muted: #a1a1a6;
   --sep: rgba(84, 84, 88, .55);
   --fill: rgba(118, 118, 128, .24);
   --hero: color-mix(in srgb, var(--s) 92%, #ffffff);

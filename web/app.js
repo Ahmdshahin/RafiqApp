@@ -68,7 +68,15 @@ function exMemo() {
   if (!exMemoQueued) { exMemoQueued = true; queueMicrotask(() => { EX_MEMO.clear(); exMemoQueued = false; }); }
   return EX_MEMO;
 }
-const scoringCtx = () => ({ settings: S.settings, startDate: S.startDate, today: todayKey(), getDay, hijriMonth, hijri: hijriOf, catalog: CATALOG, excuseMemo: exMemo() });
+// notYet: صلاة اليوم التي لم يدخل وقتها (لا تُعدّ فائتة في المؤشرات) — من خط الصلوات في app/prayertimes.js
+const nyMemo = { at: '', state: {} };   // خط الصلوات مرة لكل دقيقة (يُسأل لكل بند)
+function notYetToday(secId) {
+  const at = todayKey() + Math.floor(Date.now() / 60000);
+  if (nyMemo.at !== at) Object.assign(nyMemo, { at, state: prayerTimeline(todayKey()).state });
+  const st = nyMemo.state[secId];
+  return st === 'up' || st === 'next';
+}
+const scoringCtx = () => ({ settings: S.settings, startDate: S.startDate, today: todayKey(), getDay, hijriMonth, hijri: hijriOf, catalog: CATALOG, excuseMemo: exMemo(), notYet: notYetToday });
 const isTargeted = it => Scoring.isTargeted(scoringCtx(), it);
 const isRamadan = k => Scoring.isRamadan(scoringCtx(), k);
 const isFemale = () => Scoring.isFemale(scoringCtx());
