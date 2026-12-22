@@ -2835,3 +2835,20 @@ body.sheet-open { overflow: hidden; }
 .kg-land p, .kg-land h1 { margin: 0; }
 .kg-land h1 { font-family: var(--font-display); font-size: 26px; overflow-wrap: anywhere; }
 .kg-land-mark svg { width: 74px; height: 74px; color: var(--tint); }
+
+/* ---------- الدعاء: بِمَ تشعر؟ ---------- */
+.du-mood .chip { font-family: var(--font-ui); font-weight: 600; font-size: 14px; }
+.du-mood-src { margin: 8px 4px; font-size: 12.5px; font-weight: 600; color: var(--muted); }
+.du-urgent { background: color-mix(in srgb, var(--accent) 16%, var(--cell)); color: var(--text); }
+
+/* ---------- الزكاة: سعر السوق والحول ---------- */
+.zk-row[hidden] { display: none; }
+.zk-box .check-row { padding-inline: 14px; }
+.zk-box + .rq-note { margin-top: 10px; }
+.zk-in.wide { width: 56%; max-width: 230px; }
+.zk-in.wide select { flex: 1; min-width: 0; font-size: 15px; color: var(--text); min-height: 38px; }
+.zk-price { padding: 10px 14px; font-size: 12.5px; line-height: 1.7; color: var(--muted); }
+.zk-price .link-btn { font-size: 12.5px; padding: 0; min-height: 32px; }
+.zk-hawl { padding: 14px; display: grid; gap: 4px; }
+.zk-hawl b { font-size: 18px; }
+.zk-hawl small { font-size: 12.5px; line-height: 1.7; color: var(--muted); }

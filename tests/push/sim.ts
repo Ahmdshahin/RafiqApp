@@ -120,6 +120,12 @@ const cairoTitle = await fajrTitle({});
 await expect('جهاز على الرياض ومدينته القاهرة: وقت التنبيه بساعة القاهرة', (async () => [String(await fajrTitle({ tz: 'Asia/Riyadh', types: { placeTz: 'Africa/Cairo' } }) === cairoTitle)])(), ['true']);
 await expect('بلا placeTz (تطبيق قديم): بساعة الجهاز كما كان', (async () => [String(await fajrTitle({ tz: 'Asia/Riyadh' }) !== cairoTitle)])(), ['true']);
 await expect('placeTz تالفة: لا تسقط الدالة', (async () => [String(!!(await fajrTitle({ types: { placeTz: 'Not/AZone' } })))])(), ['true']);
+// موعد الزكاة: قبله بأسبوع، وفي يومه، ولا شيء بينهما، وخارج الحد اليومي
+const zk = async (due: string) => { reset({ zakatDue: due, cap: 1 }, { [yday]: { v: { fajr: 'jamaa' } } }); return (await sentIds()).filter(x => x === 'zakat'); };
+const plus = (n: number) => new Date(Date.parse(day + 'T12:00:00Z') + n * 864e5).toISOString().slice(0, 10);
+await expect('الزكاة: قبلها بأسبوع', zk(plus(7)), ['zakat']);
+await expect('الزكاة: في يومها', zk(day), ['zakat']);
+for (const n of [-1, 1, 6, 8]) { await expect(`الزكاة: لا شيء (${n})`, zk(plus(n)), []); }
 // الختمة الجماعية: لصاحبها وحده، مرة واحدة، بعد انتهاء الهدوء، وخارج الحد اليومي
 reset({ ...T, adhkar: false, nawafil: false, missed: false, cap: 1 }, { [yday]: { v: { fajr: 'jamaa' } } }, {}, '2026-12-01', 23);
 DB.khatma_notices_due = [{ id: 7, user_id: 'u1', khatma_id: 'kk', kind: 'invite', data: { khatma: 'ختمة العيلة', split: 30, who: 'منى' } }, { id: 8, user_id: 'u1', khatma_id: 'kk', kind: 'late', data: { khatma: 'ختمة العيلة', split: 30, n: 17 } }, { id: 9, user_id: 'u2', khatma_id: 'kk', kind: 'end', data: { khatma: 'ختمة العيلة' } }];

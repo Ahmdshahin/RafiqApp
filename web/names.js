@@ -17,7 +17,6 @@ function loadNames() {
 const namesState = { q: '' };
 const AR_N = n => String(n).replace(/\d/g, x => '٠١٢٣٤٥٦٧٨٩'[x]);
 // للبحث: نتجاهل التشكيل وصور الهمزة و«ال» في أول الكلمة
-const normAr = s => String(s).replace(/[ً-ٰٟـ]/g, '').replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').trim();
 const stripAl = s => s.replace(/^ال/, '');
 
 function nameCardHTML(x) {

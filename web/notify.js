@@ -263,6 +263,7 @@ function hideNotice() {
 // يفتح اليوم المناسب ويقفز لكارت البند؛ ومع زر «صلّيتها…» من الإشعار يسجّل الصلاة أولاً
 function openFromNotice(data) {
   if (String(data.card).startsWith('khatma:')) { kgOpenFromNotice(data.card.slice(7)); return; }
+  if (data.card === 'zakat') { view = 'tools'; openTool('zakat'); return; }
   if (data.log && PRAYERS.includes(data.card) && PRAYER_OPTS.some(o => o[0] === data.log)) {
     const k = data.day || todayKey();
     if (!getDay(k).v[data.card]) {
@@ -471,6 +472,7 @@ async function pushSync() {
       tz: (Intl.DateTimeFormat().resolvedOptions().timeZone) || 'Africa/Cairo', lat: loc.lat, lng: loc.lng,
       method: prayerMethod(), asr_school: asrHanafi() ? 'hanafi' : 'std',
       types: { ...(nset.types || {}), cap: Number(nset.cap || Reminders.DEFAULT_CAP), iqamaMin: { ...Reminders.IQAMA_DEFAULT, ...(S.settings.iqama || {}) },   // الحد اليومي ودقائق الإقامة يطبّقها الخادم أيضاً
+        ...(typeof zakatDueKey === 'function' && zakatDueKey() ? { zakatDue: zakatDueKey() } : {}),   // موعد الزكاة القادم (zakat-plus.js)
         ...(placeTZ() ? { placeTz: placeTZ() } : {}) },   // ساعة المدينة لأوقات نص التنبيه، كالشاشة (app/prayertimes.js)
       quiet_from: nset.quietFrom ?? null, name: (u.firstName || addressName(u) || '').slice(0, 30) || null,
     };

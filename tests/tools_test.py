@@ -59,7 +59,7 @@ with sync_playwright() as p:
     b = p.chromium.launch()
     ctx = b.new_context(viewport={'width': 390, 'height': 844}, locale='ar', permissions=[])
     # لا خادم حقيقي: نحظر Supabase وخوادم المساجد، والصوت (لا نشغّله في هذا الفحص)
-    BLOCK = ('supabase.co/', 'overpass', 'nominatim', 'mp3quran', 'qurango', 'everyayah', 'hisnmuslim.com/audio')
+    BLOCK = ('supabase.co/', 'overpass', 'nominatim', 'mp3quran', 'qurango', 'everyayah', 'hisnmuslim.com/audio', 'xaus.com')
     ctx.route('**/*', lambda r: r.abort() if any(x in r.request.url for x in BLOCK) and '/npm/' not in r.request.url else r.continue_())
     pg = ctx.new_page(); errs = []
     pg.on('pageerror', lambda e: errs.append(str(e)[:200]))
@@ -106,6 +106,34 @@ with sync_playwright() as p:
     pg.fill('#zk-cash', '1000'); pg.dispatch_event('#zk-cash', 'input'); pg.wait_for_timeout(200)
     check('الزكاة: ١٬٠٠٠ دون النصاب لا زكاة', not pg.evaluate("zkCalc().due"))
 
+    # سعر السوق: رد ثابت (٦٠٠٠ للجرام الخالص) → عيار ٢١ = ٥٢٥٠، والفضة ٣١٫١٠٣ دولار للأوقية × ٥٠ = ٥٠
+    PRICE = {'xau': {'price': 6000, 'currency': 'EGP', 'unit': 'gram'}, 'silver_usd_oz': 31.1034768, 'fx_rate': 50, 'price_as_of': '2026-12-22T19:06:06Z', 'data_state': {'status': 'fresh'}}
+    asked = []
+    cors = {'access-control-allow-origin': '*'}
+    ctx.route('**/xaus.com/**', lambda r: (asked.append(r.request.url), r.fulfill(json=PRICE, headers=cors)))
+    check('الزكاة: رمز العملة يظهر لـ«عملة أخرى» فقط', not pg.is_visible('#zkCur'))
+    check('الزكاة: السعر المكتوب باليد لا يتغيّر', pg.evaluate("zkFetchPrice().then(() => zkPrefs().goldPrice)") == '4000' and not asked)
+    pg.click('[data-zk-auto]'); pg.wait_for_timeout(500)
+    check('الزكاة: سعر السوق يملأ الذهب بعياره والفضة', [pg.input_value('#zkGold'), pg.input_value('#zkSilver')] == ['5250', '50'] and len(asked) == 1 and asked[0].endswith('currency=EGP&unit=gram&compact=1'), asked)
+    pg.select_option('[data-zk-pref="goldK"]', '24'); pg.wait_for_timeout(200)
+    check('الزكاة: تغيير العيار يغيّر السعر', pg.input_value('#zkGold') == '6000')
+    ctx.route('**/xaus.com/**', lambda r: r.abort())
+    pg.select_option('#zkCode', 'SAR'); pg.wait_for_timeout(500)
+    check('الزكاة: بلا شبكة لا يبقى سعر عملة أخرى، ويُطلب كتابته', pg.input_value('#zkGold') == '' and 'تعذّر' in pg.inner_text('#zkPrice'))
+    check('الزكاة: رد بعملة أخرى أو غير متاح يُرفض', pg.evaluate("p => zkParsePrice(p, 'SAR') === null && zkParsePrice({ ...p, data_state: { status: 'unavailable' } }, 'EGP') === null && zkParsePrice({}, 'EGP') === null", PRICE))
+    # الحول: سنة هجرية (لا ميلادية)، ويوم ٣٠ في شهر من ٢٩، والحذف
+    pg.fill('#zkStart', '2026-03-10'); pg.dispatch_event('#zkStart', 'change'); pg.wait_for_timeout(300)
+    hw = pg.evaluate("(() => { const dn = zkNextDue('2026-03-10', zkDn('2026-03-10')), a = hjOf(zkDn('2026-03-10')), b = hjOf(dn); return [b.y - a.y, b.m === a.m && b.d === a.d, dn - zkDn('2026-03-10'), zakatDueKey() === zkKey(dn)]; })()")
+    check('الحول: بعد سنة هجرية بنفس اليوم والشهر (٣٥٤–٣٥٥ يوماً)', hw[0] == 1 and hw[1] and hw[2] in (354, 355) and hw[3], hw)
+    check('الحول: لا يضيع موعد في أي يوم من ٦ سنوات', pg.evaluate("(() => { const t = zkDn('2026-01-01'); for (let i = 0; i < 2200; i++) { const s = zkKey(t - i), n = zkNextDue(s, t); if (n === null || n < t || n - t > 356) return s; } return true; })()") is True)
+    check('الحول: في يومه يبقى اليوم، وبعده ينتقل للسنة التالية', pg.evaluate("(() => { const s = '2024-05-05', d = zkNextDue(s, zkDn('2026-01-01')); return zkNextDue(s, d) === d && zkNextDue(s, d + 1) > d + 350; })()"))
+    pg.evaluate("document.getElementById('zkRemind').click()"); pg.wait_for_timeout(200)
+    check('الحول: إيقاف التذكير لا يرسل موعداً', pg.evaluate("zakatDueKey() === '' && !!zkHawl()"))
+    pg.click('[data-zk-hawl-clear]'); pg.wait_for_timeout(200)
+    check('الحول: الحذف يبقى محذوفاً بعد الدمج مع جهاز آخر', pg.evaluate("S.settings.zakat === null && Merge.settings({ zakat: { start: '2026-01-01' } }, 1, JSON.parse(JSON.stringify(S.settings)), 2).settings.zakat === null && !document.getElementById('zkDue')"))
+    pg.evaluate("toolState.open = null; view = 'today'; render(); openFromNotice({ card: 'zakat' })"); pg.wait_for_timeout(200)
+    check('تنبيه الزكاة يفتح الحاسبة من صفحة اليوم', pg.evaluate("view === 'tools' && toolState.open === 'zakat' && !!document.getElementById('zkGold')"))
+
     # التقويم الهجري: ٢١ ديسمبر ٢٠٢٦ = ١٢ رجب ١٤٤٨ (أم القرى)
     openTool('hijri')
     pg.evaluate("hjState.conv = 'g2h'; render()"); pg.wait_for_timeout(300)
@@ -147,6 +175,25 @@ with sync_playwright() as p:
     check('النووية: الحديث الأول «إنما الأعمال بالنيات»', 'الأعمال' in main() and 'بالنيات' in re.sub('[\u064B-\u0652\u0670]', '', main()))
 
     # الدعاء: فئة تفتح أدعيتها
+    # بحث بالحال
+    openTool('dua', 900); pg.fill('#duMood', 'أنا قلقان'); pg.wait_for_timeout(200)
+    check('بِمَ تشعر؟: «أنا قلقان» يعرض أدعية الهم، والحقل يحتفظ بالتركيز', 'الهم والحزن' in pg.inner_text('#duMoodList') and pg.evaluate("document.activeElement.id === 'duMood' && duBrowse.hidden"))
+    pg.fill('#duMood', 'عايز أموت'); pg.wait_for_timeout(200)
+    check('بِمَ تشعر؟: كلام إيذاء النفس يطلب المساعدة أولاً', pg.locator('#duMoodList > :first-child.du-urgent').count() == 1)
+    pg.evaluate("window.__copied = ''; Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: t => { window.__copied = t; return Promise.resolve(); } } })")
+    pg.click('[data-du-mood="fear"]'); pg.wait_for_timeout(200); e0 = len(errs)
+    pg.locator('#duMoodList [data-du-copy="h:128"]').click(); pg.wait_for_timeout(300)
+    check('بِمَ تشعر؟: نسخ من النتائج', pg.evaluate("__copied === duaData.hisn['36'].items.find(x => x.id === 128).text"), pg.evaluate("__copied"))
+    for sel, what in (('[data-du-share="h:128"]', 'حصن المسلم'), ('[data-du-share^="v:"]', 'آية')):
+        openTool('dua', 500); pg.evaluate("moodReset(); moodState.id = 'fear'; render()"); pg.locator('#duMoodList ' + sel).first.click(); pg.wait_for_timeout(900)
+        check(f'بِمَ تشعر؟: مشاركة {what} من النتائج تفتح الورقة', pg.evaluate("!!shState && (shState.kind === 'dhikr' ? !!shState.text : shState.s === 28 && shState.a === 21) && !JSON.stringify(shState).includes('undefined')") and pg.is_visible('#shCanvas') and len(errs) == e0, errs[e0:] or pg.evaluate("JSON.stringify(shState).slice(0, 160)"))
+        pg.keyboard.press('Escape'); pg.wait_for_timeout(300)
+    openTool('dua', 500); pg.fill('#duMood', 'قققق'); pg.wait_for_timeout(200)
+    check('بِمَ تشعر؟: لا نتيجة = رسالة واضحة', 'لم نجد' in pg.inner_text('#duMoodList'))
+    bad = pg.evaluate("Moods.LIST.filter(m => !moodCards([m]).length || moodCards([m]).join('').includes('undefined')).map(m => m.id)")
+    check('بِمَ تشعر؟: كل حال يعرض بطاقات', bad == [], bad)
+    pg.click('[data-du-mood="debt"]'); pg.wait_for_timeout(200); pg.click('[data-du-mood="debt"]'); pg.wait_for_timeout(200)
+    check('بِمَ تشعر؟: الضغطة الثانية على الشريحة تعيد الأبواب', pg.evaluate("!duBrowse.hidden && !duMoodList.innerHTML.trim()"))
     openTool('dua', 900); pg.locator('[data-du-cat]').first.click(); pg.wait_for_timeout(400)
     check('الدعاء: الفئة الأولى تفتح أدعيتها', pg.locator('#main [data-du-copy], #main .du-card, #main .dk-card').count() > 0)
 

@@ -15,6 +15,7 @@
 //   • يوم الجمعة للرجل غير المسافر: «الجمعة» بدل «الظهر»، و«هل صلّيت الجمعة؟» بعد الصلاة لا أثناء الخطبة
 //   • تحذير الطقس (types.weather === true): سطر في آخر تنبيهات الفجر والصباح والظهر لو متوقع ظرف صعب
 //     (Open-Meteo، طلب واحد لكل مدينة في اليوم لكل نسخة دافئة من الدالة؛ الفشل صامت)
+//   • موعد الزكاة (types.zakatDue): قبله بأسبوع وفي يومه
 //   • المواسم (seasons): أول رجب وشعبان ورمضان، وليلة الاثنين والخميس والأيام البيض لمن ينوي الصيام
 // تقرأ سجل اليوم من day_records لتعرف ما سُجّل (ولا ترسل محتواه، سوى عدد الصلوات المسجّلة).
 // المواعيد والنصوص وساعات الهدوء من reminders.js — مولَّد من web/core/reminders.js (مشترك مع التطبيق):
@@ -276,6 +277,13 @@ async function run(now: Date) {
       title: T.reflectTitle, body: '',
       needRec: r => !(r.r && r.r.g && r.r.i),
       build: r => T.reflectBody(PRAYERS.filter(p => logged(r, p)).length, ya) });
+
+    // موعد الزكاة: قبله بأسبوع وفي يومه. التاريخ يحسبه التطبيق (types.zakatDue، web/zakat-plus.js)
+    if (types.zakatDue === day || types.zakatDue === shiftDay(day, 7)) {
+      const soon = types.zakatDue !== day;
+      due.push({ id: 'zakat', tag: 'zakat', at: new Date(pt.dhuhr.getTime() + AT.zakatAfterDhuhr * MIN), card: 'zakat', nocap: true, always: true,
+        title: T.zakatTitle(soon), body: T.zakatBody(soon, ya) });
+    }
 
     // المواسم
     if (types.seasons) {

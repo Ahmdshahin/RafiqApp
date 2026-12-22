@@ -4,6 +4,7 @@
  * - النصاب: ٨٥ جراماً من الذهب الخالص أو ٥٩٥ جراماً من الفضة (يختار المستخدم).
  * - الذهب بعياراته يُحوَّل إلى ما يعادله من الذهب الخالص (عيار ٢٤).
  * - المقدار: ربع العشر (٢٫٥٪) إذا بلغ المال النصاب وحال عليه الحول الهجري.
+ * - سعر السوق وموعد الحول في zakat-plus.js.
  * - الأسعار والعملة تُحفظ على هذا الجهاز فقط، والمبالغ لا تُحفظ إطلاقاً.
  * يعتمد على: app.js (esc, view, render) و tools.js و dua.js (AR_NUM).
  */
@@ -29,6 +30,9 @@ function zkPrefs() {
   p = p && typeof p === 'object' ? p : {};
   zkState.prefs = {
     cur: typeof p.cur === 'string' && p.cur.length <= 12 ? p.cur : 'ج.م',
+    code: p.code === 'other' || ZK_CURS.some(c => c[0] === p.code) ? p.code : !p.cur || p.cur === 'ج.م' ? 'EGP' : 'other',
+    auto: typeof p.auto === 'boolean' ? p.auto : !p.goldPrice,   // من كتب سعراً من قبل يبقى سعره
+    market: p.market && p.market.gold > 0 ? p.market : null,
     goldPrice: typeof p.goldPrice === 'string' ? p.goldPrice : '',
     goldK: [24, 21, 18].includes(p.goldK) ? p.goldK : 21,
     silverPrice: typeof p.silverPrice === 'string' ? p.silverPrice : '',
@@ -104,11 +108,12 @@ function renderZakat() {
 
   <h2 class="dk-sec">الأسعار اليوم</h2>
   <div class="zk-box">
-    <label class="zk-row"><span>العملة</span><span class="zk-in sm"><input id="zkCur" data-zk-pref="cur" maxlength="12" value="${esc(p.cur)}"></span></label>
+    ${zkCurHTML()}
     <div class="zk-row"><span>سعر جرام الذهب</span>
       <span class="zk-in"><input id="zkGold" data-zk-pref="goldPrice" inputmode="decimal" autocomplete="off" placeholder="٠" value="${esc(p.goldPrice)}">
       <select data-zk-pref="goldK" aria-label="عيار السعر">${kOpt}</select></span></div>
     <label class="zk-row"><span>سعر جرام الفضة</span><span class="zk-in"><input id="zkSilver" data-zk-pref="silverPrice" inputmode="decimal" autocomplete="off" placeholder="٠" value="${esc(p.silverPrice)}"><em>${esc(p.cur)}</em></span></label>
+    <div class="zk-price" id="zkPrice" aria-live="polite">${zkPriceNote()}</div>
     <div class="zk-row col"><span>حساب النصاب على</span>
       <div class="seg zk-seg" role="group" aria-label="أساس النصاب">
         <button data-zk-basis="gold" aria-pressed="${p.basis === 'gold'}">الذهب · ${AR_NUM(ZK_GOLD_NISAB)} جم</button>
@@ -117,6 +122,9 @@ function renderZakat() {
       <small class="zk-note">النصاب بالفضة أقل، فتجب به الزكاة على عدد أكبر من الناس وهو أنفع للفقراء، والنصاب بالذهب أقرب لقيمة المال اليوم عند كثير من العلماء.</small>
     </div>
   </div>
+
+  <h2 class="dk-sec">موعد زكاتك (الحَوْل)</h2>
+  ${zkHawlHTML()}
 
   <h2 class="dk-sec">الأموال</h2>
   <div class="zk-box">${['cash', 'saved', 'receivable', 'trade', 'stocks'].map(k => zkInput(k)).join('')}</div>
@@ -137,7 +145,7 @@ function renderZakat() {
   <button class="link-btn zk-clear" data-zk-clear>مسح المبالغ</button>
   <div class="rq-note">تُخرج الزكاة عن المال الذي بلغ النصاب وحال عليه الحول الهجري. لا تدخل فيها الأشياء المعدّة للاستعمال الشخصي كالبيت والسيارة والأثاث.
     هذه الحاسبة تقريبية للزكاة النقدية فقط، وفي الحالات الخاصة (الشركات، الزروع، الأنعام، الديون المتعثرة) يُرجع إلى أهل العلم.</div>
-  <p class="footnote">الأسعار والعملة تُحفظ على هذا الجهاز فقط، والمبالغ لا تُحفظ ولا تُرسل إلى أي مكان.</p>`;
+  <p class="footnote">المبالغ لا تُحفظ ولا تُرسل إلى أي مكان. الأسعار والعملة تُحفظ على هذا الجهاز، وموعد الحول يُحفظ في حسابك للتذكير به.</p>`;
 }
 
 /* ---------- التفاعل (تحديث النتيجة في مكانها حتى لا يفقد الحقل التركيز) ---------- */
@@ -150,12 +158,12 @@ function zkOnInput(e) {
   const k = t.dataset.zkPref;
   if (!k) return;
   const p = zkPrefs();
-  if (k === 'goldK') p.goldK = Number(t.value);
+  if (k === 'goldK') { p.goldK = Number(t.value); zkApplyMarket(); }
   else if (k === 'jewel') { p.jewel = t.checked; const j = document.getElementById('zkJewel'); if (j) j.hidden = !t.checked; }
   else if (k === 'cur') {
     p.cur = t.value.trim().slice(0, 12);
     document.querySelectorAll('.zk-in em').forEach(em => { if (em.textContent !== 'جم') em.textContent = p.cur; });
-  } else p[k] = t.value;
+  } else { p[k] = t.value; zkManual(); }
   zkSavePrefs(); zkRefresh();
 }
 document.addEventListener('input', zkOnInput);
@@ -178,5 +186,5 @@ onToolClick('zakat', e => {
 Object.assign(TOOLS_BY_ID.zakat, {
   ready: true,
   render: renderZakat,
-  onRender: () => {},
+  onRender: open => { if (!open) { zkMarket.error = false; return; } if (!zkMarket.error) zkFetchPrice(); },
 });
