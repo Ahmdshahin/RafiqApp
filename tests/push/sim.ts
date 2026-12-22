@@ -7,10 +7,11 @@ let src = await Deno.readTextFile(new URL('../../supabase/functions/push-reminde
 src = src.replace(/\r\n/g, '\n')
   .replace(/import \{ createClient \}[^\n]*\nimport webpush[^\n]*\n/, `import { fakeSupa, fakePush } from '${new URL('fake.ts', here).href}';\n`)
   .replace(/const supa = createClient[\s\S]*?VAPID_PRIVATE_KEY'\)!\);/, 'const supa: any = fakeSupa; const webpush: any = fakePush;')
-  .replace('Deno.serve(async () => {\n  const now = new Date();', 'export async function handler(now: Date) {');
+  .replace('Deno.serve(async req =>', 'export const serve = (async (req: Request) =>')
+  .replace('async function run(now: Date) {', 'export { run as handler };\nasync function run(now: Date) {');
 src = src.replace("from './reminders.js'", `from '${new URL('../../supabase/functions/push-reminders/reminders.js', here).href}'`);
+src = src.replace("from './khatma.js'", `from '${new URL('../../supabase/functions/push-reminders/khatma.js', here).href}'`);
 src = src.replace('const WX_MEMO = new Map', 'export const WX_MEMO = new Map');
-src = src.trimEnd().replace(/\}\);$/, '}\n');
 const tmp = await Deno.makeTempFile({ suffix: '.ts' });
 await Deno.writeTextFile(tmp, src);
 // الطقس: لا شبكة في المحاكاة. الافتراضي يوم عادي (لا تحذير)؛ والسيناريوهات تغيّر WEATHER
@@ -26,7 +27,7 @@ let wxCalls = 0;
     : { time, weather_code: H.map(h => h.code), temperature_2m: H.map(h => h.temp), wind_gusts_10m: H.map(h => h.gust), precipitation_probability: H.map(h => h.prob), precipitation: H.map(h => h.mm) };
   return { ok: true, json: async () => ({ hourly }) };
 };
-const { handler, WX_MEMO } = await import('file:///' + tmp.replace(/\\/g, '/'));
+const { handler, serve, WX_MEMO } = await import('file:///' + tmp.replace(/\\/g, '/'));
 
 const day = '2026-12-14', yday = '2026-12-13';   // الاثنين، القاهرة
 const base = { id: 's1', user_id: 'u1', endpoint: 'e', p256dh: 'p', auth: 'a', tz: 'Africa/Cairo', lat: 30.0444, lng: 31.2357, method: 'Egyptian', asr_school: 'std', name: 'أحمد' };
@@ -119,7 +120,19 @@ const cairoTitle = await fajrTitle({});
 await expect('جهاز على الرياض ومدينته القاهرة: وقت التنبيه بساعة القاهرة', (async () => [String(await fajrTitle({ tz: 'Asia/Riyadh', types: { placeTz: 'Africa/Cairo' } }) === cairoTitle)])(), ['true']);
 await expect('بلا placeTz (تطبيق قديم): بساعة الجهاز كما كان', (async () => [String(await fajrTitle({ tz: 'Asia/Riyadh' }) !== cairoTitle)])(), ['true']);
 await expect('placeTz تالفة: لا تسقط الدالة', (async () => [String(!!(await fajrTitle({ types: { placeTz: 'Not/AZone' } })))])(), ['true']);
-for (const k of Object.keys(SNAP)) if (/ساعة|placeTz/.test(k) || k === '') delete SNAP[k];   // سيناريوهات الساعة لا تدخل snapshot
+// الختمة الجماعية: لصاحبها وحده، مرة واحدة، بعد انتهاء الهدوء، وخارج الحد اليومي
+reset({ ...T, adhkar: false, nawafil: false, missed: false, cap: 1 }, { [yday]: { v: { fajr: 'jamaa' } } }, {}, '2026-12-01', 23);
+DB.khatma_notices_due = [{ id: 7, user_id: 'u1', khatma_id: 'kk', kind: 'invite', data: { khatma: 'ختمة العيلة', split: 30, who: 'منى' } }, { id: 8, user_id: 'u1', khatma_id: 'kk', kind: 'late', data: { khatma: 'ختمة العيلة', split: 30, n: 17 } }, { id: 9, user_id: 'u2', khatma_id: 'kk', kind: 'end', data: { khatma: 'ختمة العيلة' } }];
+await expect('الختمة الجماعية: لصاحبها، مرة واحدة، وخارج الحد', sentIds(), ['7', '8']);
+label = ''; SENT.length = 0; DB.push_sent = [];
+for (let h = 0; h < 4; h++) await handler(new Date(Date.UTC(2026, 11, 13, 22, 0) + h * 3600000));
+await expect('والهدوء يؤجّلها', (async () => [String(SENT.length)])(), ['0']);
+delete DB.khatma_notices_due;
+// من يستدعي الدالة: المهمة وحدها (rafiq_cron_ok في supabase/push-cron.sql)
+const call = async (h: Record<string, string>, ok?: unknown) => { DB.rafiq_cron_ok = ok as any; const r = await serve(new Request('https://x.test', { headers: h })); delete DB.rafiq_cron_ok; return String(r.status); };
+label = ''; DB.push_subscriptions = [];
+await expect('الاستدعاء: بالسر الصحيح فقط', (async () => [await call({}), await call({ authorization: 'Bearer anon' }, true), await call({ 'x-rafiq-cron': 'bad' }, false), await call({ 'x-rafiq-cron': 'x' }), await call({ 'x-rafiq-cron': 'good' }, true)])(), ['401', '401', '401', '401', '200']);
+for (const k of Object.keys(SNAP)) if (/الهدوء|الاستدعاء|ساعة|placeTz/.test(k) || k === '') delete SNAP[k];   // سيناريوهات الساعة لا تدخل snapshot
 
 const snapFile = new URL('snapshot.json', here);
 const snapNow = JSON.stringify(SNAP, null, 1);

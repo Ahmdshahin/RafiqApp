@@ -18,15 +18,21 @@
 //   • المواسم (seasons): أول رجب وشعبان ورمضان، وليلة الاثنين والخميس والأيام البيض لمن ينوي الصيام
 // تقرأ سجل اليوم من day_records لتعرف ما سُجّل (ولا ترسل محتواه، سوى عدد الصلوات المسجّلة).
 // المواعيد والنصوص وساعات الهدوء من reminders.js — مولَّد من web/core/reminders.js (مشترك مع التطبيق):
-// عدّل المصدر ثم node tools/sync-shared.mjs، وانسخ الملفين عند النشر.
+//   • الختمة الجماعية: دعوة، وجزء متأخر، وإتمام جزء (لمن اختاره)، والختام — من khatma_notices_due (supabase/khatma.sql)،
+//     ونصوصها من khatma.js. خارج الحد اليومي، وتنتظر انتهاء ساعات الهدوء.
+// khatma.js و reminders.js مولَّدان: عدّل المصدر ثم node tools/sync-shared.mjs، وانسخ الملفات الثلاثة عند النشر.
 // الأسرار المطلوبة: VAPID_PUBLIC_KEY و VAPID_PRIVATE_KEY و VAPID_SUBJECT (انظر supabase/push-setup.md)
-// SUPABASE_URL و SUPABASE_SERVICE_ROLE_KEY يوفّرهما Supabase تلقائياً.
+// SUPABASE_URL و SUPABASE_SECRET_KEYS يوفّرهما Supabase تلقائياً. و Verify JWT مغلق: الدالة تتحقق بنفسها من سرّ الجدولة
+// (ترويسة x-rafiq-cron، من supabase/push-cron.sql)، فلا يستدعيها غير المهمة.
 import { createClient } from 'npm:@supabase/supabase-js@2.50.0';
 import webpush from 'npm:web-push@3.6.7';
 import * as adhan from 'npm:adhan@4.4.3';
 import Reminders from './reminders.js';
+import Khatma from './khatma.js';
 
-const supa = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
+// المفتاح السري الجديد، أو service_role القديم إن لم يوجد (القديم يتوقف بنهاية ٢٠٢٦)
+const key = JSON.parse(Deno.env.get('SUPABASE_SECRET_KEYS') || '{}').default || Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
+const supa = createClient(Deno.env.get('SUPABASE_URL')!, key);
 webpush.setVapidDetails(Deno.env.get('VAPID_SUBJECT') || 'mailto:noreply@example.com',
   Deno.env.get('VAPID_PUBLIC_KEY')!, Deno.env.get('VAPID_PRIVATE_KEY')!);
 
@@ -97,11 +103,19 @@ function weatherFor(sub: any, day: string) {
 
 type Due = { nocap?: boolean; id: string; tag: string; at: Date; title: string; body: string; card: string | null; always?: boolean; excusable?: boolean; actions?: any[]; needTarget?: string; needRec?: (rec: any) => boolean; skipIf?: (rec: any) => Promise<boolean>; build?: (rec: any) => string };
 
-Deno.serve(async () => {
-  const now = new Date();
+Deno.serve(async req => {
+  const secret = req.headers.get('x-rafiq-cron');
+  if (!secret) return new Response('unauthorized', { status: 401 });
+  const { data: ok, error } = await supa.rpc('rafiq_cron_ok', { p_secret: secret });
+  if (error) console.error('rafiq_cron_ok:', error.message);   // شغّل supabase/push-cron.sql أولاً
+  return ok === true ? await run(new Date()) : new Response('unauthorized', { status: 401 });
+});
+
+async function run(now: Date) {
   const { data: subs, error } = await supa.from('push_subscriptions').select('*');
   if (error) return new Response(error.message, { status: 500 });
   let sent = 0;
+  const { data: notices } = await supa.rpc('khatma_notices_due');   // لا شيء إن لم يُشغَّل khatma.sql
   for (const sub of subs || []) {
     const types = sub.types || {};
     const { day, hour } = localParts(now, sub.tz);
@@ -111,6 +125,14 @@ Deno.serve(async () => {
     const clockTz = validTz(types.placeTz) || sub.tz;
     const clock = (d: Date) => new Intl.DateTimeFormat('ar-EG', { timeZone: clockTz, hour: 'numeric', minute: '2-digit' }).format(d);
     const ya = sub.name ? ` يا ${sub.name}` : '';
+    const push = async (payload: any, TTL: number) => {
+      try {
+        await webpush.sendNotification({ endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } }, JSON.stringify(payload), { TTL, urgency: 'high' });
+        sent++;
+      } catch (e: any) {
+        if (e && (e.statusCode === 404 || e.statusCode === 410)) await supa.from('push_subscriptions').delete().eq('id', sub.id);   // اشتراك انتهى
+      }
+    };
     const quiet = Reminders.isQuiet(now, pt.fajr, hour, sub.quiet_from === null || sub.quiet_from === undefined ? null : Number(sub.quiet_from));
     const call = Reminders.callFor(day);
     const due: Due[] = [];
@@ -305,15 +327,15 @@ Deno.serve(async () => {
         const al = Reminders.weatherAlert(await weatherFor(sub, day), now);
         if (al) body += `\n${T.weatherLine(al, clock(al.at))}`;
       }
-      try {
-        await webpush.sendNotification({ endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },
-          JSON.stringify({ title: r.title, body, tag: r.tag, card: r.card, day, actions: r.actions || [] }), { TTL: 1800, urgency: 'high' });
-        sent++;
-      } catch (e: any) {
-        if (e && (e.statusCode === 404 || e.statusCode === 410)) await supa.from('push_subscriptions').delete().eq('id', sub.id);   // اشتراك انتهى
-      }
+      await push({ title: r.title, body, tag: r.tag, card: r.card, day, actions: r.actions || [] }, 1800);
+    }
+
+    for (const x of (notices || []) as any[]) {
+      if (quiet || x.user_id !== sub.user_id) continue;
+      const { error: dup } = await supa.from('push_sent').insert({ sub_id: sub.id, key: `khatma|${x.id}` });
+      if (!dup) await push(Khatma.notice(x), 86400);
     }
   }
   await supa.rpc('rafiq_push_cleanup');
   return new Response(JSON.stringify({ subs: (subs || []).length, sent }), { headers: { 'content-type': 'application/json' } });
-});
+}

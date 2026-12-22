@@ -262,6 +262,7 @@ function hideNotice() {
 }
 // يفتح اليوم المناسب ويقفز لكارت البند؛ ومع زر «صلّيتها…» من الإشعار يسجّل الصلاة أولاً
 function openFromNotice(data) {
+  if (String(data.card).startsWith('khatma:')) { kgOpenFromNotice(data.card.slice(7)); return; }
   if (data.log && PRAYERS.includes(data.card) && PRAYER_OPTS.some(o => o[0] === data.log)) {
     const k = data.day || todayKey();
     if (!getDay(k).v[data.card]) {

@@ -174,6 +174,8 @@ function renderSettings() {
     </div>
   </div>
 
+  ${typeof kgSettingsHTML === 'function' ? kgSettingsHTML() : ''}
+
   ${typeof aboutPanel === 'function' ? aboutPanel() : ''}
   ${typeof devPanel === 'function' ? devPanel() : ''}
 

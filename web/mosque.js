@@ -1,24 +1,16 @@
 'use strict';
 /*
  * رفيق — أقرب مسجد
- * - المساجد من OpenStreetMap عبر Overpass. آخر نتائج لكل موقع تُحفظ على الجهاز ٣٠ يوماً (MOSQUE_KEY)،
- *   فتظهر فوراً عند الفتح التالي — والمساجد نادراً ما تتغير.
- * - الخوادم العامة كثيراً ما تكون مزدحمة: إن لم يرد الخادم خلال HEDGE_MS نسأل التالي معه،
- *   ونأخذ أول رد صحيح ونلغي الباقي. وتوسيع النطاق تدريجياً إن قلّت النتائج.
+ * - المساجد من جدولنا أولاً (مربعات من OpenStreetMap على الخادم — supabase/mosques.sql): نرسل أرقام المربعات فقط، لا الموقع.
+ *   مربع ناقص أو قديم نطلب من الخادم ملأه في الخلفية، ومربع ناقص يعني بحثاً مباشراً الآن في OpenStreetMap (infra/overpass.js).
+ * - آخر نتائج لكل موقع تُحفظ على الجهاز ٣٠ يوماً (MOSQUE_KEY) فتظهر فوراً عند الفتح التالي — والمساجد نادراً ما تتغير.
+ * - توسيع النطاق تدريجياً إن قلّت النتائج.
  * - الضغط على مسجد (على الخريطة أو القائمة) يحدده، مع أزرار الاتجاهات في خرائط جوجل.
- * يعتمد على: qibla.js (loadLeaflet) و tools.js (TOOLS_BY_ID, toolState) و app.js (userLocation, render, esc, GEO_OK, view, locateMe).
+ * يعتمد على: core/mosques.js و infra/overpass.js و auth.js (SUPABASE_URL, SUPABASE_KEY) و qibla.js (loadLeaflet) و tools.js (TOOLS_BY_ID, toolState) و app.js (userLocation, render, esc, GEO_OK, view, locateMe).
  */
-// خوادم Overpass العامة المدرجة في ويكي OpenStreetMap (الأساسي ثم البدائل)
-const OVERPASS_ENDPOINTS = [
-  'https://overpass-api.de/api/interpreter',
-  'https://maps.mail.ru/osm/tools/overpass/api/interpreter',
-  'https://overpass.private.coffee/api/interpreter',
-];
 const MOSQUE_RADII = [1500, 4000, 10000];   // متر
 const MOSQUE_MAX = 30;
-// لا مهلة لكل خادم: التالي يُسأل بعد HEDGE_MS على أي حال، فلا نقطع خادماً بطيئاً يعمل (بعضها يرد بعد ١٥ ثانية وقت الزحام).
-// للخوادم كلها معاً OVERPASS_BUDGET_MS، ثم ننتقل إلى البديل (Nominatim) — فلا يطول الانتظار مهما تعطلت.
-const HEDGE_MS = 4000, OVERPASS_BUDGET_MS = 20000;
+const MOSQUE_TABLE_MS = 3000;               // جدولنا سريع أو نتركه: لا يؤخّر البحث المباشر
 const MOSQUE_KEY = 'rafiq.mosques', MOSQUE_TTL = 30 * 86400000, MOSQUE_KEEP = 5;
 function mosqueDisk() { try { return JSON.parse(localStorage.getItem(MOSQUE_KEY)) || {}; } catch (e) { return {}; } }
 function mosqueDiskGet(key) { const h = mosqueDisk()[key]; return h && Date.now() - h.at < MOSQUE_TTL ? h : null; }
@@ -33,11 +25,6 @@ const mosqueState = { status: 'idle', list: [], radius: 0, key: '', selected: nu
 const mosqueMem = {};   // في الذاكرة فقط: مفتاح الموقع ← { list, radius }
 
 const mosqueKey = loc => `${loc.lat.toFixed(4)},${loc.lng.toFixed(4)}`;
-function distM(lat1, lng1, lat2, lng2) {
-  const r = d => d * Math.PI / 180, R = 6371000;
-  const a = Math.sin(r(lat2 - lat1) / 2) ** 2 + Math.cos(r(lat1)) * Math.cos(r(lat2)) * Math.sin(r(lng2 - lng1) / 2) ** 2;
-  return 2 * R * Math.asin(Math.sqrt(a));
-}
 const fmtDist = m => (m < 1000 ? `${Math.round(m / 10) * 10} م` : `${(m / 1000).toFixed(m < 10000 ? 1 : 0)} كم`);
 function walkText(m) {
   const min = Math.max(1, Math.round(m / 80));   // ~4.8 كم/ساعة
@@ -47,80 +34,6 @@ function walkText(m) {
 const gmapsDir = (m, mode) => `https://www.google.com/maps/dir/?api=1&destination=${m.lat},${m.lng}&travelmode=${mode}`;
 
 /* ---------- الاستعلام ---------- */
-function mosqueQuery(lat, lng, r) {
-  const a = `(around:${r},${lat},${lng})`;
-  return `[out:json][timeout:25];(nwr["amenity"="place_of_worship"]["religion"="muslim"]${a};nwr["building"="mosque"]${a};);out center tags 120;`;
-}
-// جولتان على الخوادم: الخادم المشغول يرد سريعاً بـ502/504 فنجرّب التالي فوراً، والبطيء نسأل التالي معه بعد HEDGE_MS.
-// خادم يرفض لكثرة الطلبات (429) أو لم يرد حتى نفدت المهلة لا نعيد إليه في هذا الطلب، وخادم يحظرنا (403 أو خطأ في JSON) نتركه طوال فتح التطبيق (احتراماً لسياسة الاستخدام).
-// بعض الخوادم ترد 200 ومعها خطأ (حظر في JSON، أو صفحة HTML لقاعدة بيانات معطلة):
-// لا نعدّ الرد ناجحاً إلا إن كان JSON فيه قائمة elements وبلا خطأ.
-const overpassSkip = new Set();   // في الذاكرة فقط: خوادم حظرتنا أثناء فتح التطبيق
-let overpassFirst = 0;            // آخر خادم نجح نبدأ به في الطلب التالي
-async function askOverpass(ep, q, signal, refused) {
-  const res = await fetch(ep, {
-    method: 'POST', signal,
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8' },
-    body: 'data=' + encodeURIComponent(q),
-  });
-  if (res.status === 429) { refused.add(ep); throw new Error('http 429'); }
-  if (res.status === 403) { overpassSkip.add(ep); throw new Error('http 403'); }
-  if (!res.ok) throw new Error('http ' + res.status);
-  let data;
-  try { data = await res.json(); } catch (e) { throw new Error('not json'); }
-  if (data && data.error) { overpassSkip.add(ep); throw new Error('refused: ' + data.error); }
-  if (!data || !Array.isArray(data.elements)) throw new Error('no elements');
-  if (/runtime error/i.test(data.remark || '') && !data.elements.length) throw new Error('remark: ' + data.remark);
-  return data;
-}
-// يسأل الخوادم بالترتيب: التالي عند فشل السابق أو بعد HEDGE_MS من انتظاره؛ أول رد صحيح يفوز ويُلغى الباقي
-function hedgedOverpass(eps, q, refused, deadline) {
-  return new Promise((resolve, reject) => {
-    const ctls = [];
-    let next = 0, left = eps.length, done = false, hedge = 0, lastErr = null;
-    const finish = () => { done = true; clearTimeout(hedge); ctls.forEach(c => c.abort()); };
-    const launch = () => {
-      if (done || next >= eps.length) return;
-      const ep = eps[next++], ctl = new AbortController();
-      ctls.push(ctl);
-      const timer = setTimeout(() => { refused.add(ep); ctl.abort(); }, Math.max(500, deadline - Date.now()));
-      clearTimeout(hedge); hedge = setTimeout(launch, HEDGE_MS);
-      askOverpass(ep, q, ctl.signal, refused).then(data => {
-        if (done) return;
-        overpassFirst = OVERPASS_ENDPOINTS.indexOf(ep);
-        finish(); resolve(data);
-      }).catch(e => {
-        if (done) return;
-        lastErr = e;
-        if (--left === 0) { finish(); reject(lastErr); } else launch();
-      }).finally(() => clearTimeout(timer));
-    };
-    launch();
-  });
-}
-async function fetchOverpass(q) {
-  let lastErr = null;
-  const n = OVERPASS_ENDPOINTS.length, refused = new Set(), deadline = Date.now() + OVERPASS_BUDGET_MS;
-  if (OVERPASS_ENDPOINTS.every(ep => overpassSkip.has(ep))) overpassSkip.clear();   // لا نترك زر «حاول مرة أخرى» بلا أثر
-  for (let pass = 0; pass < 2; pass++) {
-    if (pass && Date.now() + 8000 > deadline) break;   // لا وقت لجولة ثانية
-    if (pass) await new Promise(r => setTimeout(r, 2500));
-    const eps = Array.from({ length: n }, (_, k) => OVERPASS_ENDPOINTS[(overpassFirst + k) % n])
-      .filter(ep => !overpassSkip.has(ep) && !refused.has(ep));
-    if (!eps.length) continue;
-    try { return await hedgedOverpass(eps, q, refused, deadline); } catch (e) { lastErr = e; }
-  }
-  throw lastErr || new Error('overpass');
-}
-// الاسم: نجرب كل حقول الاسم في OpenStreetMap، ونتجاهل «الأسماء» التي هي أرقام فقط (أخطاء إدخال)
-const NAME_KEYS = ['name:ar', 'name', 'official_name:ar', 'official_name', 'alt_name:ar', 'alt_name', 'old_name:ar', 'old_name', 'name:en'];
-function mosqueName(t) {
-  for (const k of NAME_KEYS) {
-    const v = (t[k] || '').trim();
-    if (v.length >= 2 && !/^[\d\s\-.#/٠-٩]+$/.test(v)) return v;
-  }
-  return '';
-}
 const DIRS8 = ['شمالاً', 'شمال شرقي', 'شرقاً', 'جنوب شرقي', 'جنوباً', 'جنوب غربي', 'غرباً', 'شمال غربي'];
 function dirWord(lat1, lng1, lat2, lng2) {
   const r = d => d * Math.PI / 180;
@@ -129,6 +42,8 @@ function dirWord(lat1, lng1, lat2, lng2) {
   const b = (Math.atan2(y, x) * 180 / Math.PI + 360) % 360;
   return DIRS8[Math.round(b / 45) % 8];
 }
+// مصادر الأسماء التي ليست في OpenStreetMap (public.mosque_names)
+const NAME_SRC = { wikidata: 'Wikidata', overture: 'Overture Maps' };
 // العنوان المعروض: الاسم، أو الشارع، أو وصف عام
 const mosqueTitle = m => m.name || (m.street ? `مسجد · ${m.street}` : m.near ? `مسجد · ${m.near}` : 'مسجد بلا اسم مسجّل');
 const mosqueMeta = m => [fmtDist(m.d), walkText(m.d), m.dir].filter(Boolean).join(' · ');
@@ -153,25 +68,45 @@ async function lookupNear(m) {
   }
 }
 
-function parseMosques(data, lat, lng) {
-  const seen = new Set(), out = [];
-  for (const e of (data && data.elements) || []) {
-    const id = `${e.type}/${e.id}`;
-    const la = typeof e.lat === 'number' ? e.lat : e.center && e.center.lat;
-    const ln = typeof e.lon === 'number' ? e.lon : e.center && e.center.lon;
-    if (seen.has(id) || typeof la !== 'number' || typeof ln !== 'number') continue;
-    seen.add(id);
-    const t = e.tags || {};
-    const street = (t['addr:street'] || '').trim();
-    out.push({ id, lat: la, lng: ln, name: mosqueName(t), street, dir: dirWord(lat, lng, la, ln), d: distM(lat, lng, la, ln) });
+// صفوف { id, lat, lng, name, street } ← الأقرب فالأقرب، بالمسافة والاتجاه من الموقع
+function rankMosques(rows, lat, lng, r) {
+  return rows.map(m => ({ ...m, dir: dirWord(lat, lng, m.lat, m.lng), d: Mosques.distM(lat, lng, m.lat, m.lng) }))
+    .filter(m => !r || m.d <= r).sort((a, b) => a.d - b.d).slice(0, MOSQUE_MAX);
+}
+const parseMosques = (data, lat, lng) => rankMosques(Mosques.parse(data), lat, lng);
+
+// بالمفتاح العام وحده بلا جلسة المستخدم: لا يرتبط البحث بحساب
+function mosqueServer(path, body, ms) {
+  const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), ms);
+  return fetch(SUPABASE_URL + path, {
+    method: 'POST', signal: ctl.signal,
+    headers: { apikey: SUPABASE_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+  }).then(r => { if (!r.ok) throw new Error('http ' + r.status); return r.json(); }).finally(() => clearTimeout(timer));
+}
+// من جدولنا، أو null إن كان مربع قريب لم يُملأ بعد (أو الجدول غير متاح)
+async function mosquesFromTable(lat, lng) {
+  if (window.RAFIQ_DEMO) return null;
+  let list = [], radius = 0;
+  for (const r of MOSQUE_RADII) {
+    const cells = Mosques.cellsNear(lat, lng, r);
+    const got = await mosqueServer('/rest/v1/rpc/mosques_in_cells', { p_cells: cells }, MOSQUE_TABLE_MS);
+    const have = new Map(got.cells.map(c => [c.cell, c.stale]));
+    const fill = cells.filter(c => have.get(c) !== false);   // ناقص أو قديم
+    if (fill.length) mosqueServer('/functions/v1/mosque-cells', { cells: fill }, 10000).catch(() => { /* في الخلفية */ });
+    if (cells.some(c => !have.has(c))) return null;
+    list = rankMosques(got.mosques.map(([id, la, ln, name, street, src]) => ({ id, lat: la, lng: ln, name, street, ...(src ? { src } : {}) })), lat, lng, r);
+    radius = r;
+    if (list.length >= 5) break;
   }
-  return out.sort((a, b) => a.d - b.d).slice(0, MOSQUE_MAX);
+  return { list, radius };
 }
 async function findMosques(lat, lng) {
+  const saved = await mosquesFromTable(lat, lng).catch(() => null);
+  if (saved) return saved;
   let list = [], radius = 0;
   for (const r of MOSQUE_RADII) {
     let found;
-    try { found = parseMosques(await fetchOverpass(mosqueQuery(lat, lng, r)), lat, lng); }
+    try { found = parseMosques(await Overpass.run(Mosques.nearQuery(lat, lng, r)), lat, lng); }
     catch (e) {
       if (list.length) break;                      // فشل التوسيع: نعرض ما وجدناه في النطاق الأصغر
       return findMosquesNominatim(lat, lng, e);    // كل خوادم Overpass معطلة: البديل الأخير
@@ -323,7 +258,7 @@ function selectedMosqueHTML() {
   return `<div id="mSel" class="m-sel">
     <div class="m-sel-head"><span class="m-num">${i + 1}</span>
       <span class="m-sel-text"><b>${esc(mosqueTitle(m))}</b><small>${mosqueMeta(m)}</small>
-        ${!m.name ? `<small class="m-noname">${nearPending.has(m.id) ? 'جارٍ البحث عن أقرب شارع…' : 'لا يوجد اسم لهذا المسجد على OpenStreetMap.'}</small>` : ''}</span></div>
+        ${!m.name ? `<small class="m-noname">${nearPending.has(m.id) ? 'جارٍ البحث عن أقرب شارع…' : 'لا يوجد اسم لهذا المسجد على OpenStreetMap.'}</small>` : m.src ? `<small class="m-noname">الاسم من ${NAME_SRC[m.src] || 'مصدر آخر'}، وقد لا يكون دقيقاً.</small>` : ''}</span></div>
     <div class="m-dirs">
       <a class="primary m-go" href="${gmapsDir(m, 'walking')}" target="_blank" rel="noopener">الاتجاهات مشياً</a>
       <a class="btn-ghost m-go alt" href="${gmapsDir(m, 'driving')}" target="_blank" rel="noopener">بالسيارة</a>
@@ -367,7 +302,7 @@ function renderMosque() {
   ${st === 'ready' && mosqueState.partial ? `<div class="m-msg m-partial"><p>خدمة المساجد الرئيسية مشغولة الآن، فهذه نتائج من بحث بديل وقد تنقصها مساجد قريبة.</p>
       <button class="btn-ghost m-retry" data-mosque-retry>حاول مرة أخرى</button></div>` : ''}
   ${listHTML}
-  <p class="q-map-src">بيانات المساجد والخريطة من OpenStreetMap (رخصة ODbL)، وقد لا تكون كل المساجد مسجّلة أو لها اسم — ويمكن لأي أحد إضافة اسم المسجد على <a href="https://www.openstreetmap.org" target="_blank" rel="noopener">openstreetmap.org</a> لينتفع غيره. للبحث تُرسَل إحداثيات موقعك إلى خدمة Overpass التابعة لـOpenStreetMap (وإن تعطلت فإلى خدمة Nominatim التابعة لها أيضاً)، وعند اختيار مسجد بلا اسم نسأل Nominatim عن أقرب شارع إليه، ولا يُحفظ شيء على جهازك.</p>`;
+  <p class="q-map-src">بيانات المساجد والخريطة من OpenStreetMap (رخصة ODbL)، وبعض الأسماء من Wikidata و© Overture Maps Foundation. وقد لا تكون كل المساجد مسجّلة أو لها اسم — ويمكن لأي أحد إضافة اسم المسجد على <a href="https://www.openstreetmap.org" target="_blank" rel="noopener">openstreetmap.org</a> لينتفع غيره. للبحث تُرسَل إحداثيات موقعك إلى خدمة Overpass التابعة لـOpenStreetMap (وإن تعطلت فإلى خدمة Nominatim التابعة لها أيضاً)، وعند اختيار مسجد بلا اسم نسأل Nominatim عن أقرب شارع إليه، ولا يُحفظ شيء على جهازك.</p>`;
 }
 
 onToolClick('mosque', e => {

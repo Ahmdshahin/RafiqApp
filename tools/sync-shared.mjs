@@ -1,4 +1,4 @@
-// يولّد نسخة الخادم من الملفات المشتركة بين التطبيق ودالة الإشعارات:
+// يولّد نسخة الخادم من الملفات المشتركة بين التطبيق ودوال الخادم، مثل:
 //   web/core/reminders.js  →  supabase/functions/push-reminders/reminders.js (+ export default)
 // شغّله بعد أي تعديل في الملف المصدر:  node tools/sync-shared.mjs
 // وtests/unit/push.test.js يفشل إن نسي أحد التوليد.
@@ -9,6 +9,9 @@ import { dirname, join } from 'node:path';
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 export const SHARED = [
   { src: 'web/core/reminders.js', out: 'supabase/functions/push-reminders/reminders.js', name: 'Reminders' },
+  { src: 'web/core/khatma.js', out: 'supabase/functions/push-reminders/khatma.js', name: 'Khatma' },
+  { src: 'web/core/mosques.js', out: 'supabase/functions/mosque-cells/mosques.js', name: 'Mosques' },
+  { src: 'web/infra/overpass.js', out: 'supabase/functions/mosque-cells/overpass.js', name: 'Overpass' },
 ];
 const HEAD = src => `// مولَّد من ${src} بـ tools/sync-shared.mjs — لا تعدّله هنا؛ عدّل المصدر ثم شغّل الأداة.\n`;
 export const generate = ({ src, name }) =>

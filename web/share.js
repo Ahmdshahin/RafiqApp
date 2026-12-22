@@ -22,7 +22,7 @@ const SH_MAX_AYAT = 5;
 const SH_KEY = 'rafiq.shareStyle';
 const SH_MUSHAF = '"KFGQPC Hafs"', SH_DHIKR = '"Noto Naskh Arabic", "Amiri", serif', SH_UI = '"Alexandria", "IBM Plex Sans Arabic", sans-serif';
 
-// { kind: 'ayah', s, a, a2 } | { kind: 'page', p } | { kind: 'dhikr', text, title, src, ref }
+// { kind: 'ayah', s, a, a2 } | { kind: 'page', p } | { kind: 'dhikr', text, title, src, ref, head? }
 // src: سطر المصدر القصير على الصورة، ref: المصدر كاملاً مع النص
 let shState = null;
 
@@ -209,7 +209,7 @@ function shFileName() {
 }
 function shPanelHTML() {
   const st = shStyle(), k = shState.kind;
-  const title = k === 'ayah' ? 'مشاركة الآية' : k === 'page' ? `مشاركة الصفحة ${AR_NUM(shState.p)}` : 'مشاركة الذكر';
+  const title = shState.head ? shState.head : k === 'ayah' ? 'مشاركة الآية' : k === 'page' ? `مشاركة الصفحة ${AR_NUM(shState.p)}` : 'مشاركة الذكر';
   const n = k === 'ayah' ? shState.a2 - shState.a + 1 : 0, max = k === 'ayah' ? qSurah(shState.s).count : 0;
   return `<div class="cal-backdrop" data-sh-close></div>
   <div class="cal-sheet sh-sheet" role="dialog" aria-label="${title}">

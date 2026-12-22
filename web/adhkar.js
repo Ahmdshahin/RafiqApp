@@ -477,7 +477,7 @@ Object.assign(TOOLS_BY_ID.adhkar, {
   render: renderAdhkar,
   // ترك الأداة يعيدها لقائمة الفئات في المرة القادمة
   onRender: open => {
-    if (!open) { if (dkPlay.on) dkStop(); adhkarState.loadError = false; adhkarState.cat = null; adhkarState.page = 0; return; }
+    if (!open) { if (typeof dkPlay !== 'undefined' && dkPlay.on) dkStop(); adhkarState.loadError = false; adhkarState.cat = null; adhkarState.page = 0; return; }
     const el = dkpEl();
     if (el && !el.dataset.bound) {
       el.dataset.bound = '1';

@@ -53,7 +53,6 @@ const Auth = (() => {
       // الاسم الأول واسم العائلة منفصلان؛ وللحسابات القديمة نستخرجهما من الاسم الكامل
       firstName: meta.first_name || String(meta.full_name || meta.name || '').trim().split(/\s+/)[0] || '',
       lastName: meta.last_name || String(meta.full_name || meta.name || '').trim().split(/\s+/).slice(1).join(' '),
-      nickname: meta.nickname || '',
       phoneNumber: meta.phone_number || '',   // رقم للتواصل في الملف الشخصي (غير رقم الدخول)
       gender: meta.gender || null,
     };
@@ -172,7 +171,6 @@ const Auth = (() => {
       if (profile.firstName !== undefined || profile.lastName !== undefined) {
         data.full_name = [profile.firstName, profile.lastName].filter(Boolean).join(' ');
       } else if (profile.name !== undefined) data.full_name = profile.name;
-      if (profile.nickname !== undefined) data.nickname = profile.nickname;
       if (profile.phoneNumber !== undefined) data.phone_number = profile.phoneNumber;
       if (profile.gender !== undefined) data.gender = profile.gender;
       const { error } = await sb.auth.updateUser({ data });

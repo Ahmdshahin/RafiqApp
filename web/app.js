@@ -143,6 +143,8 @@ function render() {
   const main = $('#main');
   const onboarding = !S.session || !S.settings.gender || !S.settings.locationSet;
   document.body.classList.toggle('onboarding', onboarding);
+  const invite = !S.session && authState.step !== 'recover' && typeof kgLandingHTML === 'function' ? kgLandingHTML() : '';
+  if (invite) { document.body.classList.add('onboarding'); main.innerHTML = invite; return; }
   if (!S.session && !introState.seen && authState.step !== 'recover') { document.body.classList.add('onboarding'); main.innerHTML = renderIntro(); return; }
   if (!S.session || authState.step === 'recover' || (authState.reauth && authLost)) { document.body.classList.add('onboarding'); main.innerHTML = renderAuth(); afterAuthRender(); return; }
   if (!S.settings.gender) { main.innerHTML = renderWelcome(); return; }
@@ -153,6 +155,7 @@ function render() {
   if (view === 'settings') foldPanels(main);
   if (typeof syncToolsDot === 'function') syncToolsDot();
   if (typeof maybeWhatsNew === 'function') maybeWhatsNew();
+  if (typeof kgAfterRender === 'function') kgAfterRender();
 }
 
 // يلفّ رموز التعظيم (ﷺ ﷻ...) في النصوص فقط — لا داخل الوسوم أو الخصائص — ليظهر بخط يدعمها

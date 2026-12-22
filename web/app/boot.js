@@ -18,7 +18,7 @@ Auth.init((event, user) => {
   }
   if (event === 'SIGNED_IN' && user && (!S.session || S.session.user.id !== user.id)) { signedIn(user); return; }
   if (event === 'USER_UPDATED' && user && S.session && S.session.user.id === user.id) {
-    S.session.user = { ...S.session.user, email: user.email, phone: user.phone, name: user.name || S.session.user.name, firstName: user.firstName, lastName: user.lastName, nickname: user.nickname, phoneNumber: user.phoneNumber };
+    S.session.user = { ...S.session.user, email: user.email, phone: user.phone, name: user.name || S.session.user.name, firstName: user.firstName, lastName: user.lastName, phoneNumber: user.phoneNumber };
     save(); render(); return;
   }
   // عادت الجلسة (تجديد الرمز أو دخول جديد بنفس الحساب): نستأنف المزامنة

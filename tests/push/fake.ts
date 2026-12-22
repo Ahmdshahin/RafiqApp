@@ -16,5 +16,5 @@ class Q {
   insert(row: any) { if (this.t === 'push_sent' && DB.push_sent.some(r => r.sub_id === row.sub_id && r.key === row.key)) return Promise.resolve({ error: { code: '23505' } }); DB[this.t].push(row); return Promise.resolve({ error: null }); }
   delete() { return this; }
 }
-export const fakeSupa = { from: (t: string) => new Q(t), rpc: () => Promise.resolve({}) };
+export const fakeSupa = { from: (t: string) => new Q(t), rpc: (fn: string) => Promise.resolve(DB[fn] ? { data: DB[fn] } : {}) };   // DB.khatma_notices_due: إشعارات الختمة
 export const fakePush = { sendNotification: (_s: any, payload: string) => { SENT.push(JSON.parse(payload)); return Promise.resolve(); } };

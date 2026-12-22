@@ -62,7 +62,7 @@ function renderProfile() {
   <div class="pf-card">
     <div class="pf-avatar" aria-hidden="true">${initial}</div>
     <h1 class="pf-name">${esc(name || 'مستخدم رفيق')}</h1>
-    ${u.nickname ? `<p class="pf-nick">@${esc(u.nickname)}</p>` : ''}
+    ${kgNickHTML()}
     ${u.email || u.phone ? `<p class="pf-contact" dir="ltr">${esc(u.email || u.phone)}</p>` : ''}
     <div class="pf-chips">
       <span>معك في رفيق منذ ${esc(fmt(FMT_SHORT, S.startDate))}</span>
@@ -78,10 +78,9 @@ function renderProfile() {
         <input id="profFirst" type="text" autocomplete="given-name" maxlength="24" value="${esc(nameParts(u).first || '')}" ${dis}></label>
       <label class="pf-row"><span>اسم العائلة</span>
         <input id="profLast" type="text" autocomplete="family-name" maxlength="24" value="${esc(nameParts(u).last || '')}" ${dis}></label>
-      <label class="pf-row"><span>الاسم المستعار</span>
-        <input id="profNick" type="text" autocomplete="nickname" maxlength="24" placeholder="اختياري" value="${esc(u.nickname || '')}" ${dis}></label>
+      ${kgUserRowHTML(dis)}
     </div>
-    <p class="pf-hint">الاسم المستعار يظهر بدل اسمك الحقيقي عند المنافسة، مثل «ساعي الخير».</p>
+    ${kgUserHintHTML()}
 
     <h2 class="dk-sec">التواصل</h2>
     <div class="pf-group">
@@ -138,7 +137,7 @@ function renderProfile() {
 
 // يعيد الرسم مع الإبقاء على ما كتبه المستخدم في نموذج البيانات (عند خطأ أو أثناء الحفظ)
 function renderKeepingProfile(keep = true) {
-  const ids = ['profFirst', 'profLast', 'profNick', 'profPhone', 'profCc'];
+  const ids = ['profFirst', 'profLast', 'profUser', 'profPhone', 'profCc'];
   const vals = keep ? ids.map(id => { const el = document.getElementById(id); return el ? el.value : null; }) : [];
   render();
   if (keep) ids.forEach((id, i) => { const el = document.getElementById(id); if (el && vals[i] != null) el.value = vals[i]; });
@@ -149,7 +148,7 @@ async function runProfile(kind, fn) {
   renderKeepingProfile();
   let ok = true;
   try { await fn(); }
-  catch (err) { ok = false; profileState.error = AUTH_ERRORS[err && err.message] || AUTH_ERRORS.unknown; }
+  catch (err) { ok = false; profileState.error = (err && err.text) || AUTH_ERRORS[err && err.message] || AUTH_ERRORS.unknown; }
   profileState.busy = '';
   renderKeepingProfile(!ok);
   window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -165,20 +164,19 @@ document.addEventListener('submit', e => {
 
   if (form.dataset.form === 'profile-info') {
     const nm = readName('prof');
-    const nickname = ($('#profNick').value || '').trim().replace(/^@/, '').slice(0, 24);
     const num = ($('#profPhone').value || '').replace(/[^\d]/g, '').replace(/^0+/, '');
     const phoneNumber = num ? $('#profCc').value + num : '';
     const gender = profileState.gender || S.settings.gender;
     if (nm.error) return profileFail(nm.error);
-    if (nickname && nickname.length < 2) return profileFail('الاسم المستعار حرفان على الأقل، أو اتركه فارغاً.');
     if (num && (num.length < 7 || num.length > 13)) return profileFail('اكتب رقم تليفون صحيحاً بدون رمز الدولة، أو اتركه فارغاً.');
     if (!gender) return profileFail('اختر نوع الحساب.');
     return runProfile('info', async () => {
-      await Auth.saveProfile({ firstName: nm.first, lastName: nm.last, nickname, phoneNumber, gender });
-      Object.assign(S.session.user, { firstName: nm.first, lastName: nm.last, name: nm.first + ' ' + nm.last, nickname, phoneNumber });
+      await Auth.saveProfile({ firstName: nm.first, lastName: nm.last, phoneNumber, gender });
+      Object.assign(S.session.user, { firstName: nm.first, lastName: nm.last, name: nm.first + ' ' + nm.last, phoneNumber });
       S.settings.gender = gender;
       profileState.gender = null;
       save();
+      await kgSaveUsername();   // آخراً: فشل ما قبله لا يستهلك تغييراً كل ٦٠ يوماً
       profileState.notice = 'تم حفظ التغييرات';
     });
   }

@@ -59,12 +59,9 @@ function qIndex() {
 const qSurah = s => qData.surahs[s - 1];
 const qPageOf = (s, a) => qData.page[s - 1][a - 1];
 const qJuzOf = (s, a) => qData.juz[s - 1][a - 1];
+const qPrevAyah = ([s, a]) => (a > 1 ? [s, a - 1] : [s - 1, qSurah(s - 1).count]);
 // آخر آية في صفحة p
-function qPageLast(p) {
-  if (p >= 604) return [114, 6];
-  const [s, a] = qIdx.pageFirst[p + 1];
-  return a > 1 ? [s, a - 1] : [s - 1, qSurah(s - 1).count];
-}
+const qPageLast = p => (p >= 604 ? [114, 6] : qPrevAyah(qIdx.pageFirst[p + 1]));
 
 /* ---------- التخزين على الجهاز ---------- */
 const qKey = () => 'rafiq.quran.' + (S.session ? S.session.user.id : 'anon');
@@ -217,7 +214,7 @@ function qResultRow(s, a) {
 }
 
 /* ---------- الفهرس ---------- */
-const qState = { screen: 'index', tab: 'surahs', s: 1, mode: 'read', sel: null, q: '', jump: null, wird: null, sheet: null, mp: null };
+const qState = { screen: 'index', tab: 'surahs', s: 1, mode: 'read', sel: null, q: '', jump: null, wird: null, sheet: null, mp: null, part: null };   // part: جزء الختمة الجماعية المقروء الآن (khatma-group.js)
 // الآية في الصفحة تُعرف بسورتها ورقمها (صفحة المصحف قد تضم أكثر من سورة)
 // زخرفة رأس السورة: خط رفيع على كل جانب ينتهي بنجمة ثمانية من الخارج ونقطة من الداخل (رسم خاص برفيق)
 const QM_ORN = (() => {
@@ -309,6 +306,7 @@ function renderQuranIndex() {
     ${rows ? `<div class="dk-list q-pos">${rows}</div>` : ''}
     ${qMarksHTML()}
     ${qWirdHTML()}
+    ${kgHomeHTML()}
     <div class="seg q-tabs" role="group" aria-label="الفهرس">
       <button data-q-tab="surahs" aria-pressed="${qState.tab === 'surahs'}">السور</button>
       <button data-q-tab="juz" aria-pressed="${qState.tab === 'juz'}">الأجزاء</button>
@@ -545,6 +543,7 @@ function renderQuranRead() {
       <span class="qh-juz">الجزء <span id="qhJuz">${AR_NUM(qJuzOf(s, 1))}</span></span>
     </span>
   </div>
+  ${kgRibbonHTML()}
   ${qState.hifz ? qHifzBarHTML() : ''}
   ${qState.mode === 'read' && readMode() === 'pages' ? qPagesHTML() : `<div class="q-body" style="--q-fs:${fs + 5}px">
     ${s !== 1 && s !== 9 ? `<p class="q-basmala">${esc(qData.basmala)}</p>` : ''}
@@ -574,7 +573,7 @@ function renderQuran() {
       <h1 class="large-title">القرآن الكريم</h1>
       <p class="subtitle">${qError ? 'تعذّر تحميل المصحف الآن. تحقق من الاتصال وحاول مرة أخرى.' : 'جارٍ تحميل المصحف…'}</p>`;
   }
-  return qState.screen === 'read' ? renderQuranRead() : renderQuranIndex();
+  return qState.screen === 'read' ? renderQuranRead() : qState.screen === 'khatma' ? renderKhatma() : renderQuranIndex();
 }
 
 /* ---------- تنزيل التلاوة للاستماع بلا إنترنت ---------- */
@@ -742,9 +741,10 @@ function qGo(s, a, opts) {
   qState.jump = a > 1 || (opts && opts.flash) ? a : null;
   qState.page = 0;
   if (!(opts && opts.wird)) qState.wird = null;
+  if (qState.part && !kgInPart(qState.part, s, a || 1)) qState.part = null;   // خرج من جزء الختمة الجماعية
   qUpdate(o => { o.last = { s, a }; });
+  window.scrollTo(0, 0);   // قبل العرض: ثم يمرّر onRender إلى الآية المطلوبة إن وُجدت
   render();
-  if (!qState.jump) window.scrollTo(0, 0);
 }
 function qRedrawPlayer() { const el = document.getElementById('qPlayer'); if (el) el.outerHTML = qPlayerHTML(); }
 function qRedrawSheet() { const el = document.getElementById('qSheet'); if (el) el.outerHTML = qSheetHTML(); }
@@ -799,7 +799,7 @@ document.addEventListener('click', e => {
   }
   const go = t.closest('[data-q-goto]');
   if (go && !t.closest('select')) { const [s, a] = go.dataset.qGoto.split(':').map(Number); qGo(s, a, { flash: a > 1 }); return; }
-  if (t.closest('[data-q-back]')) { qState.screen = 'index'; qState.sel = null; qState.wird = null; render(); window.scrollTo(0, 0); return; }
+  if (t.closest('[data-q-back]')) { qState.screen = qState.part ? 'khatma' : 'index'; qState.sel = null; qState.wird = null; qState.part = null; render(); window.scrollTo(0, 0); return; }
   const tab = t.closest('[data-q-tab]');
   if (tab) { qState.tab = tab.dataset.qTab; document.querySelectorAll('[data-q-tab]').forEach(b => b.setAttribute('aria-pressed', String(b === tab))); document.getElementById('qList').innerHTML = qListHTML(); return; }
   const md = t.closest('[data-q-mode]');
@@ -952,7 +952,7 @@ Object.assign(TOOLS_BY_ID.quran, {
   onRender: open => {
     if (!open) {
       if (qPlay.on) qStop();
-      qError = false; qState.screen = 'index'; qState.q = ''; qState.sel = null; qState.wird = null; qState.hifz = false;
+      qError = false; qState.screen = 'index'; qState.q = ''; qState.sel = null; qState.wird = null; qState.part = null; qState.hifz = false;
       document.body.classList.remove('q-hifz-on');
       return;
     }
