@@ -84,7 +84,7 @@ function renderToday() {
       <button class="circle-btn" data-act="day" data-delta="1" aria-label="اليوم التالي" ${k >= t ? 'disabled' : ''}>‹</button>
     </div>
     <h1 class="large-title greet-title">السلام عليكم${who ? `، <span class="who">${esc(who)}</span>` : ''}</h1>
-    <p class="subtitle">${esc(fmt(FMT_HIJRI, k))}</p>
+    <p class="subtitle">${esc(hijriText(k))}</p>
     ${excuseBarHTML(k, ex)}
 
     <div class="hero">
@@ -114,7 +114,7 @@ function renderToday() {
       const tools = typeof topTools === 'function' ? topTools(6).map(id => `<button class="qk" data-act="quick-tool" data-val="${id}">${toolIcon(id)}<span>${TOOLS_BY_ID[id].name.replace('القرآن الكريم', 'القرآن').replace('مواقيت الصلاة', 'المواقيت')}</span></button>`).join('') : '';
       // الوضع المفعّل أول الشريط ليُرى دون سحب، وغير المفعّل آخره
       const on = (ex.on ? excuse : '') + (day.travel ? travel : ''), off = (ex.on ? '' : excuse) + (day.travel ? '' : travel);
-      return on + (ram ? '<span class="qk static">رمضان</span>' : '') + tools + off;
+      return on + (ram ? '<button class="qk" data-rm-open>رمضان</button>' : '') + tools + off;
     })()}
     </div>
     ${modeNote ? `<p class="mode-note">${modeNote}</p>` : ''}

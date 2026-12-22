@@ -7,7 +7,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 const ctxVm = vm.createContext({});
-for (const f of ['dates.js', 'scoring.js', 'seasons.js']) {
+for (const f of ['dates.js', 'scoring.js', 'hilal.js', 'seasons.js']) {
   vm.runInContext(fs.readFileSync(path.join(__dirname, '../../web/core', f), 'utf8'), ctxVm, { filename: f });
 }
 const { addDays } = vm.runInContext('({ addDays })', ctxVm);
@@ -158,4 +158,50 @@ test('بنود العشر الأواخر تظهر من اليوم العشرين
   assert.equal(Scoring.visibleOn(c, item, keyOfH(9, 19)), false);
   assert.equal(Scoring.visibleOn(c, item, keyOfH(9, 20)), true);
   assert.equal(Scoring.counts(c, item, keyOfH(9, 25), { v: {} }), false); // خارج النسبة
+});
+
+/* ---------- شاشة رمضان ---------- */
+const Hilal = vm.runInContext('Hilal', ctxVm);
+test('ضبط أول رمضان وآخره: ٢٩ أو ٣٠ يوماً في كل احتمال، بلا فجوة', () => {
+  for (const s of [-1, 0, 1]) for (const n of [null, 29, 30]) {
+    const map = { 1448: { s, n } }, h = k => Hilal.adjust(hijri, k, map), days = Object.keys(H).filter(k => h(k).m === 9);
+    assert.ok(days.length === (n || 30 - Math.max(0, s)), `s=${s} n=${n}: ${days.length}`);
+    assert.equal(days[0], addDays(keyOfH(9, 1), s));
+    assert.deepEqual(days.map(k => h(k).d), days.map((_, i) => i + 1));
+    assert.equal(h(addDays(days[0], -1)).m, 8);
+    assert.deepEqual(plain(h(addDays(days.at(-1), 1))), { y: 1448, m: 10, d: 1 });
+    for (const k of Object.keys(H)) if (![8, 9, 10].includes(H[k].m)) assert.equal(h(k), H[k]);
+  }
+});
+test('بلا ضبط أو بضبط تالف: التقويم كما هو', () => {
+  for (const map of [undefined, null, {}, { 1448: { s: 0, n: null } }, { 1448: { s: 9, n: 12 } }, { 1448: 5 }, { 1447: { s: 1 } }])
+    for (const k of Object.keys(H)) assert.equal(Hilal.adjust(hijri, k, map), H[k]);
+  assert.deepEqual(plain(Hilal.set({ 1447: { s: 1, n: null } }, 1448, { s: -1 })), { 1447: { s: 1, n: null }, 1448: { s: -1, n: null } });
+  assert.deepEqual(plain(Hilal.set({ 1448: { s: -1, n: null } }, 1448, { s: 0 })), {});
+});
+test('ختمتان وثلاث', () => {
+  const k = keyOfH(9, 1);
+  assert.deepEqual([1, 2, 3, 9].map(n => Seasons.khatma(makeCtx({ settings: { ramKhatma: n } }), k).perDay), [21, 41, 61, 21]);
+});
+test('الشهر والحصاد: صيام وعذر وسفر وتراويح والعشر', () => {
+  const days = { [keyOfH(9, 1)]: { v: { fast_ramadan: 1, taraweeh: 8, quran: 20 } }, [keyOfH(9, 2)]: { v: {}, travel: true }, [keyOfH(9, 3)]: { v: { fast_ramadan: 1 }, travel: true },
+    [keyOfH(9, 20)]: { v: { qiyam: 1 } }, [keyOfH(9, 29)]: { v: { taraweeh: 2 } }, [keyOfH(9, 30)]: { v: { taraweeh: 2 } } };
+  const c = makeCtx({ days, startDate: START }), m = Seasons.month(c, keyOfH(9, 5), keyOfH(9, 4));
+  assert.deepEqual(plain(m.days.slice(0, 5).map(x => x.state)), ['fast', 'ex', 'fast', 'now', 'up']);
+  assert.deepEqual([m.fasted, m.missed, m.nights, m.pages], [2, 1, 1, 20]);
+  assert.equal(Seasons.past(c, keyOfH(9, 30)).length, 0);
+  const p = Seasons.past(c, keyOfH(10, 5));
+  assert.deepEqual([p.length, p[0].y, p[0].nights10, p[0].fasted], [1, 1448, 2, 2]);
+  assert.equal(Seasons.past(makeCtx({ startDate: START }), keyOfH(10, 5)).length, 0);
+});
+test('العدّاد: نهاراً وليلاً وبعد منتصف الليل وليلة العيد', () => {
+  const c = makeCtx(), at = (k, h) => new Date(`${k}T${h}:00Z`), k = keyOfH(9, 7), pt = { fajr: at(k, '03:00'), maghrib: at(k, '15:00') }, nx = { fajr: at(addDays(k, 1), '03:00') };
+  const r = (h, kk = k) => { const x = Seasons.clock(c, kk, at(k, h), pt, nx); return x && [x.to, x.night, x.day]; };
+  assert.deepEqual(r('10:00'), ['maghrib', 0, k]);
+  assert.deepEqual(r('16:00'), ['fajr', 8, k]);
+  assert.deepEqual(r('01:00'), ['fajr', 7, addDays(k, -1)]);
+  assert.deepEqual(r('16:00', keyOfH(9, 30)), ['eid', 0, keyOfH(9, 30)]);
+  assert.equal(r('10:00', keyOfH(8, 3)), null);
+  assert.equal(Seasons.clock(c, k, at(k, '16:00'), pt, null).at, null);
+  assert.equal(Seasons.clock(c, k, at(k, '16:00'), null, null), null);
 });

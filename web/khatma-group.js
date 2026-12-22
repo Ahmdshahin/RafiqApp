@@ -183,7 +183,7 @@ async function kgOpenFromNotice(id) {
 }
 const kgTop = (title, back, extra = '') => `<div class="topbar"><button class="circle-btn" data-kg="${back}" aria-label="رجوع">›</button><span></span>${extra || '<span style="width:44px"></span>'}</div><h1 class="large-title kg-title">${esc(title)}</h1>`;
 const kgChips = (name, vals, cur, label) => `<div class="kg-chips" role="group" aria-label="${name}">${vals.map(v => `<button class="chip" data-kg="set" data-f="${name}" data-v="${v === null ? '' : v}" aria-pressed="${cur === v}">${label(v)}</button>`).join('')}</div>`;
-const kgDue = k => (k.due ? `${fmt(FMT_SHORT, k.due)} · ${fmt(FMT_HIJRI, k.due)}` : 'بلا موعد');
+const kgDue = k => (k.due ? `${fmt(FMT_SHORT, k.due)} · ${hijriText(k.due)}` : 'بلا موعد');
 
 function renderKhatma() {
   const f = { new: kgNewHTML, k: kgViewHTML, invite: kgInviteHTML, opts: kgOptsHTML, offer: kgOfferHTML, join: kgJoinHTML }[kg.scr];
@@ -197,7 +197,7 @@ function kgNewHTML() {
   <div class="q-wird kg-form">
     <label class="field"><span>اسم الختمة</span><input class="text-input" id="kgName" maxlength="40" placeholder="ختمة العيلة" value="${esc(f.name)}"></label>
     <label class="field"><span>نختم قبل (اختياري)</span><input class="text-input" id="kgDue" type="date" min="${todayKey()}" value="${f.due || ''}"></label>
-    <p class="kg-note" id="kgDueH">${f.due ? fmt(FMT_HIJRI, f.due) : ''}</p>
+    <p class="kg-note" id="kgDueH">${f.due ? hijriText(f.due) : ''}</p>
     <div class="field"><span>التقسيم</span>${kgChips('split', Khatma.SPLITS, f.split, v => (v === 60 ? '٦٠ حزباً' : '٣٠ جزءاً'))}</div>
     <div class="field"><span>الجزء المحجوز يعود متاحاً بعد</span>${kgChips('ret', Khatma.RETURN_DAYS, f.ret, v => (v === null ? 'لا يعود' : v === 7 ? 'أسبوع' : `${AR_NUM(v)} أيام`))}</div>
     <div class="field"><span>أقصى عدد للمشاركين</span>${kgChips('max', Khatma.SIZES, f.max, AR_NUM)}</div>
@@ -232,7 +232,7 @@ function kgViewHTML() {
   if (k.finishedAt) {
     const by = [...k.people].filter(m => m.done).sort((a, b) => b.done - a.done);
     return `${top}<div class="q-wird kg-end"><span class="kg-star" aria-hidden="true">۞</span><h2>تمّت الختمة</h2>
-      <p>${Khatma.progress(k)} · ${fmt(FMT_HIJRI, k.finishedAt.slice(0, 10))}</p><p><b>تقبّل الله منكم</b></p></div>
+      <p>${Khatma.progress(k)} · ${hijriText(k.finishedAt.slice(0, 10))}</p><p><b>تقبّل الله منكم</b></p></div>
       <h2 class="dk-sec">من قرأ</h2><div class="q-wird kg-list">${by.map(m => `<div class="kg-row">${kgAv(m.name)}<span class="dk-cat-text"><b>${m.me ? 'أنت' : esc(m.name)}</b></span><small>${Khatma.partsCount(k.split, m.done)}</small></div>`).join('')}</div>
       <div class="kg-stack">${k.isOwner ? '<button class="primary" data-kg="again">ختمة جديدة بنفس الأعضاء</button>' : ''}<button class="btn-soft-row q-btn" data-kg="share-end">مشاركة صورة الختام</button></div>`;
   }
@@ -467,7 +467,7 @@ document.addEventListener('input', e => {
 });
 document.addEventListener('change', e => {
   if (e.target.id === 'kgFindable') { kgRun('me', { p_findable: e.target.checked }, h => { kgSetHome(h); toast('تم الحفظ'); kgRedrawHome(); }); return; }
-  if (e.target.id === 'kgDue') { const h = document.getElementById('kgDueH'); if (h) h.textContent = e.target.value ? fmt(FMT_HIJRI, e.target.value) : ''; return; }
+  if (e.target.id === 'kgDue') { const h = document.getElementById('kgDueH'); if (h) h.textContent = e.target.value ? hijriText(e.target.value) : ''; return; }
   const key = e.target.dataset && e.target.dataset.kgPref;
   if (!key || !kg.k) return;
   const p = kg.k.prefs = { ...kg.k.prefs, [key]: e.target.checked };

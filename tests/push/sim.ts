@@ -13,6 +13,7 @@ src = src.replace("from './reminders.js'", `from '${new URL('../../supabase/func
 src = src.replace("from './khatma.js'", `from '${new URL('../../supabase/functions/push-reminders/khatma.js', here).href}'`);
 src = src.replace("from './habits.js'", `from '${new URL('../../supabase/functions/push-reminders/habits.js', here).href}'`);
 src = src.replace("from './step.js'", `from '${new URL('../../supabase/functions/push-reminders/step.js', here).href}'`);
+src = src.replace("from './hilal.js'", `from '${new URL('../../supabase/functions/push-reminders/hilal.js', here).href}'`);
 src = src.replace('const WX_MEMO = new Map', 'export const WX_MEMO = new Map');
 const tmp = await Deno.makeTempFile({ suffix: '.ts' });
 await Deno.writeTextFile(tmp, src);
@@ -157,6 +158,18 @@ await expect('الخطوة: أذكار الصباح وحدها، لا المسا
 await expect('الخطوة: قيام الليل يسبق الوتر', st({ id: 'qiyam', m: 'check', slot: 'isha' }, {}, { nawafil: true }), ['duha', 'qiyam']);
 await expect('الخطوة: بند بلا تذكير يأخذ واحداً بعد صلاته', (async () => [...await st({ id: 'quran', name: 'الورد القرآني', m: 'count', need: 2, slot: 'maghrib', ex: false }), SENT[0].title, SENT[0].body, SENT[0].card])(), ['step', 'خطوتك: الورد القرآني', 'لم تسجّلها اليوم بعد. أنجزت ٠ من ٥ حتى الآن.', 'quran']);
 await expect('الخطوة: بند ألغاه من بنوده', st({ id: 'quran', m: 'count', need: 2, slot: 'maghrib' }, {}, {}, { targets: { quran: false } }), []);
+// رمضان ١٤٤٨: ٨ فبراير ٢٠٢٧ بالتقويم. ساعات الهدوء الافتراضية ٢٣ لا توقف السحور
+const rd = async (day0: string, ramadan: any, types: any = {}, recs: any = {}, settings: any = {}) => {
+  reset({ ...types, ...(ramadan ? { ramadan } : {}) }, { '2027-02-06': { v: { fajr: 'jamaa' } }, ...recs }, settings, '2026-12-01', 23);
+  return await sentIds(Date.parse(day0 + 'T00:00:00Z') - 2 * 3600e3);
+};
+await expect('السحور: قبل الفجر بـ٤٥ دقيقة رغم الهدوء', (async () => [...await rd('2027-02-14', { suhoor: true }), SENT[0].title, SENT[0].card])(), ['suhoor', 'السحور', 'ramadan']);
+await expect('السحور: لم يختره، أو قبل رمضان، أو بعده', (async () => [...await rd('2027-02-14', { suhoor: false }), ...await rd('2027-02-14', null), ...await rd('2027-02-07', { suhoor: true }), ...await rd('2027-03-09', { suhoor: true })])(), []);
+await expect('السحور: ضبط أول الشهر يوماً قبله وبعده', (async () => [String((await rd('2027-02-07', { suhoor: true, hilal: { 1448: { s: -1, n: null } } })).length), String((await rd('2027-02-08', { suhoor: true, hilal: { 1448: { s: 1, n: null } } })).length), String((await rd('2027-03-09', { suhoor: true, hilal: { 1448: { s: 0, n: 30 } } })).length)])(), ['1', '0', '1']);
+await expect('السحور: لا في العذر ولا السفر', (async () => [...await rd('2027-02-14', { suhoor: true }, {}, { '2027-02-13': { v: {}, travel: true } }), ...await rd('2027-02-14', { suhoor: true }, {}, { '2027-02-13': { v: {}, excuse: true } })])(), []);
+const mgh = () => SENT.filter(x => x.tag === 'prayer-maghrib').map(x => String(x.body.includes('دعاء الإفطار')));
+await expect('المغرب: سطر الإفطار في رمضان وحده', (async () => { await rd('2027-02-14', { suhoor: false }, { prayerTime: true, cap: 20 }); const a = mgh(); await rd('2027-02-07', { suhoor: false }, { prayerTime: true, cap: 20 }); const b = mgh(); await rd('2027-02-14', { suhoor: false }, { prayerTime: true, cap: 20 }, { '2027-02-14': { v: {}, travel: true } }); return [...a, ...b, ...mgh()]; })(), ['true', 'false', 'false']);
+await expect('المغرب: لا «تقبّل الله صيامك» في أيام العذر', (async () => { await rd('2027-02-14', { suhoor: false }, { prayerTime: true, cap: 20 }, { '2027-02-13': { v: {}, excuse: true } }); return SENT.filter(x => x.body.includes('صيامك')).map(x => x.tag); })(), []);
 // الختمة الجماعية: لصاحبها وحده، مرة واحدة، بعد انتهاء الهدوء، وخارج الحد اليومي
 reset({ ...T, adhkar: false, nawafil: false, missed: false, cap: 1 }, { [yday]: { v: { fajr: 'jamaa' } } }, {}, '2026-12-01', 23);
 DB.khatma_notices_due = [{ id: 7, user_id: 'u1', khatma_id: 'kk', kind: 'invite', data: { khatma: 'ختمة العيلة', split: 30, who: 'منى' } }, { id: 8, user_id: 'u1', khatma_id: 'kk', kind: 'late', data: { khatma: 'ختمة العيلة', split: 30, n: 17 } }, { id: 9, user_id: 'u2', khatma_id: 'kk', kind: 'end', data: { khatma: 'ختمة العيلة' } }];

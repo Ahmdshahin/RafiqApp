@@ -6,7 +6,6 @@
  * عربي، يبدأ بالسبت (كأسبوع المؤشرات)، الهجري تحت الميلادي،
  * ونقطة تحت كل يوم فيه تسجيل.
  * ============================================================ */
-const FMT_HDAY = makeFmt('en-u-ca-islamic-umalqura', { day: 'numeric' });
 const FMT_MONTH_AR = makeFmt('ar-EG-u-nu-latn', { month: 'long', year: 'numeric' });
 const CAL_WEEKDAYS = ['سبت', 'أحد', 'اثنين', 'ثلاثاء', 'أربعاء', 'خميس', 'جمعة'];
 const calState = { open: false, month: null };   // month = مفتاح أول يوم في الشهر المعروض
@@ -22,7 +21,7 @@ function renderCalendar() {
   const lastDay = new Date(first.getFullYear(), first.getMonth() + 1, 0);
   const lastKey = keyOf(lastDay);
   const lead = (first.getDay() + 1) % 7;               // خانات فارغة قبل اليوم الأول (الأسبوع يبدأ بالسبت)
-  const hStart = fmt(FMT_HMONTH_NAME, mk), hEnd = fmt(FMT_HMONTH_NAME, lastKey);
+  const hStart = hijriMonthText(mk), hEnd = hijriMonthText(lastKey);
   const hijriLabel = hStart === hEnd ? hStart : `${hStart.replace(/\s*\d+.*$/, '')} – ${hEnd}`;
   const canNext = addMonths(mk, 1) <= monthStart(t);
 
@@ -36,7 +35,7 @@ function renderCalendar() {
     const exDay = !future && isFemale() && excuseInfo(k).on;
     const mark = exDay ? 'ex' : r >= 1 ? 'full' : r > 0 ? 'part' : '';
     const cls = ['cal-day', k === cur ? 'sel' : '', k === t ? 'today' : '', mark].filter(Boolean).join(' ');
-    const hd = FMT_HDAY ? FMT_HDAY.format(dateOf(k)) : '';
+    const hd = hijriOf(k).d;
     const label = `${fmt(FMT_DAY, k)}${mark === 'full' ? '، يوم مكتمل' : mark === 'part' ? '، فيه تسجيل' : mark === 'ex' ? '، من أيام العذر' : ''}`;
     cells += `<button class="${cls}" data-act="cal-pick" data-k="${k}" ${future ? 'disabled' : ''} aria-label="${esc(label)}" ${k === cur ? 'aria-current="date"' : ''}>
       <b>${d}</b><small>${hd}</small><i></i></button>`;

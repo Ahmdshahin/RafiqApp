@@ -49,7 +49,8 @@ const clockAr = d => (timeFmt('ar-EG', false, placeTZ()) || { format: () => '' }
 function prayerTimeBody(pid, day, ya, k) {
   const i = PRAYERS.indexOf(pid);
   const done = PRAYERS.slice(0, i).filter(p => day.v[p]).map(p => prayerLabel(p, k));
-  return RT.prayerTimeBody(i, Reminders.callFor(k), ya, done, pid === 'dhuhr' && isJumuah(k, day));
+  const body = RT.prayerTimeBody(i, Reminders.callFor(k), ya, done, pid === 'dhuhr' && isJumuah(k, day));
+  return pid === 'maghrib' && isRamadan(k) && !day.travel && !excuseInfo(k).on ? `${body}\n${RT.iftarLine}` : body;
 }
 function prayerLogBody(pid, now, pt, k) {
   const i = PRAYERS.indexOf(pid);
@@ -141,6 +142,12 @@ function dueReminders(now, log, pt, synced, wx) {
     }
   });
 
+  // السحور: لمن اختاره، في رمضان، لا في العذر ولا السفر (اليوم أو أمس: علامة اليوم لا تكون وُضعت بعد)
+  if (S.settings.suhoor && synced && isRamadan(k) && !excuseInfo(k).on && !day.travel && !getDay(addDays(k, -1)).travel) {
+    const at = after(pt.fajr, -RAT.suhoorBefore);
+    if (!log.suhoor && now >= at && now < pt.fajr) out.push({ id: 'suhoor', type: 'suhoor', at, title: RT.suhoorTitle, body: RT.suhoorBody(clockAr(pt.fajr)), card: 'ramadan' });
+  }
+
   // قبل خروج وقت الفجر (ويحلّ محل «هل صلّيت الفجر؟» — نفس الوسم)
   const fajrEndAt = after(pt.sunrise, -RAT.fajrEndBefore);
   if (synced && !day.v.fajr && counts(BY_ID.fajr, k, day) && fajrEndAt > after(pt.fajr, RAT.logAfter + 5)) {
@@ -188,7 +195,7 @@ function dueReminders(now, log, pt, synced, wx) {
   const line = al ? RT.weatherLine(al, clockAr(al.at)) : '';
   if (line) out.forEach(r => { if (Reminders.weatherCarrier(r)) r.body += `\n${line}`; });
 
-  return out.filter(r => !Reminders.isQuiet(now, pt.fajr, now.getHours(), nset.quietFrom)).sort((a, b) => a.at - b.at);
+  return out.filter(r => r.id === 'suhoor' || !Reminders.isQuiet(now, pt.fajr, now.getHours(), nset.quietFrom)).sort((a, b) => a.at - b.at);
 }
 
 /* ---------- المُرسِل ---------- */
@@ -282,7 +289,7 @@ function hideNotice() {
 // يفتح اليوم المناسب ويقفز لكارت البند؛ ومع زر «صلّيتها…» من الإشعار يسجّل الصلاة أولاً
 function openFromNotice(data) {
   if (String(data.card).startsWith('khatma:')) { kgOpenFromNotice(data.card.slice(7)); return; }
-  if (data.card === 'zakat') { view = 'tools'; openTool('zakat'); return; }
+  if (data.card === 'zakat' || data.card === 'ramadan') { view = 'tools'; openTool(data.card); return; }
   if (String(data.card).startsWith('habit:')) hbFromNotice(data);
   if (data.log && PRAYERS.includes(data.card) && PRAYER_OPTS.some(o => o[0] === data.log)) {
     const k = data.day || todayKey();
@@ -475,6 +482,13 @@ function b64ToBytes(b) {
   const s = atob((b + '='.repeat((4 - b.length % 4) % 4)).replace(/-/g, '+').replace(/_/g, '/'));
   return Uint8Array.from(s, c => c.charCodeAt(0));
 }
+// ما يحتاجه الخادم مع الاشتراك: الأنواع، والحد اليومي، ودقائق الإقامة، وموعد الزكاة، ورمضان
+function pushTypes(nset) {
+  return { ...(nset.types || {}), cap: Number(nset.cap || Reminders.DEFAULT_CAP), iqamaMin: { ...Reminders.IQAMA_DEFAULT, ...(S.settings.iqama || {}) },
+    ...(typeof zakatDueKey === 'function' && zakatDueKey() ? { zakatDue: zakatDueKey() } : {}),   // موعد الزكاة القادم (zakat-plus.js)
+    ...(S.settings.ramadanAuto ? { ramadan: { suhoor: !!S.settings.suhoor, hilal: S.settings.hilal || null } } : {}),   // تذكير السحور وضبط أول الشهر (ramadan.js)
+    ...(placeTZ() ? { placeTz: placeTZ() } : {}) };   // ساعة المدينة لأوقات نص التنبيه، كالشاشة (app/prayertimes.js)
+}
 async function pushSync() {
   if (!pushReady() || !S.session || notifPermission() !== 'granted' || !Auth.client) return;
   try {
@@ -491,9 +505,7 @@ async function pushSync() {
       endpoint: j.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth,
       tz: (Intl.DateTimeFormat().resolvedOptions().timeZone) || 'Africa/Cairo', lat: loc.lat, lng: loc.lng,
       method: prayerMethod(), asr_school: asrHanafi() ? 'hanafi' : 'std',
-      types: { ...(nset.types || {}), cap: Number(nset.cap || Reminders.DEFAULT_CAP), iqamaMin: { ...Reminders.IQAMA_DEFAULT, ...(S.settings.iqama || {}) },   // الحد اليومي ودقائق الإقامة يطبّقها الخادم أيضاً
-        ...(typeof zakatDueKey === 'function' && zakatDueKey() ? { zakatDue: zakatDueKey() } : {}),   // موعد الزكاة القادم (zakat-plus.js)
-        ...(placeTZ() ? { placeTz: placeTZ() } : {}) },   // ساعة المدينة لأوقات نص التنبيه، كالشاشة (app/prayertimes.js)
+      types: pushTypes(nset),
       quiet_from: nset.quietFrom ?? null, name: (u.firstName || addressName(u) || '').slice(0, 30) || null,
     };
     const h = JSON.stringify(row);

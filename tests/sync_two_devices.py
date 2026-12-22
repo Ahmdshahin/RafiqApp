@@ -154,6 +154,8 @@ with sync_playwright() as p:
     A.evaluate("stSet({ step: { ...Step.of(scoringCtx(), BY_ID.witr), goal: 4, had: 2, from: todayKey(), remind: true }, stepOff: null })")
     sync(A); sync(B)
     check('الخطوة وصلت للجهاز الآخر', step(B) == ['witr', None], str(step(B)))
+    A.evaluate("S.settings.hilal = Hilal.set(null, 1448, { s: 1 }); S.settings.suhoor = true; save()"); sync(A); sync(B)
+    check('ضبط رمضان وتذكير السحور يصلان', B.evaluate("[hijriOf('2027-02-08').m, hijriOf('2027-02-09').d, S.settings.suhoor]") == [8, 1, True])
     B.evaluate("stSet({ step: null, stepOff: '2030-01-05' })"); sync(B); sync(A); sync(B)
     check('إنهاؤها يصل ولا تعود', step(A) == step(B) == [None, '2030-01-05'], str(step(A)))
 

@@ -24,9 +24,9 @@ const FMT_HPARTS = makeFmt('en-u-ca-islamic-umalqura', { day: 'numeric', month: 
 const FMT_HMONTH_NAME = makeFmt('ar-SA-u-ca-islamic-umalqura-nu-latn', { month: 'long', year: 'numeric' });
 
 const fmt = (f, k) => (f ? f.format(dateOf(k)) : k);
-// التاريخ الهجري (أم القرى) لمفتاح يوم: { y, m, d } — مصدر واحد للقواعد والمواسم
+// التاريخ الهجري (أم القرى) لمفتاح يوم: { y, m, d }
 const hijriCache = new Map();
-function hijriOf(k) {
+function hijriBase(k) {
   let h = hijriCache.get(k);
   if (!h) {
     h = { y: 0, m: 0, d: 0 };
@@ -40,6 +40,16 @@ function hijriOf(k) {
     hijriCache.set(k, h);
   }
   return h;
+}
+// مع ضبط المستخدم لأول رمضان وآخره (core/hilal.js) — مصدر واحد للقواعد والمواسم والعرض
+const hijriOf = k => Hilal.adjust(hijriBase, k, S.settings.hilal);
+function hijriText(k) {
+  const h = hijriOf(k);
+  return h === hijriBase(k) ? fmt(FMT_HIJRI, k) : `${h.d} ${HJ_MONTHS[h.m - 1]} ${h.y} هـ`;
+}
+function hijriMonthText(k) {
+  const h = hijriOf(k);
+  return h === hijriBase(k) ? fmt(FMT_HMONTH_NAME, k) : `${HJ_MONTHS[h.m - 1]} ${h.y} هـ`;
 }
 const hijriMonth = k => hijriOf(k).m;
 

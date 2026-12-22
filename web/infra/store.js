@@ -69,6 +69,9 @@ function normalize(s) {
     quranTarget: 2,
     charityTarget: 2,
     ramadanAuto: true,
+    hilal: null,       // ضبط أول رمضان وآخره لكل سنة — core/hilal.js
+    ramKhatma: 1,      // عدد الختمات التي ينويها في رمضان
+    suhoor: false,     // تذكير السحور
     qada: null,   // قضاء رمضان: { n, since } — انظر core/seasons.js
     fitr: 0,      // آخر سنة هجرية أُخرجت فيها زكاة الفطر
     gender: null, // 'male' | 'female' — يُختار عند أول تشغيل

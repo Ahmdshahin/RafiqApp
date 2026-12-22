@@ -2,7 +2,7 @@
 /*
  * رفيق — أدوات الرحلة: زاد المسلم في رحلته (الأذكار، الدعاء، القرآن، القبلة، أقرب مسجد، الرقية، المكتبة...)
  * هذه الصفحة هي المدخل؛ كل أداة تُبنى لاحقاً وتُفعَّل بوضع ready: true وتعريف open().
- * يعتمد على من app.js: S, render, toast, esc, view, fmt, FMT_HIJRI, FMT_TIME, todayKey, addDays,
+ * يعتمد على من app.js: S, render, toast, esc, view, fmt, hijriText, FMT_TIME, todayKey, addDays,
  * prayerTimeline, prayerTimesFor, PRAYERS, userLocation.
  */
 const TOOL_ICONS = {
@@ -23,6 +23,7 @@ const TOOL_ICONS = {
   names: '<rect x="6" y="6" width="12" height="12" rx="1"/><rect x="6" y="6" width="12" height="12" rx="1" transform="rotate(45 12 12)"/><circle cx="12" cy="12" r="2.3"/>',
   nawawi: '<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 7.5h6M9 11.5h6M9 15.5h4"/>',
   manasik: '<path d="M12 3 20 7.5v9L12 21l-8-4.5v-9z"/><path d="M4 7.5 12 12l8-4.5M12 12v9"/><path d="M4 10.5l8 4.5 8-4.5"/>',
+  ramadan: '<path d="M12 2.5v3M9 5.5h6l1.5 3h-9z"/><path d="M7.5 8.5h9V17l-2 3.5h-5l-2-3.5z"/><path d="M12 11.5v5"/>',
   hijri: '<rect x="4" y="5" width="16" height="15" rx="3"/><path d="M8 3v4M16 3v4M4 10h16"/><path d="M13.6 12.8a2.7 2.7 0 1 0 1.4 4.9 2.2 2.2 0 0 1-1.4-4.9Z"/>',
   zakat: '<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8.5 7h7"/><path d="M8.5 12h.01M12 12h.01M15.5 12h.01M8.5 16h.01M12 16h.01M15.5 16h.01"/>',
 };
@@ -54,6 +55,7 @@ const TOOL_GROUPS = [
     { id: 'nawawi', name: 'الأربعون النووية' },
   ]},
   { name: 'أدوات مساعدة', tools: [
+    { id: 'ramadan', name: 'رمضان' },
     { id: 'hijri', name: 'التقويم الهجري' },
     { id: 'zakat', name: 'حاسبة الزكاة' },
   ]},
@@ -67,7 +69,7 @@ const TOOLS_BY_ID = Object.fromEntries(TOOL_GROUPS.flatMap(g => g.tools).map(t =
 const toolState = { open: null };
 // عدد مرات فتح كل أداة على هذا الجهاز: يرتّب اختصارات «أدواتك» في شاشة اليوم
 const TOOL_USE_KEY = 'rafiq.toolUse';
-const TOOL_DEFAULT_ORDER = ['adhkar', 'quran', 'tasbeeh', 'qibla', 'dua', 'times', 'nawafil', 'radio', 'manasik', 'ruqyah', 'mosque', 'nawawi', 'names', 'library', 'hijri', 'zakat'];
+const TOOL_DEFAULT_ORDER = ['adhkar', 'quran', 'tasbeeh', 'qibla', 'dua', 'times', 'nawafil', 'radio', 'manasik', 'ruqyah', 'mosque', 'nawawi', 'names', 'library', 'hijri', 'zakat', 'ramadan'];
 function toolUse() { try { return JSON.parse(localStorage.getItem(TOOL_USE_KEY)) || {}; } catch (e) { return {}; } }
 function topTools(n) {
   const use = toolUse();
@@ -78,7 +80,7 @@ function topTools(n) {
 // أدوات تقرأ بياناتها من ملف: ننتظر البيانات قبل فتح الصفحة (من الذاكرة المؤقتة تكفي أجزاء من الثانية)
 // حتى تظهر كاملة مرة واحدة، بدل صفحة «جارٍ التحميل» قصيرة ثم قفزة المحتوى
 const TOOL_DATA = { adhkar: 'loadAdhkar', dua: 'loadDuas', quran: 'loadQuran', nawafil: 'loadNawafil', manasik: 'loadManasik',
-  ruqyah: 'loadRuqyah', library: 'loadSeerah', names: 'loadNames', nawawi: 'loadNawawi' };
+  ruqyah: 'loadRuqyah', library: 'loadSeerah', names: 'loadNames', nawawi: 'loadNawawi', ramadan: 'loadDuas' };
 const TOOL_WAIT_MS = 350;   // بعدها تُفتح الصفحة بحال التحميل كما كانت
 function openTool(id) {
   try { const u = toolUse(); u[id] = (u[id] || 0) + 1; localStorage.setItem(TOOL_USE_KEY, JSON.stringify(u)); } catch (e) { /* لا شيء */ }
@@ -134,6 +136,7 @@ const TOOL_DESC = {
   names: 'تسعة وتسعون اسماً بمعانيها',
   nawawi: 'اثنان وأربعون حديثاً جامعاً',
   zakat: 'احسب زكاة مالك وذهبك',
+  ramadan: 'العدّاد والختمة والشهر وحصاده',
 };
 const toolIcon = id => `<svg viewBox="0 0 24 24" aria-hidden="true">${TOOL_ICONS[id] || ''}</svg>`;
 const soonTag = t => (t.ready ? '' : '<small class="tl-soon">قريباً</small>');
@@ -266,9 +269,10 @@ function renderTools() {
 
   <section class="tools-group"><h2>أدوات مساعدة</h2>
     <div class="tl-pair">
-      ${card('hijri', esc(fmt(FMT_HIJRI, todayKey())))}
+      ${card('hijri', esc(hijriText(todayKey())))}
       ${card('zakat')}
     </div>
+    <div class="tl-list">${row('ramadan')}</div>
   </section>
 
   <p class="footnote">الأدوات تُضاف تباعاً بإذن الله.</p>`;

@@ -30,6 +30,7 @@ const Reminders = (() => {
     nightAfterIsha: 90,      // الوتر أو قيام الليل
     reflectAfterIsha: 120,
     zakatAfterDhuhr: 60,     // تذكير موعد الزكاة
+    suhoorBefore: 45,        // تذكير السحور في رمضان قبل الفجر، لمن اختاره
     stepAfterPrayer: 60,     // تذكير «خطة الأسبوع» لما ليس له تذكير (نصّه في core/step.js)
     habitAfterPrayer: 45,    // تذكير «عاداتي» بعد الصلاة المختارة (نصّه في core/habits.js)
   };
@@ -169,6 +170,10 @@ const Reminders = (() => {
       const before = done.map(l => `${l} ✓`).join(' ');
       return `${call}${ya}. ${before ? before + ' — ' : ''}هذه ${ORDINAL[i]} من خمس اليوم.`;
     },
+    // رمضان: سطر في تنبيه المغرب لمن يصوم، وتذكير السحور
+    iftarLine: 'تقبّل الله صيامك. دعاء الإفطار في شاشة رمضان.',
+    suhoorTitle: 'السحور',
+    suhoorBody: fajr => `باقٍ ${duration(AT.suhoorBefore * MIN)} على أذان الفجر (${fajr}).`,
     logTitle: label => `هل صلّيت ${label}؟`,
     // until: «الشروق» أو اسم الصلاة التالية، أو null للعشاء
     logBody: (until, leftMs) => (until ? `باقٍ على ${until} ${duration(leftMs)}. اضغط لتسجّلها.` : 'سجّلها بضغطة قبل أن تنام.'),

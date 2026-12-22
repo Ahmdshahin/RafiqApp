@@ -8,7 +8,7 @@
  *   وبين الأذان والإقامة يعدّ الكارت تنازلياً للإقامة. لا إقامة للجمعة.
  * - المواقيت من prayerTimesFor في app.js (Aladhan، وإلا حساب محلي)، والموقع وطريقة الحساب من الإعدادات (لا تظهر في هذه الصفحة).
  * يعتمد على: app.js (prayerTimesFor, prayerTimeline, userLocation, prayerMethod, PRAYER_METHODS,
- * prayerSettingsPanel, timesInfo, FMT_TIME, FMT_HIJRI, FMT_DAY, fmt, todayKey, addDays, dateOf, keyOf,
+ * prayerSettingsPanel, timesInfo, FMT_TIME, hijriText, FMT_DAY, fmt, todayKey, addDays, dateOf, keyOf,
  * render, esc, view)، core/reminders.js (Reminders) و tools.js (TOOLS_BY_ID, toolState).
  */
 const TIMES_ROWS = [
@@ -133,7 +133,7 @@ function renderTimes() {
 
   const dayNav = `<div class="week-nav pt-daynav">
     <button class="circle-btn" data-times-day="-1" aria-label="اليوم السابق">›</button>
-    <div class="label">${isToday ? 'اليوم' : esc(fmt(FMT_DAY, k))}<small>${esc(fmt(FMT_HIJRI, k))}</small></div>
+    <div class="label">${isToday ? 'اليوم' : esc(fmt(FMT_DAY, k))}<small>${esc(hijriText(k))}</small></div>
     <button class="circle-btn" data-times-day="1" aria-label="اليوم التالي">‹</button>
   </div>
   ${isToday ? '' : '<div class="pt-today"><button class="link-btn" data-times-today>العودة لليوم</button></div>'}`;
@@ -239,7 +239,8 @@ Object.assign(TOOLS_BY_ID.times, {
   ready: true,
   render: renderTimes,
   onRender: open => {
-    if (open) startTimesTicker();
-    else { stopTimesTicker(); timesState.day = null; timesState.month = false; timesState.iqSheet = null; }
+    if (open || (view === 'tools' && toolState.open === 'ramadan')) startTimesTicker();   // وعدّاد شاشة رمضان (ramadan.js)
+    else stopTimesTicker();
+    if (!open) { timesState.day = null; timesState.month = false; timesState.iqSheet = null; }
   },
 });

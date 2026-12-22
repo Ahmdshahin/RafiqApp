@@ -15,6 +15,7 @@
 //   • يوم الجمعة للرجل غير المسافر: «الجمعة» بدل «الظهر»، و«هل صلّيت الجمعة؟» بعد الصلاة لا أثناء الخطبة
 //   • تحذير الطقس (types.weather === true): سطر في آخر تنبيهات الفجر والصباح والظهر لو متوقع ظرف صعب
 //     (Open-Meteo، طلب واحد لكل مدينة في اليوم لكل نسخة دافئة من الدالة؛ الفشل صامت)
+//   • رمضان (types.ramadan): السحور لمن اختاره قبل الفجر بـ٤٥ دقيقة، وسطر الإفطار في تنبيه المغرب؛ وضبط أول الشهر فيه (hilal)
 //   • موعد الزكاة (types.zakatDue): قبله بأسبوع وفي يومه
 //   • المواسم (seasons): أول رجب وشعبان ورمضان، وليلة الاثنين والخميس والأيام البيض لمن ينوي الصيام
 // تقرأ سجل اليوم من day_records لتعرف ما سُجّل (ولا ترسل محتواه، سوى عدد الصلوات المسجّلة).
@@ -32,6 +33,7 @@ import Reminders from './reminders.js';
 import Khatma from './khatma.js';
 import Habits from './habits.js';
 import Step from './step.js';
+import Hilal from './hilal.js';
 
 // المفتاح السري الجديد، أو service_role القديم إن لم يوجد (القديم يتوقف بنهاية ٢٠٢٦)
 const key = JSON.parse(Deno.env.get('SUPABASE_SECRET_KEYS') || '{}').default || Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
@@ -78,10 +80,11 @@ function excuseOn(recs: Record<string, any>, day: string) {
 }
 // الهجري (أم القرى) واليوم من الأسبوع لتاريخ مدني — مثل التطبيق
 const HFMT = new Intl.DateTimeFormat('en-u-ca-islamic-umalqura', { timeZone: 'UTC', day: 'numeric', month: 'numeric', year: 'numeric' });
-function hijri(day: string) {
+function hijriBase(day: string) {
   const p = Object.fromEntries(HFMT.formatToParts(noonUTC(day)).map(x => [x.type, x.value]));
   return { y: parseInt(p.year), m: parseInt(p.month), d: parseInt(p.day) };
 }
+const hijri = (day: string, sub: any) => Hilal.adjust(hijriBase, day, sub.types && sub.types.ramadan && sub.types.ramadan.hilal);   // مع ضبط المستخدم
 const weekday = (day: string) => noonUTC(day).getUTCDay();   // 0 الأحد … 4 الخميس، 1 الاثنين
 
 // مواقيت يوم (بتاريخ المنطقة) — مكتبة adhan نفسها التي يستعملها التطبيق بلا إنترنت
@@ -139,6 +142,7 @@ async function run(now: Date) {
     const quiet = Reminders.isQuiet(now, pt.fajr, hour, sub.quiet_from === null || sub.quiet_from === undefined ? null : Number(sub.quiet_from));
     const call = Reminders.callFor(day);
     const due: Due[] = [];
+    const ram = types.ramadan && hijri(day, sub).m === 9 ? types.ramadan : null;
     let rec: any = null;
     const record = async () => {
       if (rec === null) {
@@ -207,7 +211,7 @@ async function run(now: Date) {
         title: T.prayerTimeTitle(lab(pid), clock(at)),
         body: '',
         // ما سُجّل قبلها اليوم: «الفجر ✓ — هذه الثانية من خمس اليوم.»
-        build: r => T.prayerTimeBody(i, call, ya, PRAYERS.slice(0, i).filter(p => logged(r, p)).map(lab), jm),
+        build: r => T.prayerTimeBody(i, call, ya, PRAYERS.slice(0, i).filter(p => logged(r, p)).map(lab), jm) + (ram && pid === 'maghrib' && !r.travel ? `\n${T.iftarLine}` : ''),
       });
       const logAt = new Date(at.getTime() + (jm ? AT.jumuahLogAfter : AT.logAfter) * MIN);
       if ((types.prayerLog || stepId === `log-${pid}`) && (!end || logAt < end)) {   // لا تذكير بعد خروج الوقت
@@ -228,6 +232,11 @@ async function run(now: Date) {
           needRec: r => !logged(r, pid) });
       }
     });
+
+    // السحور: يختاره المستخدم، فلا توقفه ساعات الهدوء. لا في العذر ولا السفر (اليوم أو أمس: علامة اليوم لا تكون وُضعت بعد)
+    if (ram && ram.suhoor) due.push({ id: 'suhoor', tag: 'suhoor', at: new Date(pt.fajr.getTime() - AT.suhoorBefore * MIN), card: 'ramadan', always: true, excusable: true,
+      title: T.suhoorTitle, body: T.suhoorBody(clock(pt.fajr)),
+      skipIf: async r => !!r.travel || !!((await recentRecs())[shiftDay(day, -1)] || {}).travel });
 
     // قبل خروج وقت الفجر: يحلّ محل «هل صلّيت الفجر؟» (نفس الوسم)، ولا يُرسل إن سُجّل الفجر
     const fajrEndAt = new Date(pt.sunrise.getTime() - AT.fajrEndBefore * MIN);
@@ -326,7 +335,7 @@ async function run(now: Date) {
 
     // المواسم
     if (types.seasons) {
-      const h = hijri(day);
+      const h = hijri(day, sub);
       const morning = new Date(pt.fajr.getTime() + 45 * MIN);
       const FIRST: Record<number, [string, string]> = {
         7: ['١ رجب — دخل شهر حرام', '﴿فَلَا تَظۡلِمُواْ فِيهِنَّ أَنفُسَكُمۡ﴾ — بطاقة رجب في رفيق.'],
@@ -336,7 +345,7 @@ async function run(now: Date) {
       if (h.d === 1 && FIRST[h.m]) due.push({ id: `season-${h.m}`, tag: 'season', at: morning, card: null, always: true, title: FIRST[h.m][0], body: FIRST[h.m][1] });
 
       // ليلة الصيام: بعد العشاء بساعة، لمن ينوي صيام الغد
-      const tmr = nextDay(day), th = hijri(tmr), wd = weekday(tmr);
+      const tmr = nextDay(day), th = hijri(tmr, sub), wd = weekday(tmr);
       const noFast = th.m === 9 || (th.m === 10 && th.d === 1) || (th.m === 12 && th.d >= 10 && th.d <= 13);   // رمضان، العيدان، التشريق
       const evening = new Date(pt.isha.getTime() + 60 * MIN);
       const fajrT = `يؤذّن الفجر ${clock(times(sub, tmr).fajr)}، فتسحّر قبله.`;

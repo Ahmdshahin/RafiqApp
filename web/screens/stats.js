@@ -74,7 +74,7 @@ function renderStats() {
   <div class="week-nav">
     <button class="circle-btn" data-act="period" data-delta="-1" aria-label="${P.prevName}">›</button>
     <div class="label">${esc(periodLabel(kind, s))}
-      <small>${isCurrent ? P.current : esc(kind === 'day' ? fmt(FMT_HIJRI, s) : fmt(FMT_HMONTH_NAME, s))}</small></div>
+      <small>${isCurrent ? P.current : esc(kind === 'day' ? hijriText(s) : hijriMonthText(s))}</small></div>
     <button class="circle-btn" data-act="period" data-delta="1" aria-label="الفترة التالية" ${canNext ? '' : 'disabled'}>‹</button>
   </div>`;
 

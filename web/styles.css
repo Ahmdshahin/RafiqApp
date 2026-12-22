@@ -2911,3 +2911,39 @@ body.sheet-open { overflow: hidden; }
 .st-sheet .field-row, .st-sheet .check-row { padding-inline: 2px; }
 .st-sheet h3 { margin-bottom: 10px; }
 .st-sheet .primary { margin-top: 12px; }
+
+/* ---------- شاشة رمضان ---------- */
+.rm-card { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 14px 0; padding: 14px 16px; border: 0; border-radius: 20px; background: var(--hero); color: var(--on-hero); font: inherit; text-align: start; }
+.rm-card span { display: grid; gap: 2px; }
+.rm-card small { font-size: 13px; opacity: .85; }
+.rm-card i { flex: none; padding: 8px 14px; border-radius: 12px; background: var(--accent); color: var(--on-accent); font-style: normal; font-size: 13.5px; font-weight: 600; }
+.rm-mini { font-size: 26px; line-height: 1.2; font-variant-numeric: tabular-nums; direction: ltr; justify-self: start; }
+.rm-hero b { font-size: 40px; }
+.rm-hero .ss-bar { width: 100%; background: color-mix(in srgb, var(--on-hero) 20%, transparent); }
+.rm-ends { width: 100%; display: flex; justify-content: space-between; font-size: 13.5px; opacity: .9; }
+.panel p.rm-note { margin-top: 10px; font-size: 13px; }
+.panel.rm-link { width: 100%; display: flex; align-items: center; justify-content: space-between; border: 0; font: inherit; color: inherit; text-align: start; margin-top: 14px; }
+.rm-link small { display: block; font-size: 13px; color: var(--muted); }
+.rm-link i { font-style: normal; color: var(--tint); font-weight: 600; font-size: 14px; }
+.rm-sw { padding-block: 4px; }
+.rm-cal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 5px; text-align: center; }
+.rm-cal small { font-size: 11px; color: var(--muted); }
+.rm-cal button { min-height: 40px; padding: 0; border: 1px solid transparent; border-radius: 11px; font: inherit; font-size: 14px; color: var(--text); background: var(--fill); }
+.rm-cal .fast, .rm-key .fast { background: var(--accent); color: var(--on-accent); font-weight: 700; }
+.rm-cal .ex, .rm-key .ex { background: none; border: 1px dashed var(--muted); }
+.rm-cal .up { background: none; border-color: var(--sep); color: var(--muted); }
+.rm-cal .today { box-shadow: inset 0 0 0 2px var(--tint); }
+.rm-key { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 10px; font-size: 12.5px; color: var(--muted); }
+.rm-key i { display: inline-block; width: 12px; height: 12px; margin-inline-end: 5px; border-radius: 4px; background: var(--fill); vertical-align: -1px; }
+.rm-tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 14px; }
+.rm-tiles .panel { margin: 0; text-align: center; }
+.rm-tiles b { display: block; font-size: 28px; font-weight: 700; color: var(--tint); }
+.rm-tiles small { font-size: 12.5px; color: var(--muted); }
+.season > .ss-qada:first-child { margin-top: 0; padding-top: 0; border-top: 0; }
+.rm-two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+.rm-two .ss-btn { justify-content: center; }
+.rm-two + .seg { margin-top: 10px; }
+.rm-nights { display: grid; gap: 4px; margin-top: 10px; text-align: center; }
+.rm-nights span { padding: 7px 0; border-radius: 10px; background: var(--fill); font-size: 13px; }
+.rm-nights .on { background: var(--accent); color: var(--on-accent); font-weight: 700; }
+.rm-nights .now { box-shadow: inset 0 0 0 2px var(--tint); }

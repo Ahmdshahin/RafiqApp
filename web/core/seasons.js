@@ -2,7 +2,7 @@
 /*
  * طبقة النواة (core) — المواسم: رجب، شعبان، رمضان
  * دوال خالصة. السياق ctx = {
- *   hijri(k) → { y, m, d }   // بتقويم أم القرى
+ *   hijri(k) → { y, m, d }   // أم القرى مع ضبط المستخدم لأول رمضان (core/hilal.js)
  *   getDay(k), settings, startDate
  * }
  * تعتمد على core/dates.js (addDays).
@@ -51,6 +51,8 @@ const Seasons = (() => {
     };
   }
 
+  const khatmaGoal = settings => ([2, 3].includes(settings.ramKhatma) ? settings.ramKhatma : 1);
+
   // خطة ختم القرآن في رمضان: من أول الشهر حتى اليوم k (شاملاً)
   function khatma(ctx, k) {
     const h = ctx.hijri(k);
@@ -58,12 +60,13 @@ const Seasons = (() => {
     const len = monthLength(ctx, k);
     let read = 0;
     for (let d = monthStart(ctx, k); d <= k; d = addDays(d, 1)) read += Number(ctx.getDay(d).v.quran) || 0;
-    const left = Math.max(0, MUSHAF_PAGES - read);
+    const goal = khatmaGoal(ctx.settings), total = goal * MUSHAF_PAGES;   // عدد الختمات التي نواها
+    const left = Math.max(0, total - read);
     const daysLeft = len - h.d;   // الأيام بعد اليوم
     const todayRead = Number(ctx.getDay(k).v.quran) || 0;
     // الوِرد المقترح لليوم: ما بقي (مع ما قُرئ اليوم) موزّعاً على اليوم وما بعده
     const perDay = Math.ceil((left + todayRead) / (daysLeft + 1));
-    return { read, left, len, day: h.d, daysLeft, perDay, done: left === 0, total: MUSHAF_PAGES };
+    return { read, left, len, day: h.d, daysLeft, perDay, done: left === 0, total, goal };
   }
 
   /* ---------- قضاء رمضان ----------
@@ -106,6 +109,49 @@ const Seasons = (() => {
     return seen ? { y, missed, total } : null;
   }
 
+  /* ---------- شاشة رمضان: الشهر والحصاد والعدّاد ---------- */
+  // أيام رمضان الذي يقع فيه k، وما سُجّل فيها حتى today:
+  // state: fast صام | ex عذر أو سفر بلا صيام | none لم يُسجَّل | now اليوم | up قادم
+  // nights10: ليالٍ من العشر سُجّل فيها قيام أو تراويح (ليلة ٢١ مساء اليوم العشرين)
+  function month(ctx, k, today) {
+    const from = monthStart(ctx, k), len = monthLength(ctx, k), female = ctx.settings.gender === 'female';
+    const r = { y: ctx.hijri(k).y, from, len, days: [], fasted: 0, nights: 0, pages: 0, missed: 0, nights10: 0, logged: 0 };
+    for (let i = 0; i < len; i++) {
+      const d = addDays(from, i), day = ctx.getDay(d), v = day.v;
+      const out = day.travel || (female && Scoring.excuseInfo(ctx, d).on);
+      const state = d > today ? 'up' : v.fast_ramadan ? 'fast' : out ? 'ex' : d === today ? 'now' : 'none';
+      r.days.push({ k: d, d: i + 1, state });
+      if (d > today) continue;
+      if (state === 'fast') r.fasted++; else if (state === 'ex') r.missed++;
+      if (v.taraweeh) r.nights++;
+      if (i + 1 >= LAST10_FROM && i + 1 < len && (v.taraweeh || v.qiyam)) r.nights10++;
+      r.pages += Number(v.quran) || 0;
+      if (Object.keys(v).length) r.logged++;
+    }
+    return r;
+  }
+  // كل رمضان انتهى قبل today وفيه تسجيل، الأحدث أولاً
+  function past(ctx, today) {
+    const out = [];
+    for (let d = today; d >= ctx.startDate;) {
+      const h = ctx.hijri(d), start = addDays(d, -(Math.max(1, h.d) - 1));
+      if (h.m === 9 && ctx.hijri(today).y + (ctx.hijri(today).m > 9 ? 1 : 0) > h.y) { const m = month(ctx, d, today); if (m.logged) out.push(m); }
+      d = addDays(start, -1);
+    }
+    return out;
+  }
+  /* العدّاد الآن: { to: 'fajr'|'maghrib'|'eid', from, at, night, day }
+   * night: رقم الليلة (بعد المغرب، أو قبل الفجر) — day: اليوم الذي تُسجَّل فيه صلاة الليل:
+   * التراويح تُسجَّل في يومها، فبعد منتصف الليل وقبل الفجر هي لليوم السابق */
+  function clock(ctx, k, now, pt, next) {
+    const h = ctx.hijri(k);
+    if (!pt || h.m !== 9) return null;
+    if (now < pt.fajr) return { to: 'fajr', from: new Date(pt.maghrib - 864e5), at: pt.fajr, night: h.d, day: addDays(k, -1) };
+    if (now < pt.maghrib) return { to: 'maghrib', from: pt.fajr, at: pt.maghrib, night: 0, day: k };
+    if (h.d >= monthLength(ctx, k)) return { to: 'eid', from: null, at: null, night: 0, day: k };
+    return { to: 'fajr', from: pt.maghrib, at: next ? next.fajr : null, night: h.d + 1, day: k };
+  }
+
   // أيام صيام التطوع في شعبان الحالي حتى k
   function shabanFasts(ctx, k) {
     if (ctx.hijri(k).m !== 8) return 0;
@@ -114,7 +160,7 @@ const Seasons = (() => {
     return n;
   }
 
-  return { MUSHAF_PAGES, LAST10_FROM, FITR_FROM, monthLength, monthStart, daysToRamadan, info, khatma, qadaLeft, lastRamadanYear, setQada, qadaFor, lastRamadanMissed, shabanFasts };
+  return { MUSHAF_PAGES, LAST10_FROM, FITR_FROM, monthLength, monthStart, daysToRamadan, info, khatma, khatmaGoal, month, past, clock, qadaLeft, lastRamadanYear, setQada, qadaFor, lastRamadanMissed, shabanFasts };
 })();
 
 if (typeof module !== 'undefined') module.exports = Seasons;

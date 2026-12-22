@@ -8,7 +8,7 @@
 | الجداول `push_subscriptions` و `push_sent` | من `supabase/push.sql` |
 | مفاتيح VAPID | العام في `web/notify.js` (`PUSH_PUBLIC_KEY`). الخاص خارج المستودع فقط (عند المالك) وفي أسرار الدالة |
 | أسرار الدالة | Supabase ← Edge Functions ← Secrets: `VAPID_PUBLIC_KEY` و `VAPID_PRIVATE_KEY` و `VAPID_SUBJECT` (= رابط الموقع) |
-| الدالة `push-reminders` | منشورة من محرر لوحة Supabase بمحتوى `supabase/functions/push-reminders/index.ts`، ومعه `reminders.js` و `khatma.js` و `habits.js` و `step.js`، مع Verify JWT **مغلق** (الدالة تتحقق بنفسها) |
+| الدالة `push-reminders` | منشورة من محرر لوحة Supabase بمحتوى `supabase/functions/push-reminders/index.ts`، ومعه `reminders.js` و `khatma.js` و `habits.js` و `step.js` و `hilal.js`، مع Verify JWT **مغلق** (الدالة تتحقق بنفسها) |
 | الجدولة | `pg_cron` + `pg_net`، مهمة باسم `rafiq-push` كل ٥ دقائق، من `supabase/push-cron.sql` |
 | التنظيف | الدالة تمسح من `push_sent` ما مضى عليه أسبوع (`rafiq_push_cleanup`). ومهمة `rafiq-cleanup` يومياً 03:17 UTC تمسح من `cron.job_run_details` ما مضى عليه أسبوع (٢٨٨ صفاً يومياً لولاها) |
 
@@ -34,7 +34,7 @@
    ```
 2. **الجداول:** SQL Editor ← الصق `supabase/push.sql` ← Run.
 3. **الأسرار:** Edge Functions ← Secrets: الأسرار الثلاثة أعلاه.
-4. **الدالة:** Edge Functions ← Deploy a new function ← Via Editor، الاسم `push-reminders`، وفيها `index.ts` و `reminders.js` و `khatma.js` و `habits.js` و `step.js` ← Deploy، ثم أغلق Verify JWT.
+4. **الدالة:** Edge Functions ← Deploy a new function ← Via Editor، الاسم `push-reminders`، وفيها `index.ts` و `reminders.js` و `khatma.js` و `habits.js` و `step.js` و `hilal.js` ← Deploy، ثم أغلق Verify JWT.
    (أو بأداة CLI: `supabase functions deploy push-reminders --no-verify-jwt`.)
 5. **الجدولة:** بدّل `PROJECT_REF` في `supabase/push-cron.sql`، ثم الصقه في SQL Editor ← Run.
 6. **التطبيق:** ضع المفتاح **العام** في `PUSH_PUBLIC_KEY` داخل `web/notify.js`، وارفع رقم `?v=` و `CACHE`.

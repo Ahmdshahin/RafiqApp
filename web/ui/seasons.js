@@ -48,8 +48,8 @@ function qadaBlock(k) {
   const sug = Seasons.lastRamadanMissed(c, k);
   // الاقتراح فقط قبل أن يكتب المستخدم عدداً لرمضان تلك السنة
   const hint = !set && !left && sug && sug.y === y && sug.missed
-    ? `<p class="ss-note">في رمضان ${sug.y} سجّلت عذراً أو سفراً في ${ssDays(sug.missed, true)} لم تصمها.
-        <button class="link-btn" data-ssn="qada-set" data-n="${sug.missed}" data-y="${sug.y}">اعتمد ${sug.missed}</button></p>` : '';
+    ? `<p class="ss-note">رمضان ${sug.y}: ${ssDays(sug.missed)} سجّلت ${['فيه سفراً أو عذراً ولم تصمه', 'فيهما سفراً أو عذراً ولم تصمهما'][sug.missed - 1] || 'فيها سفراً أو عذراً ولم تصمها'}.
+        <button class="link-btn" data-ssn="qada-set" data-n="${sug.missed}" data-y="${sug.y}">${['أضفه', 'أضفهما'][sug.missed - 1] || 'أضفها'} إلى القضاء</button></p>` : '';
   const label = left ? `بقي عليك <b>${ssDays(left)}</b> من قضاء رمضان`
     : set ? `أتممت قضاء رمضان ${y} — تقبّل الله` : 'هل بقي عليك أيام من رمضان الماضي؟';
   return `<div class="ss-qada">
@@ -81,6 +81,7 @@ function shabanCard(k, info) {
     <div class="ss-row"><span>${fasts ? `صمت منه تطوعاً <b>${ssDays(fasts, true)}</b>` : 'صيام التطوع في شعبان'}</span>
       <button class="ss-btn${fastedToday ? ' on' : ''}" data-ssn="fast-vol" aria-pressed="${fastedToday}">${fastedToday ? `${TICK} صمت اليوم` : 'صمت اليوم'}</button></div>
     ${qadaBlock(k)}
+    <button class="ss-btn wide" data-rm-open>استعدّ لرمضان</button>
   </section>`;
 }
 
@@ -97,30 +98,40 @@ function shawwalQadaCard(k, info) {
   </section>`;
 }
 
-function khatmaCard(k) {
+// أسبوعان بعد العيد: باب إلى حصاد رمضان في شاشته
+function harvestCard(info) {
+  const stamp = `${info.y}-10`;
+  if (info.d > 15 || seasonClosed('harvest', stamp) || !Seasons.past(seasonCtx(), todayKey()).some(m => m.y === info.y)) return '';
+  return `<section class="season" aria-label="حصاد رمضان"><div class="ss-head"><b>حصاد رمضان</b><small>تقبّل الله منك</small>${ssClose('harvest', stamp)}</div>
+    <button class="ss-btn wide" data-rm-open>اعرضه</button></section>`;
+}
+
+// goal: اختيار عدد الختمات مفتوح (ramadan.js)
+function khatmaCard(k, goal = '') {
   const p = Seasons.khatma(seasonCtx(), k);
   if (!p) return '';
-  const pct = Math.min(100, Math.round((p.read / p.total) * 100));
-  const line = p.done ? 'ختمت القرآن في هذا الشهر — تقبّل الله منك.'
-    : p.daysLeft === 0 ? `بقي ${String(p.left)} صفحة، واليوم آخر الشهر.`
-    : `لتختم قبل نهاية الشهر: <b>${String(p.perDay)}</b> صفحة اليوم وكل يوم بعده.`;
-  return `<section class="season ss-khatma" aria-label="ختم القرآن في رمضان">
-    <div class="ss-head"><b>ختم القرآن في رمضان</b><small>${String(p.read)} من ${String(p.total)} صفحة</small></div>
+  const pct = Math.min(100, Math.round((p.read / p.total) * 100)), today = Number(getDay(k).v.quran) || 0;
+  const line = p.done ? `${p.goal > 1 ? 'أتممت ما نويت من الختمات' : 'ختمت القرآن في هذا الشهر'} — تقبّل الله منك.`
+    : `${p.read} من ${p.total} صفحة · وردك اليوم ${p.perDay}${today ? `، قرأت منها ${today}` : ''}`;
+  return `<section class="season ss-khatma" aria-label="ختمتي في رمضان"><div class="ss-head"><b>ختمتي</b></div>
     <div class="ss-bar" role="progressbar" aria-valuemin="0" aria-valuemax="${p.total}" aria-valuenow="${p.read}" aria-label="صفحات رمضان"><i style="width:${pct}%"></i></div>
-    <p class="ss-note">${line} الحساب من صفحات «الورد القرآني» منذ أول رمضان.</p>
+    <p class="ss-note">${line}</p>
+    <div class="rm-two"><button class="ss-btn on" data-rm="quran">أكمل القراءة</button><button class="ss-btn" data-rm="goal-open" aria-expanded="${!!goal}">تعديل الهدف</button></div>${goal}
   </section>`;
 }
 
-function last10Card(k, info) {
-  const night = info.d + 1;   // ليلة اليوم التالي تبدأ بغروب شمس هذا اليوم
-  const len = Seasons.monthLength(seasonCtx(), k);
-  const odd = night % 2 === 1;
-  const nightTxt = night <= len ? `الليلة: ليلة ${night}${odd ? ' — من الليالي الوترية' : ''}` : 'آخر أيام رمضان — الليلة ليلة العيد';
+// العشر الأواخر: الدعاء، وشريط الليالي (night: الليلة الآن)، والأدلة
+function last10Card(k, night) {
+  const m = Seasons.month(seasonCtx(), k, k), strip = [];
+  for (let n = Seasons.LAST10_FROM + 1; n <= m.len; n++) {
+    const v = getDay(addDays(m.from, n - 2)).v, on = v.taraweeh || v.qiyam;   // ليلة ٢١ مساء اليوم العشرين
+    strip.push(`<span class="${on ? 'on' : ''}${n === night ? ' now' : ''}" aria-label="ليلة ${n}${on ? '، فيها قيام' : ''}">${n}</span>`);
+  }
   return `<section class="season ss-last10" aria-label="العشر الأواخر">
-    <div class="ss-head"><b>العشر الأواخر</b><small>${nightTxt}</small></div>
-    ${ssHadith(SEASON_TEXTS.last10)}
-    <div class="ss-dua"><small>دعاء ليلة القدر</small><p>${esc(SEASON_TEXTS.qadr.dua)}</p></div>
+    <div class="ss-dua"><small>دعاء ليلة القدر</small><p>${esc(SEASON_TEXTS.qadr.dua)}</p><small>${esc(SEASON_TEXTS.qadr.ref)}</small></div>
+    <div class="rm-nights" style="grid-template-columns:repeat(${strip.length},1fr)">${strip.join('')}</div>
     <details class="ss-more"><summary>الدليل والاعتكاف</summary>
+      ${ssHadith(SEASON_TEXTS.last10)}
       ${ssAyah(SEASON_TEXTS.qadrAyah)}
       ${ssHadith(SEASON_TEXTS.qadr)}
       ${ssHadith(SEASON_TEXTS.itikaf)}
@@ -140,25 +151,40 @@ function fitrCard(info) {
   </section>`;
 }
 
+/* ---------- كارت «اليوم» (بدل بطاقات رمضان المتفرقة)، والشاشة في ramadan.js ---------- */
+// أين نحن الآن: قبل الفجر أو نهاراً أو بعد المغرب، والعدّاد
+const rmNow = (now = new Date(), k = todayKey()) => Seasons.clock(seasonCtx(), k, now, prayerTimesFor(k), prayerTimesFor(addDays(k, 1)));
+const rmLeft = ms => { const m = Math.max(0, Math.ceil(ms / 60000)); return `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`; };
+function ramadanTodayCard(k, info) {
+  const c = k === todayKey() ? rmNow() : null, out = excuseInfo(k).on;   // يوم فائت مفتوح: بلا عدّاد
+  let head = `رمضان · اليوم ${info.d}`, big = '';
+  if (c && c.at && !out) { head = c.to === 'maghrib' ? 'باقٍ على الإفطار' : 'باقٍ على نهاية السحور'; big = `<b class="rm-mini" data-at="${c.at.getTime()}">${rmLeft(c.at - Date.now())}</b>`; }
+  else if (c && c.to === 'eid') head = 'الليلة ليلة العيد';
+  const night = c && c.night >= Seasons.LAST10_FROM + 1 ? `ليلة ${c.night} من العشر الأواخر` : info.last10 ? 'العشر الأواخر' : '';
+  const fitr = info.fitr && S.settings.fitr !== info.fitrYear ? 'زكاة الفطر قبل العيد' : '';
+  const sub = [night, fitr].filter(Boolean).join(' · ');
+  return `<button class="rm-card" data-rm-open aria-label="شاشة رمضان"><span><small>${head}</small>${big}${sub ? `<small>${sub}</small>` : ''}</span><i>شاشة رمضان ‹</i></button>`;
+}
+
 // كل بطاقات اليوم بالترتيب: زكاة الفطر، العشر الأواخر، الختم، رجب/شعبان، القضاء بعد رمضان
 function seasonHTML(k) {
   if (k !== todayKey() || typeof Seasons === 'undefined' || typeof SEASON_TEXTS === 'undefined') return '';
   const info = Seasons.info(seasonCtx(), k);
   let out = '';
-  if (info.fitr) out += fitrCard(info);
-  if (info.last10) out += last10Card(k, info);
-  if (info.ramadan) out += khatmaCard(k);
+  if (info.ramadan) out += ramadanTodayCard(k, info);   // رمضان كله في شاشته (ramadan.js)
+  else if (info.fitr) out += fitrCard(info);            // صباح العيد
   if (info.rajab) out += rajabCard(info);
   if (info.shaban) out += shabanCard(k, info);
-  if (info.m === 10 && info.d >= 2) out += shawwalQadaCard(k, info);
+  if (info.m === 10 && info.d >= 2) out += harvestCard(info) + shawwalQadaCard(k, info);
   return out;
 }
 
 /* ---------- التفاعل ---------- */
 document.addEventListener('click', e => {
   const b = e.target.closest && e.target.closest('[data-ssn]');
-  if (!b || view !== 'today') return;
-  const k = cur, act = b.dataset.ssn, t = todayKey();
+  const inTool = view === 'tools' && toolState.open === 'ramadan';
+  if (!b || (view !== 'today' && !inTool)) return;
+  const k = inTool ? todayKey() : cur, act = b.dataset.ssn, t = todayKey();
   if (act === 'close') {
     closeSeason(b.dataset.id, b.dataset.stamp);
   } else if (act === 'fast-vol') {
