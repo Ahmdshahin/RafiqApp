@@ -1323,7 +1323,7 @@ html[dir="ltr"] .sec-switch.part::after { transform: translateX(10px); }
 
 /* بطاقات مربعة */
 .tl-quad, .tl-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-.tl-pair { margin-top: 10px; }
+.tl-pair, .tl-pair + .tl-list { margin-top: 10px; }
 .tl-card {
   position: relative; border: 0; background: var(--cell); color: var(--text); text-align: start;
   border-radius: 20px; padding: 14px; min-height: 128px;
