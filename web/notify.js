@@ -65,6 +65,11 @@ function notifSupported() {
 function notifPermission() {
   return notifSupported() ? Notification.permission : 'unsupported';
 }
+// لماذا لن يصل التذكير كما اختاره (أو '')
+function notifMutedText() {
+  if (S.settings.notify.level === 'off') return 'التذكيرات متوقفة من الإعدادات ← التنبيهات.';
+  return notifPermission() === 'denied' ? 'التنبيهات مرفوضة من المتصفح، فيظهر التذكير والتطبيق مفتوح فقط.' : '';
+}
 function requestNotifPermission() {
   return Notification.requestPermission();
 }
@@ -104,10 +109,13 @@ function dueReminders(now, log, pt, synced, wx) {
   const ya = nm ? ` يا ${nm}` : '';
   const t = ms => new Date(ms);
   const out = [];
+  // خطوة الأسبوع: تذكير بندها يصل ولو كان نوعه مطفأ، ومعه سطرها (step.js)
+  const step = synced && typeof stepReminder === 'function' ? stepReminder() : null;
   const add = (type, id, at, until, title, body, extra) => {
-    if (!types[type] || log[id]) return;
+    const mine = !!step && step.id === id;
+    if ((!types[type] && !mine) || log[id]) return;
     if (now < at || now > until) return;
-    out.push({ id, type, at, title, body, ...extra });
+    out.push({ id, type, at, title, body: mine ? `${body}\n${step.line}` : body, ...extra });
   };
 
   const after = (d, m) => t(d.getTime() + m * MIN);
@@ -149,11 +157,16 @@ function dueReminders(now, log, pt, synced, wx) {
     if (due('duha')) add('nawafil', 'duha', after(pt.duha, RAT.duhaNotifyAfter), after(pt.dhuhr, -RAT.duhaBeforeDhuhr),
       RT.duhaTitle, RT.duhaBody, { card: 'duha', action: 'افتح' });
     const nightAt = after(pt.isha, RAT.nightAfterIsha), nightEnd = after(pt.isha, 5 * 60);
-    if (due('witr')) add('nawafil', 'witr', nightAt, nightEnd, RT.witrTitle, RT.witrBody(ya), { card: 'witr', action: 'افتح' });
+    if (due('witr') && !(step && step.id === 'qiyam')) add('nawafil', 'witr', nightAt, nightEnd, RT.witrTitle, RT.witrBody(ya), { card: 'witr', action: 'افتح' });
     else if (due('qiyam')) add('nawafil', 'qiyam', nightAt, nightEnd, RT.qiyamTitle, RT.qiyamBody(ya), { card: 'qiyam', action: 'افتح' });
 
     if (!(day.r && day.r.g && day.r.i)) add('reflect', 'reflect', after(pt.isha, RAT.reflectAfterIsha), nightEnd,
       RT.reflectTitle, RT.reflectBody(PRAYERS.filter(p => day.v[p]).length, ya), { card: 'reflect', action: 'اكتب' });
+
+    if (step && step.id === Step.OWN && !log[Step.OWN]) {
+      const at = after(pt[step.slot], RAT.stepAfterPrayer);
+      if (now >= at && now <= after(at, 180)) out.push({ ...step.own, type: 'step', at });
+    }
 
     // عاداتي: تذكير واحد بعد الصلاة المختارة، لما لم يُسجَّل (يختاره المستخدم في العادة نفسها)
     if (typeof hbNotices === 'function') for (const { slot, ...n } of hbNotices(k)) {

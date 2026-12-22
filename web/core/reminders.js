@@ -30,6 +30,7 @@ const Reminders = (() => {
     nightAfterIsha: 90,      // الوتر أو قيام الليل
     reflectAfterIsha: 120,
     zakatAfterDhuhr: 60,     // تذكير موعد الزكاة
+    stepAfterPrayer: 60,     // تذكير «خطة الأسبوع» لما ليس له تذكير (نصّه في core/step.js)
     habitAfterPrayer: 45,    // تذكير «عاداتي» بعد الصلاة المختارة (نصّه في core/habits.js)
   };
   const DEFAULT_CAP = 6;     // الحد الأقصى اليومي الافتراضي

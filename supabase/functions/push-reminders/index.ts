@@ -31,6 +31,7 @@ import * as adhan from 'npm:adhan@4.4.3';
 import Reminders from './reminders.js';
 import Khatma from './khatma.js';
 import Habits from './habits.js';
+import Step from './step.js';
 
 // المفتاح السري الجديد، أو service_role القديم إن لم يوجد (القديم يتوقف بنهاية ٢٠٢٦)
 const key = JSON.parse(Deno.env.get('SUPABASE_SECRET_KEYS') || '{}').default || Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
@@ -172,6 +173,31 @@ async function run(now: Date) {
     }
     const lab = (p: string) => p === 'dhuhr' && jumuah ? 'الجمعة' : LABEL[p];
 
+    // إعدادات المستخدم — تُقرأ مرة واحدة عند الحاجة
+    let setts: { targets: Record<string, boolean>; start: string | null; step: any } | null = null;
+    const userSettings = async () => {
+      if (setts === null) {
+        const { data: st } = await supa.from('user_settings').select('settings,start_date').eq('user_id', sub.user_id).maybeSingle();
+        const s = (st && st.settings) || {};
+        setts = { targets: s.targets || {}, start: (st && st.start_date) || null, step: s.step };
+      }
+      return setts!;
+    };
+    // خطة الأسبوع: أي تذكير يحمل خطوته اليوم. لا نقرأها إلا حين يقترب موعد من مواعيدها
+    const plus = (d: Date, m: number) => new Date(d.getTime() + m * MIN);
+    const stepTimes = [plus(pt.sunrise, -AT.fajrEndBefore), plus(pt.sunrise, AT.morningAfterSunrise), plus(pt.sunrise, AT.duhaAfterSunrise + AT.duhaNotifyAfter),
+      plus(pt.asr, AT.eveningAfterAsr), plus(pt.isha, AT.nightAfterIsha), plus(pt.dhuhr, AT.jumuahLogAfter),
+      ...PRAYERS.flatMap(p => [AT.logAfter, AT.stepAfterPrayer].map(m => plus((pt as any)[p] as Date, m)))];
+    let step: any = null, stepP: any = null, stepId: string | null = null;
+    if (stepTimes.some(t => inWin(t.getTime()))) {
+      step = Step.clean((await userSettings()).step);
+      if (step && step.remind) {
+        const recs = await recentRecs();
+        stepP = Step.progress(step, recs, day, (k: string) => excuseOn(recs, k));
+        stepId = Step.carrier(step, stepP);
+      }
+    }
+
     PRAYERS.forEach((pid, i) => {
       const at = (pt as any)[pid] as Date;
       const jm = pid === 'dhuhr' && jumuah;
@@ -184,7 +210,7 @@ async function run(now: Date) {
         build: r => T.prayerTimeBody(i, call, ya, PRAYERS.slice(0, i).filter(p => logged(r, p)).map(lab), jm),
       });
       const logAt = new Date(at.getTime() + (jm ? AT.jumuahLogAfter : AT.logAfter) * MIN);
-      if (types.prayerLog && (!end || logAt < end)) {   // لا تذكير بعد خروج الوقت
+      if ((types.prayerLog || stepId === `log-${pid}`) && (!end || logAt < end)) {   // لا تذكير بعد خروج الوقت
         due.push({
           id: `log-${pid}`, tag: `prayer-${pid}`, at: logAt, card: pid, actions: jm ? JUMUAH_LOG_ACTIONS : LOG_ACTIONS, excusable: true,
           title: T.logTitle(lab(pid)),
@@ -205,7 +231,7 @@ async function run(now: Date) {
 
     // قبل خروج وقت الفجر: يحلّ محل «هل صلّيت الفجر؟» (نفس الوسم)، ولا يُرسل إن سُجّل الفجر
     const fajrEndAt = new Date(pt.sunrise.getTime() - AT.fajrEndBefore * MIN);
-    if ((types.fajrEnding ?? types.prayerLog) && fajrEndAt.getTime() > pt.fajr.getTime() + (AT.logAfter + 5) * MIN) {
+    if (((types.fajrEnding ?? types.prayerLog) || stepId === 'fajr-ending') && fajrEndAt.getTime() > pt.fajr.getTime() + (AT.logAfter + 5) * MIN) {
       due.push({ id: 'fajr-ending', tag: 'prayer-fajr', at: fajrEndAt, card: 'fajr', actions: LOG_ACTIONS, excusable: true,
         title: T.fajrEndingTitle,
         body: T.fajrEndingBody(pt.sunrise.getTime() - fajrEndAt.getTime(), ya),
@@ -225,40 +251,37 @@ async function run(now: Date) {
     }
 
     // أذكار الصباح والمساء — نفس نصوص web/notify.js؛ لمن يستهدفها ولم يسجّلها اليوم
-    let setts: { targets: Record<string, boolean>; start: string | null } | null = null;
-    const userSettings = async () => {
-      if (setts === null) {
-        const { data: st } = await supa.from('user_settings').select('settings,start_date').eq('user_id', sub.user_id).maybeSingle();
-        setts = { targets: (st && st.settings && st.settings.targets) || {}, start: (st && st.start_date) || null };
-      }
-      return setts!;
-    };
     // البند من بنوده المستهدفة ما لم يُلغِه (targets[id] === false) — مثل Scoring.isTargeted
     const targeted = async (id: string) => (await userSettings()).targets[id] !== false;
-    if (types.adhkar) {
+    if (types.adhkar || stepId === 'adhkar-morning') {
       due.push({ id: 'adhkar-morning', tag: 'adhkar-morning', at: new Date(pt.sunrise.getTime() + AT.morningAfterSunrise * MIN), card: 'morning',
         title: T.morningTitle(ya), body: T.morningBody,
         needTarget: 'morning', needRec: r => !(r.v && r.v.morning) });
+    }
+    if (types.adhkar || stepId === 'adhkar-evening') {
       due.push({ id: 'adhkar-evening', tag: 'adhkar-evening', at: new Date(pt.asr.getTime() + AT.eveningAfterAsr * MIN), card: 'evening',
         title: T.eveningTitle, body: T.eveningBody(ya),
         needTarget: 'evening', needRec: r => !(r.v && r.v.evening) });
     }
 
     // الضحى والوتر وقيام الليل — نفس نصوص web/notify.js، ولا تُرسل في أيام العذر
-    if (types.nawafil) {
+    const naf = (id: string) => types.nawafil || stepId === id;
+    if (naf('duha')) {
       const duha = new Date(pt.sunrise.getTime() + AT.duhaAfterSunrise * MIN), duhaAt = new Date(duha.getTime() + AT.duhaNotifyAfter * MIN);
       if (duhaAt.getTime() < pt.dhuhr.getTime() - AT.duhaBeforeDhuhr * MIN) due.push({ id: 'duha', tag: 'duha', at: duhaAt, card: 'duha', excusable: true,
         title: T.duhaTitle, body: T.duhaBody,
         needTarget: 'duha', needRec: r => !(Number(r.v && r.v.duha) >= 2) });
+    }
+    if (naf('witr') || naf('qiyam')) {
       const nightAt = new Date(pt.isha.getTime() + AT.nightAfterIsha * MIN);
-      // الوتر أولاً؛ وإن صلّاه (أو ليس من بنوده) فقيام الليل
-      due.push({ id: 'witr', tag: 'witr', at: nightAt, card: 'witr', excusable: true,
+      // الوتر أولاً؛ وإن صلّاه (أو ليس من بنوده) فقيام الليل. وإن كان القيام خطوته فهو الأول
+      if (naf('witr') && stepId !== 'qiyam') due.push({ id: 'witr', tag: 'witr', at: nightAt, card: 'witr', excusable: true,
         title: T.witrTitle, body: T.witrBody(ya),
         needTarget: 'witr', needRec: r => !(Number(r.v && r.v.witr) >= 1) });
-      due.push({ id: 'qiyam', tag: 'qiyam', at: nightAt, card: 'qiyam', excusable: true,
+      if (naf('qiyam')) due.push({ id: 'qiyam', tag: 'qiyam', at: nightAt, card: 'qiyam', excusable: true,
         title: T.qiyamTitle, body: T.qiyamBody(ya),
         needTarget: 'qiyam', needRec: r => !(r.v && r.v.qiyam),
-        skipIf: async r => (await targeted('witr')) && !(Number(r.v && r.v.witr) >= 1) });   // يُرسل الوتر بدلاً منه
+        skipIf: async r => stepId !== 'qiyam' && (await targeted('witr')) && !(Number(r.v && r.v.witr) >= 1) });   // يُرسل الوتر بدلاً منه
     }
 
     // يوم لم يُسجَّل أمس: رسالة واحدة بين ٨ صباحاً و١ ظهراً (وبعد الفجر بساعة على الأقل)
@@ -278,6 +301,8 @@ async function run(now: Date) {
       title: T.reflectTitle, body: '',
       needRec: r => !(r.r && r.r.g && r.r.i),
       build: r => T.reflectBody(PRAYERS.filter(p => logged(r, p)).length, ya) });
+
+    if (stepId === Step.OWN) due.push({ ...Step.own(step, stepP), at: plus((pt as any)[step.slot] as Date, AT.stepAfterPrayer), needTarget: step.id });
 
     // عاداتي: بعد الصلاة المختارة، لما لم يُسجَّل. لا نقرأ العادات إلا حين تقترب إحدى المواعيد الخمسة
     const habitAt = (p: string) => new Date(((pt as any)[p] as Date).getTime() + AT.habitAfterPrayer * MIN);
@@ -341,6 +366,7 @@ async function run(now: Date) {
       if (r.skipIf && await r.skipIf(await record())) continue;
       if (!r.nocap && await capReached()) continue;   // بلغ الحد اليومي («قبل الإقامة» خارج الحد)
       let body = r.build ? r.build(await record()) : r.body;
+      if (r.id === stepId && stepId !== Step.OWN) body += `\n${Step.line(stepP)}`;
       const key = `${day}|${r.id}`;
       const { error: dup } = await supa.from('push_sent').insert({ sub_id: sub.id, key });
       if (dup) continue;   // أُرسل من قبل

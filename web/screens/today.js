@@ -249,16 +249,17 @@ function cardHTML(it, day, k = cur) {
   const cls = `card${done ? ' done' : ''}${!app ? ' muted' : ''}`;
   const off = !app ? `<span class="sub">${excusedOut(it, day, k) ? 'خارج النسبة (عذر)' : 'خارج النسبة (سفر)'}</span>` : '';
   const name = itemName(it, k);
+  const tag = typeof stepTagHTML === 'function' ? stepTagHTML(it.id, k) : '';   // «خطوتك» (step.js)
   const sub = (jm && JUMUAH_SUBS[it.id]) || it.sub;
   const subHTML = sub ? `<span class="sub">${sub}</span>` : '';
 
   switch (it.type) {
     case 'check':
       return `<button class="${cls}" id="card-${it.id}" data-act="check" data-id="${it.id}" aria-pressed="${done}">
-        <span class="name">${name}${off || srcSub(it, v) || subHTML}</span><span class="tick">${TICK}</span></button>`;
+        <span class="name">${name}${tag}${off || srcSub(it, v) || subHTML}</span><span class="tick">${TICK}</span></button>`;
 
     case 'prayer':
-      return `<div class="${cls} prayer" id="card-${it.id}"><span class="name">${name}${off}</span>
+      return `<div class="${cls} prayer" id="card-${it.id}"><span class="name">${name}${tag}${off}</span>
         <div class="seg" role="group" aria-label="${name}">
           ${PRAYER_OPTS.map(([val, lab]) => `<button class="${val}" data-act="prayer" data-id="${it.id}" data-val="${val}" aria-pressed="${v === val}">${jm && it.id === 'dhuhr' ? JUMUAH_OPTS[val] : lab}</button>`).join('')}
         </div></div>`;
@@ -268,19 +269,19 @@ function cardHTML(it, day, k = cur) {
       const need = it.full || it.min;
       const minTxt = need === 1 ? 'ركعة' : need === 2 ? 'ركعتين' : need === 4 ? 'أربع ركعات' : `${need} ركعات`;
       const note = off || subHTML || `<span class="sub">مكتمل من ${minTxt}</span>`;
-      return `<div class="${cls}" id="card-${it.id}"><span class="name">${name}${note}</span>${stepper(it, n, 'ركعات')}</div>`;
+      return `<div class="${cls}" id="card-${it.id}"><span class="name">${name}${tag}${note}</span>${stepper(it, n, 'ركعات')}</div>`;
     }
 
     case 'pages': {
       const n = v || 0;
       const src = srcSub(it, v);
-      return `<div class="${cls}" id="card-${it.id}"><span class="name">${it.name}${src}<span class="sub">الهدف: ${S.settings.quranTarget} صفحة يومياً</span></span>${stepper(it, n, 'صفحة', true)}</div>`;
+      return `<div class="${cls}" id="card-${it.id}"><span class="name">${it.name}${tag}${src}<span class="sub">الهدف: ${S.settings.quranTarget} صفحة يومياً</span></span>${stepper(it, n, 'صفحة', true)}</div>`;
     }
 
     case 'counter': {
       const on = !!(v && v.d);
       const n = v && v.n ? v.n : '';
-      return `<div class="${cls}" id="card-${it.id}"><span class="name">${it.name}${srcSub(it, v)}</span>
+      return `<div class="${cls}" id="card-${it.id}"><span class="name">${it.name}${tag}${srcSub(it, v)}</span>
         <span class="counter-row">
           <input type="number" inputmode="numeric" min="0" placeholder="العدد" value="${n}" data-act="counter-n" data-id="${it.id}" aria-label="عدد ${it.name} (اختياري)">
           <button class="tick${on ? ' on' : ''}" data-act="counter" data-id="${it.id}" aria-pressed="${on}" aria-label="${it.name}">${TICK}</button>

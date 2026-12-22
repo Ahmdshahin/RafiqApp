@@ -21,7 +21,7 @@ const Habits = (() => {
   const HISTORY = { day: 28, days: 12, week: 12, month: 12 };
   const DONE_ACTIONS = [{ action: 'done', title: 'تمّت ✓' }, { action: 'open', title: 'فتح' }];
 
-  const num = n => Number(n).toLocaleString('ar-EG');
+  const num = arNum;
   const times = n => (n === 1 ? 'مرة' : n === 2 ? 'مرتان' : `${num(n)} ${n <= 10 ? 'مرات' : 'مرة'}`);
   const key = id => 'h:' + id;
   const isDay = k => typeof k === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(k);

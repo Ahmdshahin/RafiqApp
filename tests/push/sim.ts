@@ -12,6 +12,7 @@ src = src.replace(/\r\n/g, '\n')
 src = src.replace("from './reminders.js'", `from '${new URL('../../supabase/functions/push-reminders/reminders.js', here).href}'`);
 src = src.replace("from './khatma.js'", `from '${new URL('../../supabase/functions/push-reminders/khatma.js', here).href}'`);
 src = src.replace("from './habits.js'", `from '${new URL('../../supabase/functions/push-reminders/habits.js', here).href}'`);
+src = src.replace("from './step.js'", `from '${new URL('../../supabase/functions/push-reminders/step.js', here).href}'`);
 src = src.replace('const WX_MEMO = new Map', 'export const WX_MEMO = new Map');
 const tmp = await Deno.makeTempFile({ suffix: '.ts' });
 await Deno.writeTextFile(tmp, src);
@@ -144,6 +145,18 @@ await expect('عاداتي: موقوفة أو محذوفة أو لمستخدم �
 await expect('عاداتي: بيانات تالفة لا تُسقط الدالة', hb([null, { id: 'x' }, HB({ r: 'evil', off: 'x' })]), []);
 await expect('عاداتي: تصل قبل بدء الهدوء', hb([HB({ r: 'maghrib' })], {}, { quiet: 21 }), ['habits-maghrib']);
 await expect('عاداتي: ولا تأتي بعد بدء الهدوء', hb([HB({ r: 'isha' })], {}, { quiet: 17 }), []);
+// خطة الأسبوع: الخطوة تبدأ السبت ١٢، واليوم الاثنين ١٤؛ كل أنواع التنبيهات مطفأة إلا ما يُذكر
+const stp = (o: any) => ({ id: 'fajr', name: 'الفجر في وقته', m: 'time', need: 1, goal: 5, had: 3, from: '2026-12-12', remind: true, slot: 'fajr', ex: true, tr: false, nf: false, ...o });
+const st = async (o: any, recs: any = {}, types: any = {}, more: any = {}) => { reset({ prayerLog: false, ...types }, { [yday]: { v: { fajr: 'jamaa' } }, ...recs }, { step: stp(o), ...more }); return await sentIds(); };
+await expect('الخطوة: «أدرك الفجر» يصل مع سطرها ولو كان مطفأً', (async () => [...await st({}), SENT[0].body.split('\n').pop()])(), ['fajr-ending', 'خطوتك هذا الأسبوع: ١ من ٥.']);
+await expect('الخطوة: لا تنبيهان إن كان مفعّلاً', st({}, {}, { fajrEnding: true }), ['fajr-ending']);
+await expect('الخطوة: بلا تذكير، أو مسجّلة، أو منتهية، أو تالفة', (async () => [...await st({ remind: false }), ...await st({}, { [day]: { v: { fajr: 'alone' } } }), ...await st({ from: '2026-12-01' }), ...await st({ goal: 'x' })])(), []);
+await expect('الخطوة: اكتمل الهدف فلا تذكير', st({ goal: 1 }), []);
+await expect('الخطوة: يوم عذر', st({}, { [yday]: { v: {}, excuse: true } }), []);
+await expect('الخطوة: أذكار الصباح وحدها، لا المساء', st({ id: 'morning', m: 'check', ex: false }), ['adhkar-morning']);
+await expect('الخطوة: قيام الليل يسبق الوتر', st({ id: 'qiyam', m: 'check', slot: 'isha' }, {}, { nawafil: true }), ['duha', 'qiyam']);
+await expect('الخطوة: بند بلا تذكير يأخذ واحداً بعد صلاته', (async () => [...await st({ id: 'quran', name: 'الورد القرآني', m: 'count', need: 2, slot: 'maghrib', ex: false }), SENT[0].title, SENT[0].body, SENT[0].card])(), ['step', 'خطوتك: الورد القرآني', 'لم تسجّلها اليوم بعد. أنجزت ٠ من ٥ حتى الآن.', 'quran']);
+await expect('الخطوة: بند ألغاه من بنوده', st({ id: 'quran', m: 'count', need: 2, slot: 'maghrib' }, {}, {}, { targets: { quran: false } }), []);
 // الختمة الجماعية: لصاحبها وحده، مرة واحدة، بعد انتهاء الهدوء، وخارج الحد اليومي
 reset({ ...T, adhkar: false, nawafil: false, missed: false, cap: 1 }, { [yday]: { v: { fajr: 'jamaa' } } }, {}, '2026-12-01', 23);
 DB.khatma_notices_due = [{ id: 7, user_id: 'u1', khatma_id: 'kk', kind: 'invite', data: { khatma: 'ختمة العيلة', split: 30, who: 'منى' } }, { id: 8, user_id: 'u1', khatma_id: 'kk', kind: 'late', data: { khatma: 'ختمة العيلة', split: 30, n: 17 } }, { id: 9, user_id: 'u2', khatma_id: 'kk', kind: 'end', data: { khatma: 'ختمة العيلة' } }];

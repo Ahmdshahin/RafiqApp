@@ -149,6 +149,14 @@ with sync_playwright() as p:
     check('الحذف يصل، ومعه السجل، ولا تعود العادة', names(A) == names(B) == 'ب' and not A.evaluate("Object.keys(getDay(todayKey()).v).includes('h:habita')"), names(A))
     check('الفريضة المسجّلة في اليوم نفسه لم تتأثر', A.evaluate("getDay(todayKey()).v.fajr") == 'jamaa')
 
+    # خطوة الأسبوع: تصل للجهاز الآخر مع الإعدادات، وإنهاؤها لا تُرجعه نسخة قديمة
+    step = lambda pg: pg.evaluate("[(stNow() || {}).id, S.settings.stepOff || null]")
+    A.evaluate("stSet({ step: { ...Step.of(scoringCtx(), BY_ID.witr), goal: 4, had: 2, from: todayKey(), remind: true }, stepOff: null })")
+    sync(A); sync(B)
+    check('الخطوة وصلت للجهاز الآخر', step(B) == ['witr', None], str(step(B)))
+    B.evaluate("stSet({ step: null, stepOff: '2030-01-05' })"); sync(B); sync(A); sync(B)
+    check('إنهاؤها يصل ولا تعود', step(A) == step(B) == [None, '2030-01-05'], str(step(A)))
+
     for pg in (A, B, C): check(f'لا أخطاء JavaScript على {pg.name}', not pg.errs, '; '.join(pg.errs[:2]))
     b.close()
 

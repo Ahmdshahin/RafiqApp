@@ -166,16 +166,13 @@ function renderStats() {
         </div></div>`;
     }
   } else if (compare) {
-    const withD = rows.filter(x => x.prev !== null).map(x => ({ ...x, d: Math.round((x.r - x.prev) * 100) }));
-    const ups = withD.filter(x => x.d >= 5).sort((a, b) => b.d - a.d).slice(0, 3);
-    const downs = withD.filter(x => x.d <= -5).sort((a, b) => a.d - b.d).slice(0, 3);
+    const { ups, downs, low } = Focus.trends(rows);
     const li = (arr, cls) => arr.length
       ? arr.map(x => `<li><span>${x.it.label}</span><span class="delta ${cls}">${cls === 'up' ? '↑' : '↓'} ${Math.abs(x.d)}</span></li>`).join('')
       : '<li><span class="delta none">لا شيء</span></li>';
     let focus;
     if (downs.length) focus = `<b>ركّز على:</b> ${downs.map(x => x.it.label).join('، ')}`;
     else {
-      const low = rows.filter(x => x.r < 0.7).sort((a, b) => a.r - b.r).slice(0, 3);
       focus = low.length
         ? `<b>ركّز على:</b> ${low.map(x => x.it.label).join('، ')} — أقل البنود التزاماً في ${P.thisName}.`
         : `لا تراجع في ${P.thisName} — ثبّتك الله وزادك.`;
@@ -251,6 +248,7 @@ function renderStats() {
     <div class="big"><b>${pct(overall)}</b>${compare ? deltaHTML(overall, overallPrev, true) : periodEnd(kind, prevS) >= S.startDate ? '' : `<span class="badge">${P.name} أساس</span>`}</div>
     <p class="note">${compare ? cmpNote : periodEnd(kind, prevS) >= S.startDate ? `لا توجد أيام مسجّلة في الجزء المقابل من ${P.prevName} للمقارنة.` : `أول ${P.name} لك في رفيق — هو الأساس، والمقارنة تبدأ بعده.`}</p>
   </div>
+  ${kind === 'week' && isCurrent && typeof stepCardHTML === 'function' ? stepCardHTML() : ''}
   ${trend}
   ${comparison}
   ${summary}

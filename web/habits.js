@@ -5,7 +5,7 @@
  *   وتسجيل كل يوم في سجل اليوم نفسه (setVal) فيتزامن معه. لا تدخل في نسبة اليوم.
  * - من أغلق القسم قبل أن يضيف شيئاً (S.settings.habitsOff) يجده في الإعدادات ← البنود المستهدفة.
  * يعتمد على: app.js (S, cur, view, render, esc, toast, haptic, fmt, TICK) و infra/store.js و infra/toolsync.js و sync.js
- *           و notify.js (maybeAskNotify, notifPermission) و ui/common.js (AR_NUM). النوافذ بأصناف .ts-sheet.
+ *           و notify.js (maybeAskNotify, notifMutedText) و ui/common.js (AR_NUM, drawSheet). النوافذ بأصناف .ts-sheet.
  */
 const HB_IDEAS = [
   { name: 'أتصل بأمي', f: 'week', n: 1 }, { name: 'أزور جدّتي', f: 'month', n: 2 },
@@ -83,15 +83,8 @@ function habitsSettingsRow() {
 function hbOpen(sheet, id = null) { Object.assign(hbUI, { sheet, id }); hbDraw(); }
 function hbClose() { if (!hbUI.sheet) return; Object.assign(hbUI, { sheet: null, id: null, form: null }); hbDraw(); }
 function hbDraw() {
-  let host = document.getElementById('hbHost');
-  if (!host) { host = document.createElement('div'); host.id = 'hbHost'; document.body.appendChild(host); }
-  const old = host.querySelector('.ts-sheet'), top = old && old.dataset.s === hbUI.sheet ? old.scrollTop : 0;
   const body = { form: hbFormHTML, one: hbOneHTML, all: hbAllHTML }[hbUI.sheet];
-  const html = body ? body() : '';
-  host.innerHTML = html ? `<div class="ts-dim" data-hb="close"></div>
-    <div class="ts-sheet hb-sheet" data-s="${hbUI.sheet}" role="dialog" aria-modal="true" aria-labelledby="hbT"><span class="ts-grab" aria-hidden="true"></span>${html}</div>` : '';
-  const el = host.querySelector('.ts-sheet');
-  if (el) { if (old) el.style.animation = 'none'; el.scrollTop = top; }
+  drawSheet('hbHost', hbUI.sheet, body ? body() : '', { cls: 'hb-sheet', labelledby: 'hbT', close: 'data-hb="close"' });
 }
 const hbChips = (items, on, act) => items.map(([v, l]) => `<button class="chip" data-hb="${act}" data-val="${v}" aria-pressed="${on(v)}">${l}</button>`).join('');
 
@@ -105,8 +98,7 @@ const hbValid = () => !!hbUI.form.name.trim() && (hbUI.form.f !== 'days' || hbUI
 function hbFormHTML() {
   const x = hbUI.form, month = x.f === 'month';
   const remind = [['', 'بلا تذكير'], ...(month ? [['end', 'قرب نهاية الشهر']] : Habits.SLOTS.map(s => [s, `بعد ${Habits.SLOT_LABEL[s]}`]))];
-  const muted = S.settings.notify.level === 'off' ? 'التذكيرات متوقفة من الإعدادات ← التنبيهات.'
-    : notifPermission() === 'denied' ? 'التنبيهات مرفوضة من المتصفح، فيظهر التذكير والتطبيق مفتوح فقط.' : '';
+  const muted = notifMutedText();
   const shape = { f: x.f, n: x.n, r: x.r, d: x.d };
   return `<h3 id="hbT">${x.id ? 'تعديل العادة' : 'عادة جديدة'}</h3>
     <p class="ts-mine-lb">العادة</p>

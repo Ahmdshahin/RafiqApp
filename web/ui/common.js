@@ -28,6 +28,18 @@ function playerBarHTML({ id, label, paused, pause, stop, stopLabel, info, extra 
   </div>`;
 }
 
+/* ---------- نافذة سفلية (.ts-sheet) خارج #main، فلا يمسحها render ----------
+ * key: الشاشة المفتوحة داخلها (يبقى موضع التمرير ما دامت هي). close: خاصية data-… لإغلاقها بالضغط خارجها. html فارغ = أغلقها */
+function drawSheet(hostId, key, html, { cls = '', labelledby, close }) {
+  let host = document.getElementById(hostId);
+  if (!host) { if (!html) return; host = document.createElement('div'); host.id = hostId; document.body.appendChild(host); }
+  const old = host.querySelector('.ts-sheet'), top = old && old.dataset.s === key ? old.scrollTop : 0;
+  host.innerHTML = html ? `<div class="ts-dim" ${close}></div>
+    <div class="ts-sheet tall ${cls}" data-s="${key}" role="dialog" aria-modal="true" aria-labelledby="${labelledby}"><span class="ts-grab" aria-hidden="true"></span>${html}</div>` : '';
+  const el = host.querySelector('.ts-sheet');
+  if (el) { if (old) el.style.animation = 'none'; el.scrollTop = top; }
+}
+
 /* ---------- النسخ للحافظة ---------- */
 function copyText(text, done = 'نُسخ النص') {
   if (!text) return;
