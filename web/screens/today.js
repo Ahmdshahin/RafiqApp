@@ -16,7 +16,7 @@ function renderToday() {
   if (ex.on) modeNote = '';   // شريط أيام العذر أعلى الصفحة يغني عن الملاحظة
   else if (day.travel) modeNote = 'السفر: السنن الرواتب خارج النسبة اليوم (عدا سنة الفجر، والوتر باقٍ).';
 
-  const sections = SECTIONS.map(sec => {
+  const sectionHTML = sec => {
     // في أيام العذر ما رُفع عنها لا يظهر أصلاً (لا يُمسح ما سُجّل فيه، ويعود بانتهاء العذر)
     const items = sec.items.filter(it => visibleOn(it, k) && !excusedOut(it, day, k) && (sec.id !== 'qada' || (typeof qadaShown === 'function' && qadaShown(k, day))));
     if (!items.length) return '';
@@ -30,7 +30,9 @@ function renderToday() {
     }
     return `<section class="section"><div class="section-head">${head}</div>
       <div class="cards">${items.map(it => cardHTML(it, day, k)).join('')}</div></section>`;
-  }).join('');
+  };
+  // «عاداتي» (habits.js) قبل أعمال الخير
+  const sections = SECTIONS.map(sec => (sec.id === 'good' && typeof habitsHTML === 'function' ? habitsHTML(k) : '') + sectionHTML(sec)).join('');
 
   const weekday = FMT_WEEKDAY ? FMT_WEEKDAY.format(dateOf(k)) : k;
   const dateLabel = `${rel ? rel + ' · ' : ''}${weekday} ${fmt(FMT_SHORT, k)}`;
@@ -197,7 +199,7 @@ function weeklyHTML(k) {
     const dk = addDays(k, -i);
     if (dk < S.startDate) continue;
     const day = getDay(dk);
-    if (Object.keys(day.v || {}).length) active++;
+    if (Object.keys(day.v || {}).some(id => BY_ID[id])) active++;   // «عاداتي» وحدها ليست ملخص عبادة
     PRAYERS.forEach(pid => {
       const it = BY_ID[pid];
       if (!counts(it, dk, day)) return;

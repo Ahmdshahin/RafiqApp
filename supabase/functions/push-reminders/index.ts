@@ -30,6 +30,7 @@ import webpush from 'npm:web-push@3.6.7';
 import * as adhan from 'npm:adhan@4.4.3';
 import Reminders from './reminders.js';
 import Khatma from './khatma.js';
+import Habits from './habits.js';
 
 // المفتاح السري الجديد، أو service_role القديم إن لم يوجد (القديم يتوقف بنهاية ٢٠٢٦)
 const key = JSON.parse(Deno.env.get('SUPABASE_SECRET_KEYS') || '{}').default || Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
@@ -277,6 +278,19 @@ async function run(now: Date) {
       title: T.reflectTitle, body: '',
       needRec: r => !(r.r && r.r.g && r.r.i),
       build: r => T.reflectBody(PRAYERS.filter(p => logged(r, p)).length, ya) });
+
+    // عاداتي: بعد الصلاة المختارة، لما لم يُسجَّل. لا نقرأ العادات إلا حين تقترب إحدى المواعيد الخمسة
+    const habitAt = (p: string) => new Date(((pt as any)[p] as Date).getTime() + AT.habitAfterPrayer * MIN);
+    if (Habits.SLOTS.some((p: string) => inWin(habitAt(p).getTime()))) {
+      const { data: ts, error: te } = await supa.from('tool_state').select('data').eq('user_id', sub.user_id).eq('key', 'habits').maybeSingle();
+      if (te) console.error('tool_state:', te.message);
+      const doc = Habits.clean(ts && ts.data);
+      for (const slot of Habits.slots(doc, day)) {
+        if (!inWin(habitAt(slot).getTime())) continue;
+        const n = Habits.notice(doc, await recentRecs(), day, slot);
+        if (n) due.push({ ...n, at: habitAt(slot) });
+      }
+    }
 
     // موعد الزكاة: قبله بأسبوع وفي يومه. التاريخ يحسبه التطبيق (types.zakatDue، web/zakat-plus.js)
     if (types.zakatDue === day || types.zakatDue === shiftDay(day, 7)) {

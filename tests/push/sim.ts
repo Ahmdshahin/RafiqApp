@@ -11,6 +11,7 @@ src = src.replace(/\r\n/g, '\n')
   .replace('async function run(now: Date) {', 'export { run as handler };\nasync function run(now: Date) {');
 src = src.replace("from './reminders.js'", `from '${new URL('../../supabase/functions/push-reminders/reminders.js', here).href}'`);
 src = src.replace("from './khatma.js'", `from '${new URL('../../supabase/functions/push-reminders/khatma.js', here).href}'`);
+src = src.replace("from './habits.js'", `from '${new URL('../../supabase/functions/push-reminders/habits.js', here).href}'`);
 src = src.replace('const WX_MEMO = new Map', 'export const WX_MEMO = new Map');
 const tmp = await Deno.makeTempFile({ suffix: '.ts' });
 await Deno.writeTextFile(tmp, src);
@@ -36,7 +37,7 @@ function reset(types: any, recs: Record<string, any>, settings: any = {}, start 
   DB.push_subscriptions = [{ ...base, types, quiet_from: quiet }];
   DB.day_records = Object.entries(recs).map(([d, data]) => ({ user_id: 'u1', day: d, data }));
   DB.user_settings = [{ user_id: 'u1', settings, start_date: start }];
-  DB.push_sent = []; SENT.length = 0;
+  DB.push_sent = []; DB.tool_state = []; SENT.length = 0;
 }
 // كل ما أُرسل في كل سيناريو بنصّه الكامل — يُقارَن بـ snapshot.json (UPDATE=1 لكتابته من جديد)
 const SNAP: Record<string, any[]> = {};
@@ -126,6 +127,23 @@ const plus = (n: number) => new Date(Date.parse(day + 'T12:00:00Z') + n * 864e5)
 await expect('الزكاة: قبلها بأسبوع', zk(plus(7)), ['zakat']);
 await expect('الزكاة: في يومها', zk(day), ['zakat']);
 for (const n of [-1, 1, 6, 8]) { await expect(`الزكاة: لا شيء (${n})`, zk(plus(n)), []); }
+// عاداتي (الاثنين ١٤ ديسمبر): بعد الصلاة المختارة، مرة واحدة، لما لم يُسجَّل، وضمن الحد والهدوء
+const HB = (o: any) => ({ id: 'hbaa', u: 1, name: 'أتصل بأمي', f: 'day', from: '2026-12-01', r: 'asr', ...o });
+const hb = async (list: any[], recs: any = {}, o: any = {}, t0?: number) => {
+  reset({ cap: o.cap }, { [yday]: { v: { fajr: 'jamaa' } }, ...recs }, {}, '2026-12-01', o.quiet ?? null);
+  DB.tool_state = [{ user_id: o.user || 'u1', key: 'habits', data: { list } }, { user_id: 'u1', key: 'quran', data: {} }];
+  return await sentIds(t0);
+};
+await expect('عاداتي: تذكير واحد بعد العصر', hb([HB({})]), ['habits-asr']);
+await expect('عاداتي: عادتان لصلاة واحدة ← تنبيه واحد، والاسم المخفي لا يخرج', (async () => { const g = await hb([HB({}), HB({ id: 'hbbb', name: 'سرّ', hide: true })]); return [...g, SENT[0].card, String(JSON.stringify(SENT).includes('سرّ'))]; })(), ['habits-asr', 'habits', 'false']);
+await expect('عاداتي: المسجّلة لا يُذكَّر بها', hb([HB({})], { [day]: { v: { 'h:hbaa': 1 } } }), []);
+await expect('عاداتي: مرة في الأسبوع لا تُذكَّر الاثنين', hb([HB({ f: 'week', n: 1 })]), []);
+await expect('عاداتي: مرة في الأسبوع تُذكَّر الجمعة', hb([HB({ f: 'week', n: 1 })], {}, {}, fri), ['habits-asr']);
+await expect('عاداتي: تمّت السبت فلا تذكير الجمعة', hb([HB({ f: 'week', n: 1 })], { '2026-12-12': { v: { 'h:hbaa': 1 } } }, {}, fri), []);
+await expect('عاداتي: موقوفة أو محذوفة أو لمستخدم آخر', (async () => [...await hb([HB({ off: [['2026-12-10', null]] })]), ...await hb([{ id: 'hbaa', u: 2, del: true }]), ...await hb([HB({})], {}, { user: 'u2' })])(), []);
+await expect('عاداتي: بيانات تالفة لا تُسقط الدالة', hb([null, { id: 'x' }, HB({ r: 'evil', off: 'x' })]), []);
+await expect('عاداتي: تصل قبل بدء الهدوء', hb([HB({ r: 'maghrib' })], {}, { quiet: 21 }), ['habits-maghrib']);
+await expect('عاداتي: ولا تأتي بعد بدء الهدوء', hb([HB({ r: 'isha' })], {}, { quiet: 17 }), []);
 // الختمة الجماعية: لصاحبها وحده، مرة واحدة، بعد انتهاء الهدوء، وخارج الحد اليومي
 reset({ ...T, adhkar: false, nawafil: false, missed: false, cap: 1 }, { [yday]: { v: { fajr: 'jamaa' } } }, {}, '2026-12-01', 23);
 DB.khatma_notices_due = [{ id: 7, user_id: 'u1', khatma_id: 'kk', kind: 'invite', data: { khatma: 'ختمة العيلة', split: 30, who: 'منى' } }, { id: 8, user_id: 'u1', khatma_id: 'kk', kind: 'late', data: { khatma: 'ختمة العيلة', split: 30, n: 17 } }, { id: 9, user_id: 'u2', khatma_id: 'kk', kind: 'end', data: { khatma: 'ختمة العيلة' } }];

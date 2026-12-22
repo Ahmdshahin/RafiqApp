@@ -172,7 +172,7 @@ const Scoring = (() => {
   }
 
   // أيام فيها أي تسجيل
-  const loggedDays = (ctx, keys) => activeKeys(ctx, keys).filter(k => Object.keys(ctx.getDay(k).v || {}).length).length;
+  const loggedDays = (ctx, keys) => activeKeys(ctx, keys).filter(k => Object.keys(ctx.getDay(k).v || {}).some(id => ctx.catalog.BY_ID[id])).length;
 
   // التزام كل قسم من أقسام اليوم (الفجر، الضحى، ...)
   function sectionRates(ctx, keys) {

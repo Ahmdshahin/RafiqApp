@@ -373,6 +373,7 @@ document.addEventListener('click', e => {
         (async () => {
           try { await Sync.wipeRemote(); }
           catch (err) { toast('تعذّر المسح من حسابك. تحقق من الاتصال وحاول مرة أخرى.'); return; }
+          ToolSync.drop('habits');
           S = normalize({ session: S.session });
           save();
           cur = todayKey();
@@ -488,7 +489,7 @@ document.addEventListener('change', e => {
 });
 
 function exportData() {
-  const blob = new Blob([JSON.stringify({ ...S, session: undefined, pending: undefined, pendingSettings: undefined, settingsU: undefined, _sh: undefined }, null, 2)], { type: 'application/json' });
+  const blob = new Blob([JSON.stringify({ ...S, habits: Habits.live(hbDoc()), session: undefined, pending: undefined, pendingSettings: undefined, settingsU: undefined, _sh: undefined }, null, 2)], { type: 'application/json' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
   a.download = `rafiq-backup-${todayKey()}.json`;

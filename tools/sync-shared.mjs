@@ -10,12 +10,14 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 export const SHARED = [
   { src: 'web/core/reminders.js', out: 'supabase/functions/push-reminders/reminders.js', name: 'Reminders' },
   { src: 'web/core/khatma.js', out: 'supabase/functions/push-reminders/khatma.js', name: 'Khatma' },
+  { src: 'web/core/habits.js', deps: ['web/core/dates.js'], out: 'supabase/functions/push-reminders/habits.js', name: 'Habits' },   // deps: تُضمّ قبله في الملف نفسه
   { src: 'web/core/mosques.js', out: 'supabase/functions/mosque-cells/mosques.js', name: 'Mosques' },
   { src: 'web/infra/overpass.js', out: 'supabase/functions/mosque-cells/overpass.js', name: 'Overpass' },
 ];
 const HEAD = src => `// مولَّد من ${src} بـ tools/sync-shared.mjs — لا تعدّله هنا؛ عدّل المصدر ثم شغّل الأداة.\n`;
-export const generate = ({ src, name }) =>
-  HEAD(src) + readFileSync(join(root, src), 'utf8').replace(/\r\n/g, '\n').trimEnd() + `\nexport default ${name};\n`;
+const read = f => readFileSync(join(root, f), 'utf8').replace(/\r\n/g, '\n').trimEnd();
+export const generate = ({ src, deps = [], name }) =>
+  HEAD([...deps, src].join(' و ')) + [...deps, src].map(read).join('\n\n') + `\nexport default ${name};\n`;
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   for (const f of SHARED) {

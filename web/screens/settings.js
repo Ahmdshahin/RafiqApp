@@ -60,6 +60,7 @@ function targetsPanel() {
     <div class="targets-sum"><span>يومك فيه <b>${onCount}</b> من ${inDay.length} بنداً</span></div>
     <div class="meter targets-meter"><i style="width:${inDay.length ? Math.round(onCount / inDay.length * 100) : 0}%"></i></div>
     <div class="tsecs">${rows}</div>
+    ${typeof habitsSettingsRow === 'function' ? habitsSettingsRow() : ''}
     <p class="note" style="margin-top:10px">اضغط على القسم لفتحه، والمفتاح يشغّل القسم كله أو يقفله. البنود المقفولة تختفي من يومك ولا تدخل في النسبة.</p>
   </div>`;
 }

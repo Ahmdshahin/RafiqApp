@@ -155,6 +155,12 @@ function dueReminders(now, log, pt, synced, wx) {
     if (!(day.r && day.r.g && day.r.i)) add('reflect', 'reflect', after(pt.isha, RAT.reflectAfterIsha), nightEnd,
       RT.reflectTitle, RT.reflectBody(PRAYERS.filter(p => day.v[p]).length, ya), { card: 'reflect', action: 'اكتب' });
 
+    // عاداتي: تذكير واحد بعد الصلاة المختارة، لما لم يُسجَّل (يختاره المستخدم في العادة نفسها)
+    if (typeof hbNotices === 'function') for (const { slot, ...n } of hbNotices(k)) {
+      const at = after(pt[slot], RAT.habitAfterPrayer);
+      if (!log[n.id] && now >= at && now <= after(at, 180)) out.push({ ...n, type: 'habits', at });
+    }
+
     // يوم ما اتسجّلش: رسالة واحدة صباح اليوم التالي
     const y = addDays(k, -1), yd = getDay(y);
     if (y >= S.startDate && !Object.keys(yd.v || {}).length && !excuseInfo(y).on && !yd.travel) {
@@ -264,6 +270,7 @@ function hideNotice() {
 function openFromNotice(data) {
   if (String(data.card).startsWith('khatma:')) { kgOpenFromNotice(data.card.slice(7)); return; }
   if (data.card === 'zakat') { view = 'tools'; openTool('zakat'); return; }
+  if (String(data.card).startsWith('habit:')) hbFromNotice(data);
   if (data.log && PRAYERS.includes(data.card) && PRAYER_OPTS.some(o => o[0] === data.log)) {
     const k = data.day || todayKey();
     if (!getDay(k).v[data.card]) {

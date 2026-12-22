@@ -135,6 +135,20 @@ with sync_playwright() as p:
     C.evaluate("qUpdate(o => { o.kh.page = 150; })"); sync(C); sync(A)
     check('أحدث تعديل يفوز (من C إلى A)', A.evaluate("qStore().kh.page") == 150)
 
+    # عاداتي: كل جهاز أضاف عادة قبل أن يصله ما عند الآخر — لا تضيع واحدة، والتسجيل يتزامن، والمحذوف لا يعود
+    names = lambda pg: pg.evaluate("Habits.live(hbDoc()).map(h => h.name).sort().join('|')")
+    add = lambda pg, i, n: pg.evaluate(f"hbPut(Habits.clean({{list: [{{id: '{i}', name: '{n}', f: 'day', from: todayKey()}}]}}).list[0])")
+    add(A, 'habita', 'أ'); add(B, 'habitb', 'ب'); A.evaluate("hbLog('habita', todayKey())")
+    sync(A); sync(B); sync(A)
+    check('عادتان من جهازين تجتمعان على الاثنين', names(A) == names(B) == 'أ|ب', names(A) + ' / ' + names(B))
+    check('تسجيل العادة وصل للجهاز الآخر', B.evaluate("Habits.logged(hbFind('habita'), S.days, todayKey())"))
+    n0 = len([1 for r in log if 'UPSERT tool_state' in r])
+    sync(A); sync(B); sync(A)
+    check('لا رفع متكرر بلا تغيير', len([1 for r in log if 'UPSERT tool_state' in r]) == n0)
+    B.evaluate("hbDelete('habita')"); sync(B); sync(A)
+    check('الحذف يصل، ومعه السجل، ولا تعود العادة', names(A) == names(B) == 'ب' and not A.evaluate("Object.keys(getDay(todayKey()).v).includes('h:habita')"), names(A))
+    check('الفريضة المسجّلة في اليوم نفسه لم تتأثر', A.evaluate("getDay(todayKey()).v.fajr") == 'jamaa')
+
     for pg in (A, B, C): check(f'لا أخطاء JavaScript على {pg.name}', not pg.errs, '; '.join(pg.errs[:2]))
     b.close()
 

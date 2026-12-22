@@ -1,5 +1,5 @@
 // قاعدة بيانات وهمية في الذاكرة بنفس سلاسل الاستعلام التي تستعملها الدالة
-export const DB: Record<string, any[]> = { push_subscriptions: [], day_records: [], user_settings: [], push_sent: [] };
+export const DB: Record<string, any[]> = { push_subscriptions: [], day_records: [], user_settings: [], push_sent: [], tool_state: [] };
 export const SENT: any[] = [];
 class Q {
   t: string; f: ((r: any) => boolean)[] = []; cnt = false;
