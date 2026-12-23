@@ -15,13 +15,12 @@ function loadNames() {
   return namesLoading;
 }
 const namesState = { q: '' };
-const AR_N = n => String(n).replace(/\d/g, x => '٠١٢٣٤٥٦٧٨٩'[x]);
 // للبحث: نتجاهل التشكيل وصور الهمزة و«ال» في أول الكلمة
 const stripAl = s => s.replace(/^ال/, '');
 
 function nameCardHTML(x) {
   return `<div class="nm-card">
-    <span class="nm-n">${AR_N(x.n)}</span>
+    <span class="nm-n">${AR_NUM(x.n)}</span>
     <b class="nm-name">${esc(x.name)}</b>
     <p class="nm-mean">${esc(x.meaning)}</p>
   </div>`;

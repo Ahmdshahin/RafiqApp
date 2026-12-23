@@ -522,7 +522,7 @@ function renderQuranRead() {
   const prev = s > 1 ? qSurah(s - 1) : null, next = s < 114 ? qSurah(s + 1) : null;
   return `<div class="topbar">
     <button class="circle-btn" data-q-back aria-label="رجوع للفهرس">›</button>
-    <div class="dk-font" role="group" aria-label="أدوات القراءة">
+    <div class="dk-font q-tools" role="group" aria-label="أدوات القراءة">
       ${qReadModeBtn()}
       <span class="q-pop-wrap"><button class="circle-btn sm q-aa" data-q-aa aria-label="حجم الخط" aria-expanded="${!!qState.aaOpen}">Aa</button>${qState.aaOpen ? (readMode() === 'pages'
         ? `<span class="q-aa-menu" role="group" aria-label="حجم خط المصحف">

@@ -189,7 +189,8 @@ function mountMosqueMap() {
     host.appendChild(mMap.node);
     host.classList.add('ready');
     if (!mMap.map) {
-      mMap.map = L.map(mMap.node, { zoomControl: true, scrollWheelZoom: false, attributionControl: true });
+      mMap.map = L.map(mMap.node, { zoomControl: false, scrollWheelZoom: false, attributionControl: true });
+      L.control.zoom({ zoomInTitle: 'تكبير الخريطة', zoomOutTitle: 'تصغير الخريطة' }).addTo(mMap.map);
       mMap.map.attributionControl.setPrefix(false);
       L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
         maxZoom: 19,

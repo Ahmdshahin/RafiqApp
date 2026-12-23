@@ -10,18 +10,14 @@
      وأقرب مسجد (خوادم حقيقية — في device_test.py).
   ٢) نتائج: لكل أداة وظيفتها الأساسية بقيمة معروفة (الزكاة، التحويل الهجري، القبلة، المواقيت…).
 """
-import sys, os, re, functools, http.server, threading, socket
+import sys, os, re
 sys.stdout.reconfigure(encoding='utf-8')
+from webserver import serve
 from playwright.sync_api import sync_playwright
 
 WEB = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'web')
-with socket.socket() as s:
-    s.bind(('127.0.0.1', 0)); port = s.getsockname()[1]
-class Q(http.server.SimpleHTTPRequestHandler):
-    def log_message(self, *a): pass
-http.server.ThreadingHTTPServer.request_queue_size = 128   # نحو ٦٠ ملفاً دفعة واحدة: الطابور الافتراضي (٥) يرفض بعضها
-srv = http.server.ThreadingHTTPServer(('127.0.0.1', port), functools.partial(Q, directory=WEB))
-threading.Thread(target=srv.serve_forever, daemon=True).start()
+port = serve(WEB)
+PART = sys.argv[1] if len(sys.argv) > 1 else ''   # results، أو tour، أو جزء من الجولة: tour:1/2 — لتعمل الأجزاء معاً
 
 results = []
 def check(name, ok, detail=''):
@@ -57,27 +53,35 @@ EXPLORE = r"""async ([tool, max]) => {
 
 with sync_playwright() as p:
     b = p.chromium.launch()
-    ctx = b.new_context(viewport={'width': 390, 'height': 844}, locale='ar', permissions=[])
     # لا خادم حقيقي: نحظر Supabase وخوادم المساجد، والصوت (لا نشغّله في هذا الفحص)
     BLOCK = ('supabase.co/', 'overpass', 'nominatim', 'mp3quran', 'qurango', 'everyayah', 'hisnmuslim.com/audio', 'xaus.com')
-    ctx.route('**/*', lambda r: r.abort() if any(x in r.request.url for x in BLOCK) and '/npm/' not in r.request.url else r.continue_())
-    pg = ctx.new_page(); errs = []
-    pg.on('pageerror', lambda e: errs.append(str(e)[:200]))
-    pg.on('dialog', lambda d: d.accept())
-    pg.goto(f'http://127.0.0.1:{port}/?demo=1'); pg.wait_for_timeout(1800)
-    assert pg.evaluate("RAFIQ_DEMO && Auth.client === null && S.session.user.id === 'demo'"), 'not demo'
+    errs = []; pg = ctx = None
+    def fresh():   # صفحة جديدة: جولة كل الأدوات في صفحة واحدة تملأ الذاكرة فينهار المتصفح على جهاز مشغول
+        global pg, ctx
+        if ctx: ctx.close()
+        ctx = b.new_context(viewport={'width': 390, 'height': 844}, locale='ar', permissions=[])
+        ctx.route('**/*', lambda r: r.abort() if any(x in r.request.url for x in BLOCK) and '/npm/' not in r.request.url else r.continue_())
+        pg = ctx.new_page()
+        pg.on('pageerror', lambda e: errs.append(str(e)[:200]))
+        pg.on('dialog', lambda d: d.accept())
+        pg.goto(f'http://127.0.0.1:{port}/?demo=1'); pg.wait_for_function("document.readyState === 'complete'"); pg.wait_for_timeout(700)
+        assert pg.evaluate("RAFIQ_DEMO && Auth.client === null && S.session.user.id === 'demo'"), 'not demo'
+    fresh()
 
-    tools = pg.evaluate("Object.keys(TOOLS_BY_ID)")
+    tools = pg.evaluate("Object.keys(TOOLS_BY_ID)") if PART != 'results' else []
+    if PART[:4] == 'tour' and PART[5:]: n, of = map(int, PART[5:].split('/')); tools = tools[n - 1::of]
     # ---------- ١) الجولة ----------
     print('— الجولة على كل زر —')
     for t in tools:
         if t == 'mosque': continue
-        e0 = len(errs)
+        fresh(); e0 = len(errs)
         r = pg.evaluate(EXPLORE, [t, 160])
         # الأسماء الحسنى (بحث فقط) والقبلة (زر البوصلة الحية خارج الفحص) بلا أزرار أخرى
         check(f'جولة «{t}»: كل الأزرار بلا أخطاء', len(errs) == e0 and (r['clicks'] > 0 or t in ('names', 'qibla')),
               f"{r['clicks']} ضغطة على {r['distinct']} زراً" + (f" — {errs[e0:][:2]}" if len(errs) > e0 else ''))
-        pg.evaluate("toolState.open = null; view = 'tools'; render()")
+
+    if PART[:4] == 'tour': b.close(); print(f'\n{sum(results)}/{len(results)} نجح'); sys.exit(0 if all(results) else 1)
+    fresh()
 
     # ---------- ٢) النتائج ----------
     print('— النتائج —')
@@ -216,6 +220,14 @@ with sync_playwright() as p:
     # القرآن: الفاتحة ٧ آيات، والصفحة الأولى تُعرض
     openTool('quran', 900); pg.evaluate("loadQuran()"); pg.wait_for_timeout(1500)
     check('القرآن: الفاتحة ٧ آيات والبقرة ٢٨٦', pg.evaluate("qSurah(1).count === 7 && qSurah(2).count === 286"))
+
+    # أصغر الشاشات: أزرار المصحف كلها داخل العرض
+    pg.evaluate("qGo(2, 255)"); pg.wait_for_timeout(700); bad = []
+    for w in (320, 340, 360):
+        pg.set_viewport_size({'width': w, 'height': 640}); pg.wait_for_timeout(150)
+        bad += pg.evaluate("w => [...document.querySelectorAll('#main .topbar button')].filter(e => { const r = e.getBoundingClientRect(); return r.width && (r.left < 0 || r.right > w); }).map(e => w + ': ' + e.getAttribute('aria-label'))", w)
+    pg.set_viewport_size({'width': 390, 'height': 844})
+    check('أزرار المصحف داخل الشاشة على ٣٢٠ و٣٤٠ و٣٦٠', not bad, bad)
 
     # الإذاعة: القائمة معروضة بلا تشغيل
     pg.evaluate("rdState.tab = 'countries'"); openTool('radio', 600)   # إذاعات الدول مدمجة؛ القرّاء من الشبكة

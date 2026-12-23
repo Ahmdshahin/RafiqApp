@@ -5,20 +5,17 @@
 
 لا يتصل بـ Supabase: نداءات khatma_* تُحوَّل إلى القاعدة المحلية بهوية كل متصفح، وكل ما عداها محجوب.
 """
-import sys, os, json, functools, http.server, threading, socket, subprocess, urllib.request, urllib.error, urllib.parse
+import sys, os, json, socket, subprocess, urllib.request, urllib.error, urllib.parse
 sys.stdout.reconfigure(encoding='utf-8')
 from playwright.sync_api import sync_playwright
 
-HERE = os.path.dirname(os.path.abspath(__file__)); WEB = os.path.join(HERE, '..', '..', 'web')
+HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.join(HERE, '..'))
+from webserver import serve
+WEB = os.path.join(HERE, '..', '..', 'web')
 SHOTS = sys.argv[1] if len(sys.argv) > 1 else None
 def free_port():
     with socket.socket() as s: s.bind(('127.0.0.1', 0)); return s.getsockname()[1]
-port, dbport = free_port(), free_port()
-class Q(http.server.SimpleHTTPRequestHandler):
-    def log_message(self, *a): pass
-class Srv(http.server.ThreadingHTTPServer): request_queue_size = 128   # ٦٠ ملفاً دفعة واحدة
-srv = Srv(('127.0.0.1', port), functools.partial(Q, directory=WEB))
-threading.Thread(target=srv.serve_forever, daemon=True).start()
+port, dbport = serve(WEB), free_port()
 base = f'http://127.0.0.1:{port}/'
 dbp = subprocess.Popen(['deno', 'run', '-A', os.path.join(HERE, 'db.ts'), str(dbport)], stdout=subprocess.PIPE, text=True)
 assert 'ready' in dbp.stdout.readline()

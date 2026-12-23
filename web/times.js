@@ -59,10 +59,9 @@ function nextFard(now) {
   return nt ? { pid: 'fajr', at: nt.fajr, tomorrow: true } : null;
 }
 
-const pad2 = n => String(n).padStart(2, '0');
 function countdownText(ms) {
   const s = Math.max(0, Math.floor(ms / 1000)), h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), sec = s % 60;
-  return h ? `${h}:${pad2(m)}:${pad2(sec)}` : `${m}:${pad2(sec)}`;
+  return h ? `${h}:${pad(m)}:${pad(sec)}` : `${m}:${pad(sec)}`;
 }
 const tm = d => (d ? prayerClock(d) : '—');
 // للجدول: بلا ص/م في نظام ١٢ ساعة، و 17:40 في نظام ٢٤ ساعة

@@ -13,8 +13,9 @@
   • صفحة المصحف في وضع التقليب: ١٥ سطراً لا يخرج منها شيء.
 يخرج برمز 1 إن فشل أي فحص.
 """
-import contextlib, functools, http.server, json, socket, sys, threading, os
+import json, sys, os
 from pathlib import Path
+from webserver import serve
 
 WEB = Path(__file__).resolve().parent.parent / 'web'
 FAIL = []
@@ -47,22 +48,6 @@ def data_checks():
                 for s, a, _, _ in L:
                     seen.add((s, a))
     check(len(seen) == 6236, 'كل آية لها مكان في صفحات المصحف')
-
-
-@contextlib.contextmanager
-def serve():
-    with socket.socket() as s:
-        s.bind(('127.0.0.1', 0)); port = s.getsockname()[1]
-    class Quiet(http.server.SimpleHTTPRequestHandler):
-        def log_message(self, *a):
-            pass
-    http.server.ThreadingHTTPServer.request_queue_size = 128   # نحو ٦٠ ملفاً دفعة واحدة: الطابور الافتراضي (٥) يرفض بعضها
-    srv = http.server.ThreadingHTTPServer(('127.0.0.1', port), functools.partial(Quiet, directory=str(WEB)))
-    threading.Thread(target=srv.serve_forever, daemon=True).start()
-    try:
-        yield f'http://127.0.0.1:{port}/'
-    finally:
-        srv.shutdown()
 
 
 # كل أداة: معرّفها، وتجهيز حالتها، ومحدِّد عنصر يجب أن يظهر
@@ -148,7 +133,7 @@ def ui_checks(base, headed):
 if __name__ == '__main__':
     sys.stdout.reconfigure(encoding='utf-8')
     data_checks()
-    with serve() as base:
-        ui_checks(base, '--headed' in sys.argv)
+    base = f"http://127.0.0.1:{serve(WEB)}/"
+    ui_checks(base, '--headed' in sys.argv)
     print(f"\n{'✓ كل الفحوص نجحت' if not FAIL else f'✗ فشل {len(FAIL)} فحص'}")
     sys.exit(1 if FAIL else 0)

@@ -246,13 +246,12 @@ function kgViewHTML() {
   ${kgPeopleHTML(k)}`;
 }
 
-const kgBase = () => location.origin + location.pathname;
 const INV_ST = { pending: 'بانتظار الرد', accepted: 'قبِل ✓', declined: 'لم يقبل' };
 function kgInviteHTML() {
   const k = kg.k;
   if (!k) return kgWait('home');
   return `${kgTop('ادعُ الناس للختمة', 'back-k')}
-  <h2 class="dk-sec">برابط</h2><div class="q-wird">${k.token ? `<div class="kg-link-row"><p class="kg-link" dir="ltr">${esc(Khatma.link(kgBase(), k.token))}</p>
+  <h2 class="dk-sec">برابط</h2><div class="q-wird">${k.token ? `<div class="kg-link-row"><p class="kg-link" dir="ltr">${esc(Khatma.link(appUrl(), k.token))}</p>
       <button class="circle-btn" data-kg="share-link" aria-label="مشاركة الرابط">${SHARE_IC}</button><button class="circle-btn" data-kg="copy-link" aria-label="نسخ الرابط">${COPY_ICON}</button></div>
     <p class="kg-note">كل من معه الرابط يستطيع الانضمام.</p>` : '<p class="kg-note">رابط الدعوة موقوف. صاحب الختمة يشغّله من خيارات الختمة.</p>'}</div>
   ${k.isOwner ? `<h2 class="dk-sec">باسم المستخدم</h2><div class="q-wird">
@@ -421,9 +420,9 @@ const KG_ACT = {
   read: () => kgRead(kg.k.split, kg.pick),
   'ask-done': () => kgAskDone(qState.part), 'ask-done-k': () => kgAskDone(kgPart(kg.k.split, kg.pick)), done: kgMarkDone,
   invite: () => kgOpenK(kg.id, 'invite', { q: '', found: null }), opts: () => kgOpenK(kg.id, 'opts'),
-  'copy-link': () => copyText(Khatma.link(kgBase(), kg.k.token), 'نُسخ رابط الدعوة'),
+  'copy-link': () => copyText(Khatma.link(appUrl(), kg.k.token), 'نُسخ رابط الدعوة'),
   'share-link': () => {
-    const url = Khatma.link(kgBase(), kg.k.token), text = `«${kg.k.name}» — انضم إلينا في ختمة القرآن على رفيق`;
+    const url = Khatma.link(appUrl(), kg.k.token), text = `«${kg.k.name}» — انضم إلينا في ختمة القرآن على رفيق`;
     if (navigator.share) navigator.share({ text, url }).catch(() => { /* أُلغيت */ }); else copyText(`${text}\n${url}`, 'نُسخ رابط الدعوة');
   },
   send: b => kgRun('invite', { p_id: kg.id, p_username: b.dataset.u }, k => { kgSetK(k); toast('أُرسلت الدعوة'); kgRedraw(); }),

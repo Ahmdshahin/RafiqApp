@@ -110,7 +110,7 @@ function renderZakat() {
   <div class="zk-box">
     ${zkCurHTML()}
     <div class="zk-row"><span>سعر جرام الذهب</span>
-      <span class="zk-in"><input id="zkGold" data-zk-pref="goldPrice" inputmode="decimal" autocomplete="off" placeholder="٠" value="${esc(p.goldPrice)}">
+      <span class="zk-in"><input id="zkGold" aria-label="سعر جرام الذهب" data-zk-pref="goldPrice" inputmode="decimal" autocomplete="off" placeholder="٠" value="${esc(p.goldPrice)}">
       <select data-zk-pref="goldK" aria-label="عيار السعر">${kOpt}</select></span></div>
     <label class="zk-row"><span>سعر جرام الفضة</span><span class="zk-in"><input id="zkSilver" data-zk-pref="silverPrice" inputmode="decimal" autocomplete="off" placeholder="٠" value="${esc(p.silverPrice)}"><em>${esc(p.cur)}</em></span></label>
     <div class="zk-price" id="zkPrice" aria-live="polite">${zkPriceNote()}</div>

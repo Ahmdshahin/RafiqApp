@@ -3,18 +3,13 @@
 
     python tests/step_test.py            # SHOTS=مجلد لحفظ لقطات الشاشات
 """
-import sys, os, functools, http.server, threading, socket
+import sys, os
 sys.stdout.reconfigure(encoding='utf-8')
+from webserver import serve
 from playwright.sync_api import sync_playwright
 
 WEB = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'web')
-with socket.socket() as s:
-    s.bind(('127.0.0.1', 0)); port = s.getsockname()[1]
-class Q(http.server.SimpleHTTPRequestHandler):
-    def log_message(self, *a): pass
-http.server.ThreadingHTTPServer.request_queue_size = 128
-srv = http.server.ThreadingHTTPServer(('127.0.0.1', port), functools.partial(Q, directory=WEB))
-threading.Thread(target=srv.serve_forever, daemon=True).start()
+port = serve(WEB)
 
 results = []
 def check(name, ok, detail=''):
@@ -164,6 +159,5 @@ with sync_playwright() as p:
     shot('7-dark')
     check('لا أخطاء جافاسكربت', not errs, errs)
     b.close()
-srv.shutdown()
 print(f'\n{sum(results)}/{len(results)}')
 sys.exit(0 if all(results) else 1)

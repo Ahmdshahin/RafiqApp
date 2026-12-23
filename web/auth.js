@@ -39,7 +39,6 @@ const Auth = (() => {
   const PROVIDERS_KEY = 'rafiq.authProviders';
   let known = false;
   try { const c = JSON.parse(localStorage.getItem(PROVIDERS_KEY)); if (c && typeof c === 'object') { for (const k of Object.keys(enabled)) if (k in c) enabled[k] = !!c[k]; known = true; } } catch (e) { /* لا شيء */ }
-  const returnUrl = () => location.origin + location.pathname;
 
   function toUser(u) {
     if (!u) return null;
@@ -106,7 +105,7 @@ const Auth = (() => {
 
     async signInWithProvider(provider) {
       if (!enabled[provider]) throw new Error('not_enabled');
-      const options = { redirectTo: returnUrl() };
+      const options = { redirectTo: appUrl() };
       if (provider === 'azure') options.scopes = 'email';                        // مايكروسوفت لا يرسل البريد بدونها
       if (provider === 'google') options.queryParams = { prompt: 'select_account' }; // يتيح اختيار الحساب كل مرة
       const { error } = await need().auth.signInWithOAuth({ provider, options });
@@ -123,14 +122,14 @@ const Auth = (() => {
       const full = [profile.firstName, profile.lastName].filter(Boolean).join(' ') || profile.name;
       if (full) meta.full_name = full;
       if (profile.gender) meta.gender = profile.gender;
-      const { data, error } = await need().auth.signUp({ email, password, options: { emailRedirectTo: returnUrl(), data: meta } });
+      const { data, error } = await need().auth.signUp({ email, password, options: { emailRedirectTo: appUrl(), data: meta } });
       if (error) fail(error);
       if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) throw new Error('user_exists');
       return { user: data.session ? toUser(data.user) : null, needsConfirm: !data.session };
     },
 
     async resendConfirmation(email) {
-      const { error } = await need().auth.resend({ type: 'signup', email, options: { emailRedirectTo: returnUrl() } });
+      const { error } = await need().auth.resend({ type: 'signup', email, options: { emailRedirectTo: appUrl() } });
       if (error) fail(error);
     },
 
@@ -141,7 +140,7 @@ const Auth = (() => {
     },
 
     async resetPassword(email) {
-      const { error } = await need().auth.resetPasswordForEmail(email, { redirectTo: returnUrl() });
+      const { error } = await need().auth.resetPasswordForEmail(email, { redirectTo: appUrl() });
       if (error) fail(error);
     },
 

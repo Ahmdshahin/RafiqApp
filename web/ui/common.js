@@ -11,6 +11,7 @@
 
 /* ---------- الأرقام والأيقونات ---------- */
 const AR_NUM = n => String(n).replace(/\d/g, x => '٠١٢٣٤٥٦٧٨٩'[x]);
+const appUrl = () => location.origin + location.pathname;   // رابط التطبيق بلا وسائط: للرجوع بعد الدخول ولروابط الدعوة
 const SHARE_IC = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4"/><path d="m7.5 8.5 4.5-4.5 4.5 4.5"/><path d="M5 13v6.5h14V13"/></svg>';
 const PLAY_IC = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z"/></svg>';
 const PAUSE_IC = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5h3v14H8zM13 5h3v14h-3z"/></svg>';

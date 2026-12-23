@@ -78,7 +78,7 @@ function syncCardHTML() {
     <p class="note">انقطع ربط حسابك بالخادم. أنت ما زلت داخل التطبيق وسجلاتك محفوظة على هذا الجهاز، والمزامنة متوقفة حتى تعيد إدخال كلمة المرور.</p>
     <button class="primary" data-act="reauth">إعادة الربط</button></div>`;
   const st = Sync.state.status, n = Object.keys(S.pending || {}).length;
-  const hm = t => `${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}`;
+  const hm = t => `${pad(t.getHours())}:${pad(t.getMinutes())}`;
   const waiting = n ? `بانتظار رفع ${n === 1 ? 'يوم واحد' : n === 2 ? 'يومين' : n <= 10 ? `${n} أيام` : `${n} يوماً`}` : '';
   const [title, detail] = {
     syncing: ['جارٍ المزامنة…', 'نرفع سجلاتك ونجلب الجديد من أجهزتك الأخرى'],

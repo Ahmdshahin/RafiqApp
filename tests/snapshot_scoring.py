@@ -1,17 +1,12 @@
 # لقطة لنتائج قواعد الحساب على بيانات مولّدة — تُشغَّل قبل نقل الكود وبعده ثم تُقارن
 # python tests/snapshot_scoring.py out.json  (متصفح معزول: لا شبكة خارجية، والمزامنة والحفظ معطّلان)
-import sys, os, json, functools, http.server, threading, socket
+import sys, os, json
 sys.stdout.reconfigure(encoding='utf-8')
+from webserver import serve
 # الوسيط الثاني (اختياري): مجلد web آخر، مثل نسخة من HEAD للمقارنة
 WEB = sys.argv[2] if len(sys.argv) > 2 else os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'web')
 OUT = sys.argv[1]
-with socket.socket() as s:
-    s.bind(('127.0.0.1', 0)); port = s.getsockname()[1]
-class Q(http.server.SimpleHTTPRequestHandler):
-    def log_message(self, *a): pass
-http.server.ThreadingHTTPServer.request_queue_size = 128   # نحو ٦٠ ملفاً دفعة واحدة: الطابور الافتراضي (٥) يرفض بعضها
-srv = http.server.ThreadingHTTPServer(('127.0.0.1', port), functools.partial(Q, directory=WEB))
-threading.Thread(target=srv.serve_forever, daemon=True).start()
+port = serve(WEB)
 base = f'http://127.0.0.1:{port}/'
 SEED = """() => { const id = 'local-test-user'; localStorage.setItem('rafiq.lastUser', id);
   localStorage.setItem('rafiq.u.' + id, JSON.stringify({ session: { user: { id, email: 't@example.invalid', name: 'تجربة', firstName: 'تجربة' }, at: Date.now() }, settings: { gender: 'male', locationSet: true }, days: {}, pending: {} })); }"""
@@ -97,4 +92,3 @@ with sync_playwright() as p:
     json.dump(res, open(OUT, 'w', encoding='utf-8'), ensure_ascii=False, indent=1, sort_keys=True)
     print('errors:', errs, '| variants:', len(res), '| bytes:', os.path.getsize(OUT))
     b.close()
-srv.shutdown()

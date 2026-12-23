@@ -154,7 +154,7 @@ function fitrCard(info) {
 /* ---------- كارت «اليوم» (بدل بطاقات رمضان المتفرقة)، والشاشة في ramadan.js ---------- */
 // أين نحن الآن: قبل الفجر أو نهاراً أو بعد المغرب، والعدّاد
 const rmNow = (now = new Date(), k = todayKey()) => Seasons.clock(seasonCtx(), k, now, prayerTimesFor(k), prayerTimesFor(addDays(k, 1)));
-const rmLeft = ms => { const m = Math.max(0, Math.ceil(ms / 60000)); return `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`; };
+const rmLeft = ms => { const m = Math.max(0, Math.ceil(ms / 60000)); return `${Math.floor(m / 60)}:${pad(m % 60)}`; };
 function ramadanTodayCard(k, info) {
   const c = k === todayKey() ? rmNow() : null, out = excuseInfo(k).on;   // يوم فائت مفتوح: بلا عدّاد
   let head = `رمضان · اليوم ${info.d}`, big = '';
