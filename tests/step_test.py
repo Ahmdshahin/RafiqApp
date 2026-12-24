@@ -140,7 +140,7 @@ with sync_playwright() as p:
     check('ولا شيء يُقترح: الكارت لا يضيع', pg.locator('.st-sheet').count() == 0 and 'أتممت خطوتك' in text())
     ev("S.days = window._d; render()"); click('[data-st="again"]')
     check('«ثبّتها» تبدأ من اليوم', ev("[S.settings.step.from, S.settings.step.had]") == ['2026-12-22', 6])
-    click('[data-st="stop"]')
+    click('[data-st="stop"]'); dialogs.append(pg.inner_text('.ask-sheet')); click('[data-ask="1"]')
     check('الإنهاء يسأل، ثم لا اقتراح حتى السبت', len(dialogs) == 1 and ev("[S.settings.step, S.settings.stepOff]") == [None, '2026-12-26'] and text() == '')
     ev(seed, {}); stats(); click('[data-st="skip"]')
     check('«ليس هذا الأسبوع» يخفيه', text() == '' and ev("S.settings.stepOff") == '2026-12-26')

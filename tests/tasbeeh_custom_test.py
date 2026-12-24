@@ -93,7 +93,7 @@ with sync_playwright() as p:
     pg.evaluate("Object.assign(tsLoad(), {}); (s => { s.phrase = tsMine()[0].id; tsSave(s); })(tsLoad()); render()")
     first = pg.locator('#main .chip.mine').first; first.scroll_into_view_if_needed(); box = first.bounding_box()
     pg.mouse.move(box['x'] + 10, box['y'] + 10); pg.mouse.down(); pg.wait_for_timeout(700); pg.mouse.up(); pg.wait_for_timeout(300)
-    pg.click('[data-ts-mine-del]'); pg.wait_for_timeout(500)
+    pg.click('[data-ts-mine-del]'); pg.wait_for_timeout(300); pg.click('[data-ask="1"]'); pg.wait_for_timeout(300)
     check('الحذف بعد التأكيد', pg.evaluate("tsMine().length") == 1 and pg.evaluate("tsLoad().phrase") == 'subhan')
     check('ما سُجّل في جدول اليوم بقي', pg.evaluate(f"(getDay('{k}').v.istighfar || {{}}).n || 0") == ist0 + 3)
 

@@ -121,7 +121,7 @@ function stAct(el) {
     case 'pick': stUI.pick = +el.dataset.i; stUI.goal = stUI.list[stUI.pick].goal; stDraw(); return;
     case 'n': stUI.goal = Math.max(1, Math.min(Step.span(stChosen()), stUI.goal + +el.dataset.n)); stDraw(); return;
     case 'skip': stSet({ stepOff: next }); toast('نقترح عليك من السبت القادم'); break;
-    case 'stop': if (!confirm('إنهاء الخطوة؟ سجلّك في «اليوم» لا يتغيّر.')) return; stSet({ step: null, stepOff: next }); break;
+    case 'stop': askConfirm('إنهاء الخطوة؟', 'سجلّك في «اليوم» لا يتغيّر.', 'إنهاء').then(ok => { if (ok) { stSet({ step: null, stepOff: next }); render(); } }); return;
     case 'enough': stSet({ step: null, stepOff: next }); break;
     case 'again': if (s) { const p = stProgress(s); stSet({ step: { ...s, had: p.goal ? p.have : s.had, from: todayKey() } }); toast('بدأت خطوتك، أعانك الله'); } break;
     case 'next': stOpen(''); return;
@@ -142,7 +142,6 @@ document.addEventListener('click', e => {
   stAct(el);
 }, true);
 document.addEventListener('change', e => { if (e.target.id === 'stRemind') { stUI.remind = e.target.checked; stDraw(); } });
-document.addEventListener('keydown', e => { if (e.key === 'Escape') stClose(); });
 
 /* ---------- التذكير والتطبيق مفتوح ---------- */
 // { id: التذكير الذي يحمل الخطوة اليوم، line: سطرها، slot/own: تذكيرها الخاص } أو null

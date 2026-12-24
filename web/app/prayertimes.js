@@ -419,7 +419,6 @@ document.addEventListener('input', e => {
 });
 document.addEventListener('keydown', e => {
   if (e.key === 'Enter' && e.target.id === 'citySearch') { e.preventDefault(); citySearchOsm(); }
-  if (e.key === 'Escape' && cityPick.open) { cityPick.open = false; drawCitySheet(); }
 });
 
 // خطوة التسجيل: مواقيت الصلاة (مرة واحدة بعد أول دخول)

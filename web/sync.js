@@ -30,7 +30,7 @@ const Sync = (() => {
         return `متزامن · آخر مزامنة ${typeof FMT_TIME !== 'undefined' ? FMT_TIME.format(t) : `${pad(t.getHours())}:${pad(t.getMinutes())}`}${waiting}`;
       }
       case 'offline': return `بلا اتصال — ستتم المزامنة عند عودة الإنترنت${waiting}`;
-      case 'setup': return 'قاعدة البيانات لم تُجهَّز بعد: شغّل ملف supabase/schema.sql في Supabase';
+      case 'setup': return 'المزامنة متوقفة مؤقتاً، وسجلاتك محفوظة على هذا الجهاز';   // الخادم بلا جداول: supabase/schema.sql
       case 'error': return `تعذّرت المزامنة، ستُعاد المحاولة تلقائياً${waiting}`;
       default: return `لم تتم المزامنة بعد${waiting}`;
     }

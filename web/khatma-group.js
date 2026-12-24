@@ -472,5 +472,4 @@ document.addEventListener('change', e => {
   const p = kg.k.prefs = { ...kg.k.prefs, [key]: e.target.checked };
   kgCall('prefs', { p_id: kg.k.id, p_done: p.done, p_late: p.late, p_end: p.end }).catch(err => { p[key] = !p[key]; toast(Khatma.ERRORS[Khatma.errorCode(err)]); kgRedraw(); });
 });
-document.addEventListener('keydown', e => { if (e.key === 'Escape') kgClose(); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden && kgOpen() && kg.scr === 'k' && kg.id && !kg.busy) kgLoadK(kg.id); });

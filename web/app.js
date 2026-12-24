@@ -166,6 +166,7 @@ function render() {
   if (typeof syncToolsDot === 'function') syncToolsDot();
   if (typeof maybeWhatsNew === 'function') maybeWhatsNew();
   if (typeof kgAfterRender === 'function') kgAfterRender();
+  if (typeof backSync === 'function') backSync();   // زر الرجوع (ui/back.js)
 }
 
 // يلفّ رموز التعظيم (ﷺ ﷻ...) في النصوص فقط — لا داخل الوسوم أو الخصائص — ليظهر بخط يدعمها

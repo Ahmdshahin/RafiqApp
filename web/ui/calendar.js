@@ -92,7 +92,6 @@ function pickDate(k) {
 }
 
 document.addEventListener('keydown', e => {
-  if (e.key === 'Escape' && calState.open) closeCalendar();
   // أسهم لوحة المفاتيح في المؤشرات: اليمين للسابق واليسار للتالي (اتجاه القراءة العربية)
   if ((e.key === 'ArrowRight' || e.key === 'ArrowLeft') && !calState.open && !e.altKey && !e.ctrlKey && !e.metaKey) {
     const tag = document.activeElement && document.activeElement.tagName;

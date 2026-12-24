@@ -187,8 +187,7 @@ function hbAct(el) {
     }
     case 'del': {
       const h = hbFind(hbUI.id);
-      if (!h || !confirm(`حذف «${h.name}» وسجلّها كله؟ لا يمكن التراجع.`)) return;
-      hbDelete(h.id); hbClose(); render(); toast('حُذفت العادة');
+      if (h) askConfirm(`حذف «${h.name}»؟`, 'يُحذف سجلّها كله، ولا يمكن التراجع.', 'حذف', true).then(ok => { if (ok) { hbDelete(h.id); hbClose(); render(); toast('حُذفت العادة'); } });
       return;
     }
     default: return;
@@ -202,7 +201,6 @@ document.addEventListener('input', e => {
   document.querySelector('#hbHost [data-hb="save"]').disabled = !hbValid();
 });
 document.addEventListener('change', e => { if (e.target.id === 'hbHide' && hbUI.form) hbUI.form.hide = e.target.checked; });
-document.addEventListener('keydown', e => { if (e.key === 'Escape') hbClose(); });
 
 /* ---------- التذكير والتطبيق مفتوح، والضغط على التنبيه ---------- */
 // ما قد يحين اليوم: [{ slot، ...نص التنبيه }] — المواعيد في notify.js

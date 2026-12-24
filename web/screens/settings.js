@@ -85,7 +85,7 @@ function syncCardHTML() {
     synced: ['متزامن', Sync.state.at ? `آخر مزامنة ${hm(new Date(Sync.state.at))}` : ''],
     offline: ['بلا اتصال', 'ستتم المزامنة تلقائياً عند عودة الإنترنت'],
     error: ['تعذّرت المزامنة', 'ستُعاد المحاولة تلقائياً'],
-    setup: ['قاعدة البيانات غير جاهزة', 'شغّل ملف supabase/schema.sql في Supabase'],
+    setup: ['المزامنة متوقفة مؤقتاً', 'سجلاتك محفوظة على هذا الجهاز. حاول مرة أخرى لاحقاً'],   // الخادم بلا جداول: supabase/schema.sql
   }[st] || ['لم تتم المزامنة بعد', 'سجلاتك محفوظة على هذا الجهاز'];
   const kind = st === 'setup' ? 'error' : SYNC_IC[st] ? st : 'idle';
   return `<div class="panel sync-card" id="syncCard" data-state="${kind}"><h3>المزامنة</h3>

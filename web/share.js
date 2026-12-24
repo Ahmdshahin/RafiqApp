@@ -301,4 +301,3 @@ document.addEventListener('click', e => {
   const go = t.closest('[data-sh-go]');
   if (go) { if (go.dataset.shGo === 'image') shShareImage(); else shShareText(); }
 });
-document.addEventListener('keydown', e => { if (shState && e.key === 'Escape') shClose(); });

@@ -41,6 +41,25 @@ function drawSheet(hostId, key, html, { cls = '', labelledby, close }) {
   if (el) { if (old) el.style.animation = 'none'; el.scrollTop = top; }
 }
 
+// تأكيد بشكل التطبيق بدل نافذة المتصفح: وعد بـ true/false. danger: للحذف والمسح
+let askDone = null;
+function askConfirm(title, text, ok, danger = false) {
+  if (askDone) askClose(false);
+  return new Promise(resolve => {
+    askDone = resolve;
+    drawSheet('askHost', 'ask', `<h3 id="askT">${esc(title)}</h3><p>${esc(text)}</p>
+      <button class="primary${danger ? ' danger' : ''}" data-ask="1">${esc(ok)}</button><button class="btn-ghost" data-ask="0">إلغاء</button>`,
+    { cls: 'ask-sheet', labelledby: 'askT', close: 'data-ask="0"' });
+  });
+}
+function askClose(yes) {
+  const done = askDone, host = document.getElementById('askHost');
+  askDone = null;
+  if (host) host.remove();   // يُنشأ من جديد كل مرة، فيظهر فوق أي نافذة مفتوحة
+  if (done) done(yes);
+}
+document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-ask]'); if (b) askClose(b.dataset.ask === '1'); });
+
 /* ---------- النسخ للحافظة ---------- */
 function copyText(text, done = 'نُسخ النص') {
   if (!text) return;

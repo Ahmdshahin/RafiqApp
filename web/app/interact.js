@@ -206,10 +206,10 @@ document.addEventListener('click', e => {
       introState.step = to;
       break;
     }
-    case 'intro-skip':
     case 'intro-signin':
       finishIntro('signin');
       return;
+    case 'intro-skip':   // من تخطّى الترحيب جديد غالباً، ومن له حساب عنده زر «تسجيل الدخول»
     case 'intro-start':
       finishIntro('signup');
       return;
@@ -304,8 +304,8 @@ document.addEventListener('click', e => {
       authState.reauth = false; render(); window.scrollTo(0, 0);
       return;
     case 'signout':
-      if (!confirm('تسجيل الخروج من هذا الجهاز؟ سجلاتك محفوظة في حسابك.')) return;
       (async () => {
+        if (!await askConfirm('تسجيل الخروج من هذا الجهاز؟', 'سجلاتك محفوظة في حسابك.', 'تسجيل الخروج')) return;
         manualSignOut = true;
         await Sync.flush();
         Sync.stop();
@@ -363,33 +363,10 @@ document.addEventListener('click', e => {
       break;
     case 'export': exportData(); return;
     case 'import': $('#importFile').click(); return;
-    case 'reset': {
-      const signed = !!S.session;
-      const msg = signed
-        ? 'سيتم مسح كل تسجيلاتك وإعداداتك من هذا الجهاز ومن حسابك نهائياً، ولا يمكن التراجع. هل أنت متأكد؟'
-        : 'سيتم مسح كل تسجيلاتك وإعداداتك من هذا الجهاز نهائياً. هل أنت متأكد؟';
-      if (!confirm(msg)) return;
-      if (signed) {
-        (async () => {
-          try { await Sync.wipeRemote(); }
-          catch (err) { toast('تعذّر المسح من حسابك. تحقق من الاتصال وحاول مرة أخرى.'); return; }
-          ToolSync.drop('habits');
-          S = normalize({ session: S.session });
-          save();
-          cur = todayKey();
-          applyTheme();
-          render();
-          toast('تم مسح البيانات');
-        })();
-        return;
-      }
-      try { localStorage.removeItem(ANON_KEY); } catch (err) { /* ignore */ }
-      S = normalize(null);
-      cur = todayKey();
-      applyTheme();
-      toast('تم مسح البيانات');
-      break;
-    }
+    case 'reset':
+      askConfirm('مسح كل البيانات؟', S.session ? 'تُمسح كل تسجيلاتك وإعداداتك من هذا الجهاز ومن حسابك نهائياً، ولا يمكن التراجع.'
+        : 'تُمسح كل تسجيلاتك وإعداداتك من هذا الجهاز نهائياً، ولا يمكن التراجع.', 'مسح الكل', true).then(ok => { if (ok) resetAll(); });
+      return;
     default: return;
   }
   render();
@@ -419,6 +396,38 @@ function blessItem(id, it) {
   b.textContent = BLESS[id] || BLESS[it.type] || 'تقبّل الله';
   card.appendChild(b);
   setTimeout(() => b.remove(), 1700);
+}
+
+async function resetAll() {
+  if (S.session) {
+    try { await Sync.wipeRemote(); }
+    catch (err) { toast('تعذّر المسح من حسابك. تحقق من الاتصال وحاول مرة أخرى.'); return; }
+    ToolSync.drop('habits');
+    S = normalize({ session: S.session });
+    save();
+  } else {
+    try { localStorage.removeItem(ANON_KEY); } catch (err) { /* ignore */ }
+    S = normalize(null);
+  }
+  cur = todayKey();
+  applyTheme();
+  render();
+  toast('تم مسح البيانات');
+}
+function importData(data) {
+  data.session = S.session;
+  delete data.pending; delete data._sh;
+  S = normalize(data);
+  if (S.session) {
+    const now = Date.now();
+    for (const k of Object.keys(S.days)) { S.days[k].u = now; S.pending[k] = 1; }
+    S.settingsU = now;
+    S.pendingSettings = true;
+  }
+  save();
+  applyTheme();
+  render();
+  toast('تم الاستيراد');
 }
 
 document.addEventListener('change', e => {
@@ -465,20 +474,7 @@ document.addEventListener('change', e => {
       try {
         const data = JSON.parse(reader.result);
         if (!data || typeof data.days !== 'object') throw new Error('bad');
-        if (!confirm('سيتم استبدال بياناتك الحالية بالنسخة المستوردة. متابعة؟')) return;
-        data.session = S.session;
-        delete data.pending; delete data._sh;
-        S = normalize(data);
-        if (S.session) {
-          const now = Date.now();
-          for (const k of Object.keys(S.days)) { S.days[k].u = now; S.pending[k] = 1; }
-          S.settingsU = now;
-          S.pendingSettings = true;
-        }
-        save();
-        applyTheme();
-        render();
-        toast('تم الاستيراد');
+        askConfirm('استيراد النسخة؟', 'ستحلّ محل بياناتك الحالية.', 'استيراد', true).then(ok => { if (ok) importData(data); }).catch(() => toast('الملف غير صالح'));
       } catch (err) {
         toast('الملف غير صالح');
       }

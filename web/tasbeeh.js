@@ -422,11 +422,13 @@ function tsMineSaveSheet() {
   render();
 }
 function tsMineDelete(id) {
-  const list = tsMine(), m = list.find(x => x.id === id);
+  const m = tsMine().find(x => x.id === id);
   if (!m) return;
   tsMineUI.mode = null; tsDrawSheet();
-  if (!confirm(`حذف «${m.text}» من المسبحة؟\nما سُجّل منه في جدول اليوم يبقى كما هو.`)) return;
-  tsMineSave(list.filter(x => x.id !== id));
+  askConfirm(`حذف «${m.text}» من المسبحة؟`, 'ما سُجّل منه في جدول اليوم يبقى كما هو.', 'حذف', true).then(ok => { if (ok) tsMineRemove(id); });
+}
+function tsMineRemove(id) {
+  tsMineSave(tsMine().filter(x => x.id !== id));
   const s = tsLoad();
   if (s.phrase === id) { Object.assign(s, { phrase: 'subhan', count: 0 }); tsSave(s); }
   toast('حُذف الذكر');

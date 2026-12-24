@@ -181,4 +181,3 @@ document.addEventListener('click', e => {
     else if (kind === 'view') wnOpen(id);
   }
 });
-document.addEventListener('keydown', e => { if (e.key === 'Escape' && wnState.sheet) wnCloseSheet(); });

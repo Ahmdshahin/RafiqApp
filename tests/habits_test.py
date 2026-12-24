@@ -135,7 +135,7 @@ with sync_playwright() as p:
     click('[data-hb="new"]')
     check('الحادية عشرة لا تُضاف', ev("hbActive()") == 10 and pg.locator('#hbName').count() == 0)
     fajr = ev("setVal('2026-12-15', 'fajr', 'jamaa'), getDay('2026-12-15').v.fajr")
-    click(f'[data-hb="one"][data-id="{mom}"]'); click('[data-hb="del"]')
+    click(f'[data-hb="one"][data-id="{mom}"]'); click('[data-hb="del"]'); dialogs.append(pg.inner_text('.ask-sheet')); click('[data-ask="1"]')
     check('الحذف بعد تأكيد: العادة وسجلها فقط', dialogs and 'أتصل بأمي وأبي' in dialogs[-1] and ev(f"!hbFind('{mom}') && Object.values(S.days).every(d => !d.v['h:{mom}'])") and ev("getDay('2026-12-15').v.fajr") == fajr)
     check('لا تمرير أفقي', ev("document.documentElement.scrollWidth <= innerWidth"))
     if SHOTS:
