@@ -91,6 +91,7 @@ with sync_playwright() as p:
     check('الضغط على العلامة يفتح الكارت ولا يسجّل', ev("view") == 'stats' and text() != '' and not ev("getDay(todayKey()).v.fajr"))
     check('النسب لم تتغيّر بالخطوة', pct0() == p0)
     ev("S.settings.step = { ...S.settings.step, ...Step.of(scoringCtx(), BY_ID.morning) }; view='today'; render()")
+    check('القسم المطوي يذكر الخطوة', 'فيه خطوتك' in text('[data-td="fajr"]'), text('[data-td="fajr"]')); click('[data-td="fajr"]')
     pg.click('#card-morning .st-tag'); wait()
     check('والعلامة داخل زر: لا تسجّل البند', ev("view") == 'stats' and not ev("getDay(todayKey()).v.morning"))
 

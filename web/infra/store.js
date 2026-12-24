@@ -69,6 +69,7 @@ function normalize(s) {
     quranTarget: 2,
     charityTarget: 2,
     ramadanAuto: true,
+    openAll: false,    // «اليوم»: كل الأقسام مفتوحة دائماً، بلا طي
     hilal: null,       // ضبط أول رمضان وآخره لكل سنة — core/hilal.js
     ramKhatma: 1,      // عدد الختمات التي ينويها في رمضان
     suhoor: false,     // تذكير السحور

@@ -301,6 +301,7 @@ function openFromNotice(data) {
   }
   view = 'today';
   cur = data.day || todayKey();
+  if (data.card) foldReveal(data.card);
   render();
   window.scrollTo(0, 0);
   if (!data.card) return;

@@ -162,6 +162,8 @@ function renderSettings() {
     <div class="set-group">
       <label class="check-row"><span>وضع رمضان تلقائياً<small>بتقويم أم القرى — الشهر الحالي: ${esc(hijriMonthText(t))}</small></span>
         ${sw('data-set="ramadanAuto" aria-label="وضع رمضان تلقائياً"', st.ramadanAuto)}</label>
+      <label class="check-row"><span>كل أقسام «اليوم» مفتوحة دائماً<small>بلا طي ما اكتمل وما لم يأتِ وقته</small></span>
+        ${sw('data-set="openAll" aria-label="كل أقسام اليوم مفتوحة دائماً"', st.openAll === true)}</label>
       <label class="check-row"><span>إخفاء النسب المئوية<small>تبقى الأشرطة وتختفي الأرقام، لمن يحب ألا تتحول عبادته إلى أرقام</small></span>
         ${sw('data-set="hidePct" aria-label="إخفاء النسب المئوية"', st.hidePct)}</label>
       <label class="check-row"><span>التسجيل التلقائي من الأدوات<small>ما تسبّحه في المسبحة، وما تتمّه من الأذكار، وما تقرؤه في المصحف يُسجَّل في جدول اليوم وحده</small></span>

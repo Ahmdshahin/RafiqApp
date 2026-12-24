@@ -84,6 +84,7 @@ document.addEventListener('click', e => {
     case 'cal-pick': haptic(); pickDate(el.dataset.k); return;
     case 'cal-today': pickDate(todayKey()); return;
     case 'jump-card': {
+      if (!document.getElementById('card-' + id)) { foldReveal(id); render(); }
       const card = document.getElementById('card-' + id);
       if (card) { card.scrollIntoView({ behavior: 'smooth', block: 'center' }); card.classList.add('flash'); setTimeout(() => card.classList.remove('flash'), 1200); }
       return;

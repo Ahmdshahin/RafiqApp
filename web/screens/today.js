@@ -16,10 +16,13 @@ function renderToday() {
   if (ex.on) modeNote = '';   // شريط أيام العذر أعلى الصفحة يغني عن الملاحظة
   else if (day.travel) modeNote = 'السفر: السنن الرواتب خارج النسبة اليوم (عدا سنة الفجر، والوتر باقٍ).';
 
-  const sectionHTML = sec => {
+  const fold = !S.settings.openAll, tlFold = prayerTimeline(k);
+  if (fold) foldEnter(k);
+  // { html } مفتوح، أو { row } سطر مطوي (today-fold.js)
+  const sectionPart = sec => {
     // في أيام العذر ما رُفع عنها لا يظهر أصلاً (لا يُمسح ما سُجّل فيه، ويعود بانتهاء العذر)
     const items = sec.items.filter(it => visibleOn(it, k) && !excusedOut(it, day, k) && (sec.id !== 'qada' || (typeof qadaShown === 'function' && qadaShown(k, day))));
-    if (!items.length) return '';
+    if (!items.length) return null;
     let head;
     if (sec.good) {
       head = `<h2>${secName(sec, k)}<span class="hint">لا تدخل في النسبة</span></h2>`;
@@ -28,11 +31,15 @@ function renderToday() {
       const d = c.filter(it => isDone(it, day.v[it.id])).length;
       head = `<h2>${secName(sec, k)}</h2><span>${c.length ? `${d} / ${c.length}` : ''}</span>`;
     }
-    return `<section class="section"><div class="section-head">${head}</div>
-      <div class="cards">${items.map(it => cardHTML(it, day, k)).join('')}</div></section>`;
+    const cards = list => list.map(it => cardHTML(it, day, k)).join('');
+    if (fold) return foldSection(sec, items, day, k, tlFold, head, cards);
+    return { html: `<section class="section"><div class="section-head">${head}</div>
+      <div class="cards">${cards(items)}</div></section>` };
   };
   // «عاداتي» (habits.js) قبل أعمال الخير
-  const sections = SECTIONS.map(sec => (sec.id === 'good' && typeof habitsHTML === 'function' ? habitsHTML(k) : '') + sectionHTML(sec)).join('');
+  const parts = SECTIONS.flatMap(sec => [sec.id === 'good' && typeof habitsHTML === 'function' ? { html: habitsHTML(k) } : null, sectionPart(sec)]);
+  parts.push((fold && foldReflect(k, day, tlFold)) || { html: reflectHTML(k) });
+  const sections = fold ? foldJoin(parts) : parts.map(p => (p ? p.html : '')).join('');
 
   const weekday = FMT_WEEKDAY ? FMT_WEEKDAY.format(dateOf(k)) : k;
   const dateLabel = `${rel ? rel + ' · ' : ''}${weekday} ${fmt(FMT_SHORT, k)}`;
@@ -53,7 +60,7 @@ function renderToday() {
   const excused = ex.on;
   const prayed = PRAYERS.filter(pid => day.v[pid]).length;
   // خط الصلوات: المنقضية بلون، والتي عليها الدور مميّزة، والقادمة باهتة — والمسجّلة ذهبية
-  const tl = prayerTimeline(k);
+  const tl = tlFold;
   if (k === t) lastCurrentPrayer = tl.current;
   const idxOf = pid => PRAYERS.indexOf(pid);
   // مقاطع بين الأيقونات فقط، كل مقطع يمتلئ بالوقت المنقضي بين الصلاتين
@@ -122,7 +129,6 @@ function renderToday() {
   ${weeklyHTML(k)}${intentHTML(k)}
   ${typeof seasonHTML === 'function' ? seasonHTML(k) : ''}
   ${sections}
-  ${reflectHTML(k)}
   ${k !== t ? '<button class="today-fab" data-act="go-today">العودة لليوم</button>' : ''}
   ${excuseSheet === k && ex.on ? excuseSheetHTML(k, ex) : ''}`;
 }

@@ -39,7 +39,7 @@ with sync_playwright() as p:
     base = ev("JSON.stringify(dayProgress(todayKey()))")
 
     # ١) أول مرة، والإغلاق، والرجوع من الإعدادات
-    check('قسم أول مرة يظهر قبل «أعمال الخير»', ev("""(() => { const h = [...document.querySelectorAll('.section-head h2')].map(x => x.firstChild.textContent); return h.indexOf('عاداتي') === h.indexOf('أعمال الخير') - 1 && h.includes('عاداتي') })()"""))
+    check('قسم أول مرة يظهر قبل «أعمال الخير»', ev("""(() => { const h = [...document.querySelectorAll('.section-head h2, .fd-tx b')].map(x => x.firstChild.textContent); return h.indexOf('عاداتي') === h.indexOf('أعمال الخير') - 1 && h.includes('عاداتي') })()"""))
     shot('1-first', '#card-habits')
     click('[data-hb="off"]')
     check('«إغلاق» يخفيه', pg.locator('#card-habits').count() == 0)

@@ -150,6 +150,7 @@ function render() {
     if (b.dataset.view === (view === 'about' || view === 'changes' ? 'settings' : view)) b.setAttribute('aria-current', 'page');
     else b.removeAttribute('aria-current');
   });
+  if (view !== 'today') foldLeave();
   const main = $('#main');
   const onboarding = !S.session || !S.settings.gender || !S.settings.locationSet;
   document.body.classList.toggle('onboarding', onboarding);
