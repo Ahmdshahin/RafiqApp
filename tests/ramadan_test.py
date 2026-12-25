@@ -132,6 +132,11 @@ with sync_playwright() as p:
     pg.clock.set_fixed_time('2027-02-16T17:46:00+02:00'); check('ولا «تقبّل الله صيامك»', 'صيامك' not in ev("prayerTimeBody('maghrib', getDay(todayKey()), '', todayKey())"))
     check('ولا سحور', due('2027-02-16T04:30:00+02:00') == [])
     at('2027-02-16T15:00:00+02:00', "S.settings.gender='male'; S.days = {}; S.settings.ramadanAuto = false"); check('وضع رمضان متوقف: لا كارت', pg.locator('.rm-card').count() == 0); ramadan(); check('والشاشة تفتح بلا خطأ', 'رمضان 1448' in T())
+    # بطاقته في صفحة الأدوات
+    def card(when): pg.clock.set_fixed_time(when); ev("S.settings.ramadanAuto = true; view = 'tools'; toolState.open = null; render()"); wait(); return T('.tl-ram').split('\n')
+    r = card('2026-12-25T12:00:00+02:00'); check('الأدوات: كم بقي على رمضان، وأول المجموعات', '45' in r and 'يوماً' in r and ev("document.querySelector('.tools-group').contains(document.querySelector('.tl-ram')) && document.querySelectorAll('[data-tool=ramadan]').length === 1"), r)
+    check('وقبله بيوم، وفي باقي السنة', 'غداً' in card('2027-02-07T12:00:00+02:00') and any(x.isdigit() and int(x) > 200 for x in card('2027-07-01T12:00:00+03:00')), T('.tl-ram'))
+    r = card('2027-02-14T15:30:00+02:00'); check('وفي رمضان: عدّاد الإفطار', 'باقٍ على الإفطار' in r and '2:13' in r, r)
     ev("S.settings.ramadanAuto = true"); pg.emulate_media(color_scheme='dark'); pg.set_viewport_size({'width': 320, 'height': 640}); ev("rmUI.page='month'; render()"); wait()
     check('عرض ٣٢٠: لا خروج عن الشاشة', ev("document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll('#main *')].every(e => { const r = e.getBoundingClientRect(); return !r.width || (r.left >= -1 && r.right <= innerWidth + 1) })"))
     shot('10-dark')

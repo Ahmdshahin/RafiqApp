@@ -352,6 +352,11 @@ document.addEventListener('click', e => {
     case 'weekly-close':
       try { localStorage.setItem(WEEKLY_KEY, todayKey()); } catch (err) { /* لا شيء */ }
       break;
+    case 'digits':
+      S.settings.digits = el.dataset.val === 'ar' ? 'ar' : 'la';
+      save(); setTimeout(pushSync, 300);   // نص الإشعارات من الخادم
+      render(); digitsIn(document.body);   // وما هو خارج الصفحة (شريط التنبيه وغيره)
+      return;
     case 'clock':
       S.settings.clock = el.dataset.val === '24' ? '24' : '12';
       save();

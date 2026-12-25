@@ -64,6 +64,7 @@ test('الأيام المتبقية على رمضان', () => {
   assert.equal(Seasons.daysToRamadan(c, keyOfH(8, 29)), 1);
   assert.equal(Seasons.daysToRamadan(c, keyOfH(8, 1)), 29);
   assert.equal(Seasons.daysToRamadan(c, keyOfH(10, 5)), null);
+  assert.ok(Seasons.daysToRamadan(c, keyOfH(6, 20), 385) > 62);
 });
 
 test('خطة الختم: الوِرد المقترح يُعاد توزيعه على الأيام الباقية', () => {

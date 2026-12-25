@@ -27,9 +27,9 @@ const Seasons = (() => {
   // أول يوم من الشهر الهجري الذي يقع فيه k
   const monthStart = (ctx, k) => addDays(k, 1 - ctx.hijri(k).d);
 
-  // كم يوماً حتى أول رمضان القادم (null إن كان أبعد من شهرين)
-  function daysToRamadan(ctx, k) {
-    for (let i = 1; i <= 62; i++) {
+  // كم يوماً حتى أول رمضان القادم (null إن كان أبعد من max: شهرين إن لم يُذكر)
+  function daysToRamadan(ctx, k, max = 62) {
+    for (let i = 1; i <= max; i++) {
       const h = ctx.hijri(addDays(k, i));
       if (h.m === 9 && h.d === 1) return i;
     }

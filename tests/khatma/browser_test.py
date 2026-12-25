@@ -103,22 +103,22 @@ try:
 
     # الحجز، والسباق على الجزء نفسه
     quran(V); act(V, 'open'); act(V, 'pick', '[data-n="19"]')
-    check('تفاصيل الجزء: البداية والصفحات', 'الفرقان' in text(V, '.kg-pick') and '٢٠ صفحة' in text(V, '.kg-pick'), text(V, '.kg-pick')); shot(V, '09-pick')
-    act(V, 'take'); check('الحجز', V.locator('.kg-c.mine').inner_text() == '١٩')
+    check('تفاصيل الجزء: البداية والصفحات', 'الفرقان' in text(V, '.kg-pick') and '20 صفحة' in text(V, '.kg-pick'), text(V, '.kg-pick')); shot(V, '09-pick')
+    act(V, 'take'); check('الحجز', V.locator('.kg-c.mine').inner_text() == '19')
     act(A, 'pick', '[data-n="19"]'); act(A, 'take')
     check('سبقه غيره: رسالة، والشبكة تتحدّث', 'سبقك' in toast(A) and A.locator('.kg-c.taken').count() == 1, toast(A))
     check('ويعرف من حجزه، ويستطيع صاحبها إرجاعه', 'محجوز لـمنى' in text(A, '.kg-pick') and A.locator('[data-kg=drop]').count() == 1)
 
     # القراءة والإتمام
     act(V, 'read'); V.wait_for_timeout(600)
-    check('القراءة: المصحف وشريط الختمة', 'الجزء ١٩' in text(V, '#kgRibbon') and 'صفحة ١ من ٢٠' in text(V, '#kgRibbon'), text(V, '#kgRibbon')); shot(V, '10-read')
+    check('القراءة: المصحف وشريط الختمة', 'الجزء 19' in text(V, '#kgRibbon') and 'صفحة 1 من 20' in text(V, '#kgRibbon'), text(V, '#kgRibbon')); shot(V, '10-read')
     V.evaluate("qGo(1, 1)"); check('الخروج من الجزء يخفي الشريط', V.locator('#kgRibbon').count() == 0)
     V.evaluate("kgRead(30, 19)"); V.evaluate("(() => { const p = qState.part, [s, a] = qIdx.pageFirst[p.to]; qGo(s, a); })()"); V.wait_for_timeout(1500)
-    check('آخر صفحة ضمن الجزء', 'صفحة ٢٠ من ٢٠' in text(V, '#kgRibbon'), text(V, '#kgRibbon'))
+    check('آخر صفحة ضمن الجزء', 'صفحة 20 من 20' in text(V, '#kgRibbon'), text(V, '#kgRibbon'))
     check('الجزء ينتهي عند أول الجزء التالي بالضبط', V.evaluate("JSON.stringify(kgPart(30, 19).end) + JSON.stringify(qPrevAyah(qIdx.juzFirst[20]))") == '[27,55][27,55]')
     check('السؤال لا يظهر من مجرد فتح الصفحة', V.locator('#kgHost').count() == 0)
     V.evaluate("kgDwell.secs = QR_SECS - 1"); V.wait_for_selector('.kg-sheet', timeout=3000)
-    check('ويظهر بعد وقت القراءة', 'أتممت الجزء ١٩؟' in text(V, '#kgHost')); shot(V, '11-done')
+    check('ويظهر بعد وقت القراءة', 'أتممت الجزء 19؟' in text(V, '#kgHost')); shot(V, '11-done')
     act(V, 'done')
     check('الإتمام', V.locator('.kg-c.done').count() == 1 and 'تقبّل الله' in toast(V)); shot(V, '09-grid')
     act(V, 'pick', '[data-n="19"]'); act(V, 'undo'); check('التراجع', V.locator('.kg-c.mine').count() == 1)
@@ -135,9 +135,9 @@ try:
     # وضع التقليب: العدّاد يتبع الصفحة، والعودة تكمل من آخر صفحة
     act(V, 'pick', '[data-n="4"]'); act(V, 'take'); V.evaluate("localStorage.setItem(READ_KEY, 'pages')"); act(V, 'read'); V.wait_for_timeout(900)
     first = text(V, '#kgPos'); V.evaluate("pgGo(pgIndex() + 2, false)"); V.wait_for_timeout(1600)
-    check('التقليب: الشريط يتبع الصفحة', 'صفحة ١ من' in first and 'صفحة ٣ من' in text(V, '#kgPos'), (first, text(V, '#kgPos'))); shot(V, '10-pages')
+    check('التقليب: الشريط يتبع الصفحة', 'صفحة 1 من' in first and 'صفحة 3 من' in text(V, '#kgPos'), (first, text(V, '#kgPos'))); shot(V, '10-pages')
     V.locator('[data-q-back]').first.click(); V.wait_for_timeout(500); check('الرجوع من القراءة إلى الختمة', V.locator('.kg-grid').count() == 1)
-    act(V, 'read'); V.wait_for_timeout(1500); check('والمتابعة من حيث وقف', 'صفحة ٣ من' in text(V, '#kgPos'), text(V, '#kgPos'))
+    act(V, 'read'); V.wait_for_timeout(1500); check('والمتابعة من حيث وقف', 'صفحة 3 من' in text(V, '#kgPos'), text(V, '#kgPos'))
     V.evaluate("localStorage.removeItem(READ_KEY)"); V.locator('[data-q-back]').first.click(); act(V, 'drop')
 
     # اسم المستخدم في الملف الشخصي
@@ -148,7 +148,7 @@ try:
     C.fill('#profLast', 'النجار')
     def save(name): C.fill('#profUser', name); C.locator('#pfSave').click(); C.wait_for_timeout(700)
     save('خالد نجار'); check('اسم غير صالح: رسالة، وما كتبه يبقى', 'بالإنجليزية بلا مسافات' in text(C) and C.input_value('#profUser') == 'خالد نجار', text(C)[:200])
-    save('@Khaled.N'); check('التغيير يُحفظ ويُقفل الحقل', C.input_value('#profUser') == '@khaled.n' and C.is_disabled('#profUser') and 'بعد ٦٠ يوماً' in text(C, '#kgUserHint'), text(C, '#kgUserHint')); shot(C, '08-locked')
+    save('@Khaled.N'); check('التغيير يُحفظ ويُقفل الحقل', C.input_value('#profUser') == '@khaled.n' and C.is_disabled('#profUser') and 'بعد 60 يوماً' in text(C, '#kgUserHint'), text(C, '#kgUserHint')); shot(C, '08-locked')
 
     # الظهور في البحث (الإعدادات) والدعوة باسم المستخدم
     C.evaluate("view = 'settings'; render()"); C.wait_for_selector('#kgMe h3'); C.wait_for_timeout(500); C.locator('#kgMe h3').click()
@@ -164,14 +164,14 @@ try:
     C.goto(base + '?n=' + urllib.parse.quote(json.dumps(note))); C.wait_for_selector('[data-kg=accept]')
     check('الضغط على الإشعار يفتح الدعوة', 'دعوة من أحمد' in text(C)); shot(C, '06-offer')
     quran(C); check('والدعوة في البطاقة', 'دعوة من أحمد' in text(C, '#kgHome')); act(C, 'offer'); act(C, 'accept')
-    check('القبول', C.locator('.kg-grid').count() == 1 and 'المشاركون (٣)' in text(C))
+    check('القبول', C.locator('.kg-grid').count() == 1 and 'المشاركون (3)' in text(C))
 
     # جزء محجوز في ختمتين
     act(C, 'pick', '[data-n="30"]'); act(C, 'take'); quran(C); act(C, 'new'); C.fill('#kgName', 'أصحاب المسجد'); act(C, 'create'); act(C, 'back-k')
     act(C, 'pick', '[data-n="30"]'); act(C, 'take'); act(C, 'read'); C.wait_for_timeout(400)
     check('ختمتان في الشريط', 'في ختمتين' in text(C, '#kgRibbon'), text(C, '#kgRibbon'))
     act(C, 'ask-done'); check('الإتمام في كلتيهما مختار مسبقاً', C.locator('[data-kg-done]:checked').count() == 2); shot(C, '11-two'); act(C, 'done')
-    quran(C); check('البطاقة: ختمتان وعددهما', '٢ من ١٠' in text(C, '#kgHome') and text(C, '#kgHome').count('لم تأخذ جزءاً') == 2, text(C, '#kgHome')); shot(C, '01-home')
+    quran(C); check('البطاقة: ختمتان وعددهما', '2 من 10' in text(C, '#kgHome') and text(C, '#kgHome').count('لم تأخذ جزءاً') == 2, text(C, '#kgHome')); shot(C, '01-home')
 
     # الخيارات والإدارة
     act(V, 'opts'); V.locator('[data-kg-pref=done]').check(force=True); V.wait_for_timeout(300); V.reload(); V.wait_for_timeout(1000); quran(V); act(V, 'open'); act(V, 'opts')

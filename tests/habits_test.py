@@ -89,7 +89,7 @@ with sync_playwright() as p:
       ['2026-12-15', '2026-12-08', '2026-11-24', '2026-11-17', '2026-11-10'].forEach(k => setVal(k, 'h:{mom}', 1)); render(); }})()""")
     check('المؤشرات لا تتغير بسجلات العادات', st0 == stats() and len(st0) > 500)
     sub = lambda i: ev(f"document.getElementById('card-habit:{i}').querySelector('.sub').textContent")
-    check('الشهرية: التقدّم وآخر مرة', sub(gran).startswith('هذا الشهر: ١ من ٢ · آخرها'), sub(gran))
+    check('الشهرية: التقدّم وآخر مرة', sub(gran).startswith('هذا الشهر: 1 من 2 · آخرها'), sub(gran))
     check('الأسبوعية لم تتم بعد', sub(mom) == 'مرة في الأسبوع · لم تتم بعد', sub(mom))
     shot('4-today', '#card-habits')
     ev("cur='2026-12-21'; render()"); log(mom); ev("cur=todayKey(); render()")

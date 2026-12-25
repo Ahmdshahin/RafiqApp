@@ -242,8 +242,8 @@ function deliverReminder(r) {
   return true;
 }
 function systemNotify(r) {
-  return navigator.serviceWorker.ready.then(reg => reg.showNotification(r.title, {
-    body: r.body, tag: r.tag || r.id, renotify: true, dir: 'rtl', lang: 'ar',
+  return navigator.serviceWorker.ready.then(reg => reg.showNotification(Digits.apply(r.title, digitsStyle()), {
+    body: Digits.apply(r.body, digitsStyle()), tag: r.tag || r.id, renotify: true, dir: 'rtl', lang: 'ar',
     icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', actions: r.actions || [],
     data: { card: r.card || null, day: r.day || todayKey() },
   })).catch(() => { /* لا شيء */ });
@@ -488,6 +488,7 @@ function pushTypes(nset) {
   return { ...(nset.types || {}), cap: Number(nset.cap || Reminders.DEFAULT_CAP), iqamaMin: { ...Reminders.IQAMA_DEFAULT, ...(S.settings.iqama || {}) },
     ...(typeof zakatDueKey === 'function' && zakatDueKey() ? { zakatDue: zakatDueKey() } : {}),   // موعد الزكاة القادم (zakat-plus.js)
     ...(S.settings.ramadanAuto ? { ramadan: { suhoor: !!S.settings.suhoor, hilal: S.settings.hilal || null } } : {}),   // تذكير السحور وضبط أول الشهر (ramadan.js)
+    ...(digitsStyle() === 'ar' ? { digits: 'ar' } : {}),   // شكل الأرقام في نص الإشعار (core/digits.js)
     ...(placeTZ() ? { placeTz: placeTZ() } : {}) };   // ساعة المدينة لأوقات نص التنبيه، كالشاشة (app/prayertimes.js)
 }
 async function pushSync() {

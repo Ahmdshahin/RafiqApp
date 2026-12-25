@@ -31,6 +31,7 @@ const TOOL_ICONS = {
 // المجموعات والأدوات — ready: false تعني «قريباً»
 const TOOL_GROUPS = [
   { name: 'العبادة اليومية', tools: [
+    { id: 'ramadan', name: 'رمضان' },
     { id: 'adhkar', name: 'الأذكار' },
     { id: 'dua', name: 'الدعاء' },
     { id: 'quran', name: 'القرآن الكريم' },
@@ -55,7 +56,6 @@ const TOOL_GROUPS = [
     { id: 'nawawi', name: 'الأربعون النووية' },
   ]},
   { name: 'أدوات مساعدة', tools: [
-    { id: 'ramadan', name: 'رمضان' },
     { id: 'hijri', name: 'التقويم الهجري' },
     { id: 'zakat', name: 'حاسبة الزكاة' },
   ]},
@@ -136,7 +136,6 @@ const TOOL_DESC = {
   names: 'تسعة وتسعون اسماً بمعانيها',
   nawawi: 'اثنان وأربعون حديثاً جامعاً',
   zakat: 'احسب زكاة مالك وذهبك',
-  ramadan: 'العدّاد والختمة والشهر وحصاده',
 };
 const toolIcon = id => `<svg viewBox="0 0 24 24" aria-hidden="true">${TOOL_ICONS[id] || ''}</svg>`;
 const soonTag = t => (t.ready ? '' : '<small class="tl-soon">قريباً</small>');
@@ -228,6 +227,7 @@ function renderTools() {
   </button>
 
   <section class="tools-group"><h2>العبادة اليومية</h2>
+    ${ramadanToolCard()}
     <div class="tl-quad">${card('adhkar')}${card('dua')}${card('quran')}${card('tasbeeh')}${card('nawafil')}${card('radio', `<span id="tlRadioNow">${typeof rdNowText === 'function' ? esc(rdNowText()) : TOOL_DESC.radio}</span>`)}</div>
   </section>
 
@@ -272,7 +272,6 @@ function renderTools() {
       ${card('hijri', esc(hijriText(todayKey())))}
       ${card('zakat')}
     </div>
-    <div class="tl-list">${row('ramadan')}</div>
   </section>
 
   <p class="footnote">الأدوات تُضاف تباعاً بإذن الله.</p>`;

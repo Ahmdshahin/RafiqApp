@@ -34,6 +34,7 @@ import Khatma from './khatma.js';
 import Habits from './habits.js';
 import Step from './step.js';
 import Hilal from './hilal.js';
+import Digits from './digits.js';
 
 // المفتاح السري الجديد، أو service_role القديم إن لم يوجد (القديم يتوقف بنهاية ٢٠٢٦)
 const key = JSON.parse(Deno.env.get('SUPABASE_SECRET_KEYS') || '{}').default || Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
@@ -131,7 +132,8 @@ async function run(now: Date) {
     const clockTz = validTz(types.placeTz) || sub.tz;
     const clock = (d: Date) => new Intl.DateTimeFormat('ar-EG', { timeZone: clockTz, hour: 'numeric', minute: '2-digit' }).format(d);
     const ya = sub.name ? ` يا ${sub.name}` : '';
-    const push = async (payload: any, TTL: number) => {
+    const push = async (p: any, TTL: number) => {
+      const payload = { ...p, title: Digits.apply(p.title || '', types.digits), body: Digits.apply(p.body || '', types.digits) };   // شكل الأرقام الذي اختاره
       try {
         await webpush.sendNotification({ endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } }, JSON.stringify(payload), { TTL, urgency: 'high' });
         sent++;

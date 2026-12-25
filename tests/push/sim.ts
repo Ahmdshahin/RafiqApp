@@ -14,6 +14,7 @@ src = src.replace("from './khatma.js'", `from '${new URL('../../supabase/functio
 src = src.replace("from './habits.js'", `from '${new URL('../../supabase/functions/push-reminders/habits.js', here).href}'`);
 src = src.replace("from './step.js'", `from '${new URL('../../supabase/functions/push-reminders/step.js', here).href}'`);
 src = src.replace("from './hilal.js'", `from '${new URL('../../supabase/functions/push-reminders/hilal.js', here).href}'`);
+src = src.replace("from './digits.js'", `from '${new URL('../../supabase/functions/push-reminders/digits.js', here).href}'`);
 src = src.replace('const WX_MEMO = new Map', 'export const WX_MEMO = new Map');
 const tmp = await Deno.makeTempFile({ suffix: '.ts' });
 await Deno.writeTextFile(tmp, src);
@@ -114,7 +115,7 @@ WEATHER = 'fail';
 await expect('الطقس لا يصل: التنبيهات كاملة بلا سطر', (async () => (await sentIds()).filter(x => /fajr|dhuhr|morning/.test(x)))(), ['time-fajr', 'log-fajr', 'fajr-ending', 'adhkar-morning', 'time-dhuhr', 'log-dhuhr']);
 reset(WT, { [yday]: { v: { fajr: 'jamaa' } } });
 WEATHER = h => (h >= 10 && h <= 12 ? { temp: 42 } : h === 14 ? { gust: 60 } : {});
-await expect('أكثر من ظرف: الأخطر أولاً (رياح قبل الحر)', (async () => { await sentIds(); return [bodies()['prayer-fajr'].split('\n')[1]]; })(), ['💨 رياح شديدة متوقعة من ٤ م، انتبه وأنت خارج.']);
+await expect('أكثر من ظرف: الأخطر أولاً (رياح قبل الحر)', (async () => { await sentIds(); return [bodies()['prayer-fajr'].split('\n')[1]]; })(), ['💨 رياح شديدة متوقعة من 4 م، انتبه وأنت خارج.']);
 
 // ساعة المدينة: جهاز على الرياض ومدينته القاهرة — وقت النص بساعة القاهرة كالشاشة؛ وقيمة تالفة لا تُسقط الدالة
 const fajrTitle = async (sub: any) => { reset({ ...T, prayerTime: true, cap: 20 }, { [yday]: { v: { fajr: 'jamaa' } } }); DB.push_subscriptions = [{ ...base, ...sub, types: { ...T, prayerTime: true, cap: 20, ...(sub.types || {}) } }]; await sentIds(); return (SENT.find((x: any) => x.tag === 'prayer-fajr') || {} as any).title; };
@@ -149,14 +150,14 @@ await expect('عاداتي: ولا تأتي بعد بدء الهدوء', hb([HB(
 // خطة الأسبوع: الخطوة تبدأ السبت ١٢، واليوم الاثنين ١٤؛ كل أنواع التنبيهات مطفأة إلا ما يُذكر
 const stp = (o: any) => ({ id: 'fajr', name: 'الفجر في وقته', m: 'time', need: 1, goal: 5, had: 3, from: '2026-12-12', remind: true, slot: 'fajr', ex: true, tr: false, nf: false, ...o });
 const st = async (o: any, recs: any = {}, types: any = {}, more: any = {}) => { reset({ prayerLog: false, ...types }, { [yday]: { v: { fajr: 'jamaa' } }, ...recs }, { step: stp(o), ...more }); return await sentIds(); };
-await expect('الخطوة: «أدرك الفجر» يصل مع سطرها ولو كان مطفأً', (async () => [...await st({}), SENT[0].body.split('\n').pop()])(), ['fajr-ending', 'خطوتك هذا الأسبوع: ١ من ٥.']);
+await expect('الخطوة: «أدرك الفجر» يصل مع سطرها ولو كان مطفأً', (async () => [...await st({}), SENT[0].body.split('\n').pop()])(), ['fajr-ending', 'خطوتك هذا الأسبوع: 1 من 5.']);
 await expect('الخطوة: لا تنبيهان إن كان مفعّلاً', st({}, {}, { fajrEnding: true }), ['fajr-ending']);
 await expect('الخطوة: بلا تذكير، أو مسجّلة، أو منتهية، أو تالفة', (async () => [...await st({ remind: false }), ...await st({}, { [day]: { v: { fajr: 'alone' } } }), ...await st({ from: '2026-12-01' }), ...await st({ goal: 'x' })])(), []);
 await expect('الخطوة: اكتمل الهدف فلا تذكير', st({ goal: 1 }), []);
 await expect('الخطوة: يوم عذر', st({}, { [yday]: { v: {}, excuse: true } }), []);
 await expect('الخطوة: أذكار الصباح وحدها، لا المساء', st({ id: 'morning', m: 'check', ex: false }), ['adhkar-morning']);
 await expect('الخطوة: قيام الليل يسبق الوتر', st({ id: 'qiyam', m: 'check', slot: 'isha' }, {}, { nawafil: true }), ['duha', 'qiyam']);
-await expect('الخطوة: بند بلا تذكير يأخذ واحداً بعد صلاته', (async () => [...await st({ id: 'quran', name: 'الورد القرآني', m: 'count', need: 2, slot: 'maghrib', ex: false }), SENT[0].title, SENT[0].body, SENT[0].card])(), ['step', 'خطوتك: الورد القرآني', 'لم تسجّلها اليوم بعد. أنجزت ٠ من ٥ حتى الآن.', 'quran']);
+await expect('الخطوة: بند بلا تذكير يأخذ واحداً بعد صلاته', (async () => [...await st({ id: 'quran', name: 'الورد القرآني', m: 'count', need: 2, slot: 'maghrib', ex: false }), SENT[0].title, SENT[0].body, SENT[0].card])(), ['step', 'خطوتك: الورد القرآني', 'لم تسجّلها اليوم بعد. أنجزت 0 من 5 حتى الآن.', 'quran']);
 await expect('الخطوة: بند ألغاه من بنوده', st({ id: 'quran', m: 'count', need: 2, slot: 'maghrib' }, {}, {}, { targets: { quran: false } }), []);
 // رمضان ١٤٤٨: ٨ فبراير ٢٠٢٧ بالتقويم. ساعات الهدوء الافتراضية ٢٣ لا توقف السحور
 const rd = async (day0: string, ramadan: any, types: any = {}, recs: any = {}, settings: any = {}) => {
@@ -170,6 +171,9 @@ await expect('السحور: لا في العذر ولا السفر', (async () =
 const mgh = () => SENT.filter(x => x.tag === 'prayer-maghrib').map(x => String(x.body.includes('دعاء الإفطار')));
 await expect('المغرب: سطر الإفطار في رمضان وحده', (async () => { await rd('2027-02-14', { suhoor: false }, { prayerTime: true, cap: 20 }); const a = mgh(); await rd('2027-02-07', { suhoor: false }, { prayerTime: true, cap: 20 }); const b = mgh(); await rd('2027-02-14', { suhoor: false }, { prayerTime: true, cap: 20 }, { '2027-02-14': { v: {}, travel: true } }); return [...a, ...b, ...mgh()]; })(), ['true', 'false', 'false']);
 await expect('المغرب: لا «تقبّل الله صيامك» في أيام العذر', (async () => { await rd('2027-02-14', { suhoor: false }, { prayerTime: true, cap: 20 }, { '2027-02-13': { v: {}, excuse: true } }); return SENT.filter(x => x.body.includes('صيامك')).map(x => x.tag); })(), []);
+// شكل الأرقام: 123 للجميع، و١٢٣ لمن اختاره
+const dg = async (digits?: string) => { await rd('2027-02-14', { suhoor: true }, digits ? { digits } : {}); return SENT[0].body; };
+await expect('الأرقام: 123 أساساً، و١٢٣ لمن اختارها', (async () => [await dg(), await dg('ar')])(), ['باقٍ 45 دقيقة على أذان الفجر (5:09 ص).', 'باقٍ ٤٥ دقيقة على أذان الفجر (٥:٠٩ ص).']);
 // الختمة الجماعية: لصاحبها وحده، مرة واحدة، بعد انتهاء الهدوء، وخارج الحد اليومي
 reset({ ...T, adhkar: false, nawafil: false, missed: false, cap: 1 }, { [yday]: { v: { fajr: 'jamaa' } } }, {}, '2026-12-01', 23);
 DB.khatma_notices_due = [{ id: 7, user_id: 'u1', khatma_id: 'kk', kind: 'invite', data: { khatma: 'ختمة العيلة', split: 30, who: 'منى' } }, { id: 8, user_id: 'u1', khatma_id: 'kk', kind: 'late', data: { khatma: 'ختمة العيلة', split: 30, n: 17 } }, { id: 9, user_id: 'u2', khatma_id: 'kk', kind: 'end', data: { khatma: 'ختمة العيلة' } }];

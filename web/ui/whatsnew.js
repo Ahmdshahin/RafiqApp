@@ -47,7 +47,7 @@ function aboutPanel() {
   return `<div class="panel"><h3>عن التطبيق</h3>
     <div class="set-group wn-links">
       <button class="wn-row" data-wn="changes"><span class="wn-ic">${wnIcon('star')}</span>
-        <span class="wn-tx">ما الجديد<small>الإصدار ${cur.v} · ${wnDate(cur.date)}</small></span>
+        <span class="wn-tx">ما الجديد<small>الإصدار <span data-raw>${cur.v}</span> · ${wnDate(cur.date)}</small></span>
         ${wnUnseen() ? '<span class="wn-dot" aria-label="جديد"></span>' : ''}<span class="chev" aria-hidden="true">‹</span></button>
       <button class="wn-row" data-wn="about"><span class="wn-ic">${wnIcon('info')}</span>
         <span class="wn-tx">عن رفيق</span><span class="chev" aria-hidden="true">‹</span></button>
@@ -74,7 +74,7 @@ function devPanel() {
 function renderChanges() {
   wnMarkSeen();
   const vers = CHANGELOG.map((r, i) => `<section class="wn-ver${i === 0 ? ' cur' : ''}" aria-label="الإصدار ${r.v}">
-    <div class="wn-vh"><b>الإصدار ${r.v}</b>${i === 0 ? '<span class="wn-badge">الحالي</span>' : ''}<small>${wnDate(r.date, i === 0)}</small></div>
+    <div class="wn-vh"><b>الإصدار <span data-raw>${r.v}</span></b>${i === 0 ? '<span class="wn-badge">الحالي</span>' : ''}<small>${wnDate(r.date, i === 0)}</small></div>
     <ul>${r.items.map(([t, x]) => `<li><span class="wn-tag ${WN_TAGS[t][1]}">${WN_TAGS[t][0]}</span><span>${esc(x)}</span></li>`).join('')}</ul>
   </section>`).join('');
   return `<button class="circle-btn wn-back" data-wn="back" aria-label="رجوع">›</button>
@@ -103,7 +103,7 @@ function renderAboutApp() {
   <div class="wn-hero">
     <span class="wn-logo">${BRAND_SYMBOL}</span>
     <h1>رفيق</h1>
-    <small>الإصدار ${cur.v} · ${wnDate(cur.date, true)}</small>
+    <small>الإصدار <span data-raw>${cur.v}</span> · ${wnDate(cur.date, true)}</small>
   </div>
   <div class="panel"><p class="wn-blurb">رفيقك في العبادة ومحاسبة النفس — برفقٍ وبلا لوم، بينك وبين الله. مجاني بالكامل، بلا إعلانات ولا بيع للبيانات.</p></div>
   <div class="panel"><h3>المصادر</h3>
@@ -148,7 +148,7 @@ function drawWnSheet(rel, hl) {
   host.innerHTML = `<div class="pk-dim" data-wn="sheet-close"></div>
     <div class="pk-sheet wn-sheet" tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="wnT">
       <span class="pk-grab" aria-hidden="true"></span>
-      <div class="wn-sh-top"><span class="wn-badge">الإصدار ${rel.v}</span><h3 id="wnT">الجديد في رفيق</h3>${rel.lead ? `<p>${esc(rel.lead)}</p>` : ''}</div>
+      <div class="wn-sh-top"><span class="wn-badge">الإصدار <span data-raw>${rel.v}</span></span><h3 id="wnT">الجديد في رفيق</h3>${rel.lead ? `<p>${esc(rel.lead)}</p>` : ''}</div>
       ${hl.map(h => `<div class="wn-feat"><span class="wn-ic">${wnIcon(h.icon)}</span>
         <span class="wn-tx"><b>${esc(h.title)}</b><small>${esc(h.text)}</small></span>
         ${h.go ? `<button class="link-btn" data-wn="go" data-go="${esc(h.go)}">جرّبها ‹</button>` : ''}</div>`).join('')}

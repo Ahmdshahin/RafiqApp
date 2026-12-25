@@ -162,6 +162,11 @@ function renderSettings() {
     <div class="set-group">
       <label class="check-row"><span>وضع رمضان تلقائياً<small>بتقويم أم القرى — الشهر الحالي: ${esc(hijriMonthText(t))}</small></span>
         ${sw('data-set="ramadanAuto" aria-label="وضع رمضان تلقائياً"', st.ramadanAuto)}</label>
+      <div class="field-row"><span>شكل الأرقام<small>في كل الشاشات والإشعارات. أرقام الآيات كما في المصحف</small></span>
+        <div class="seg two clock-seg" role="group" aria-label="شكل الأرقام" data-raw>
+          <button data-act="digits" data-val="la" aria-pressed="${st.digits !== 'ar'}">123</button>
+          <button data-act="digits" data-val="ar" aria-pressed="${st.digits === 'ar'}">١٢٣</button>
+        </div></div>
       <label class="check-row"><span>كل أقسام «اليوم» مفتوحة دائماً<small>بلا طي ما اكتمل وما لم يأتِ وقته</small></span>
         ${sw('data-set="openAll" aria-label="كل أقسام اليوم مفتوحة دائماً"', st.openAll === true)}</label>
       <label class="check-row"><span>إخفاء النسب المئوية<small>تبقى الأشرطة وتختفي الأرقام، لمن يحب ألا تتحول عبادته إلى أرقام</small></span>

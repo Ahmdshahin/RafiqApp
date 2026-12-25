@@ -52,7 +52,7 @@ with sync_playwright() as p:
     ev(seed, {'perfect': True}); stats()
     check('أسبوع تام: لا كارت', text() == '')
     ev(seed, {}); stats(); p0 = pct0(); t0 = text()
-    check('الاقتراح: الفجر قضاءً ٤ أيام من ٧، والهدف ٥', 'قضاءً ٤ أيام من ٧' in t0 and 'الفجر في وقته، ٥ أيام من ٧' in t0 and 'كانت ٣، ونزيدها يومين فقط' in t0, t0)
+    check('الاقتراح: الفجر قضاءً ٤ أيام من ٧، والهدف ٥', 'قضاءً 4 أيام من 7' in t0 and 'الفجر في وقته، 5 أيام من 7' in t0 and 'كانت 3، ونزيدها يومين فقط' in t0, t0)
     shot('1-suggest', '#stepCard')
     ev("pk = shiftPeriod('week', pk, -1); render()")
     check('لا كارت في أسبوع سابق', text() == '')
@@ -62,7 +62,7 @@ with sync_playwright() as p:
     # ٢) النافذة: الاختيار والعدد والتذكير والإلغاء
     click('.st-links [data-st="open"]')
     check('ثلاثة اقتراحات بالترتيب', ev("stUI.list.map(x => x.id)") == ['fajr', 'quran', 'morning'], ev("stUI.list.map(x => x.id)"))
-    check('التراجع يذكر ما كان', 'وكانت ٧' in text('.st-sheet'), text('.st-sheet'))
+    check('التراجع يذكر ما كان', 'وكانت 7' in text('.st-sheet'), text('.st-sheet'))
     shot('2-sheet')
     click('[data-st="pick"][data-i="1"]')
     check('اختيار آخر يغيّر الهدف', ev("stUI.goal") == 3)
@@ -73,7 +73,7 @@ with sync_playwright() as p:
     click('#stepCard .primary'); click('[data-st="save"]')
     s = ev("S.settings.step")
     check('بدأت: الفجر، ٥ أيام، من اليوم، مع تذكير', [s['id'], s['goal'], s['had'], s['from'], s['remind']] == ['fajr', 5, 3, '2026-12-22', True], s)
-    check('الكارت صار متابعة', 'خطوتك هذا الأسبوع' in text() and 'الهدف ٥ أيام' in text() and pg.locator('.st-week i').count() == 7, text())
+    check('الكارت صار متابعة', 'خطوتك هذا الأسبوع' in text() and 'الهدف 5 أيام' in text() and pg.locator('.st-week i').count() == 7, text())
     shot('3-active', '#stepCard')
 
     # ٣) العلامة في «اليوم»
@@ -83,7 +83,7 @@ with sync_playwright() as p:
     click('#card-fajr [data-val="qada"]')
     check('القضاء لا يُحسب', text('#card-fajr .st-tag') == 'خطوتك هذا الأسبوع')
     click('#card-fajr [data-val="alone"]')
-    check('وفي وقته يُحسب فوراً', '١ من ٥' in text('#card-fajr .st-tag'), text('#card-fajr .st-tag'))
+    check('وفي وقته يُحسب فوراً', '1 من 5' in text('#card-fajr .st-tag'), text('#card-fajr .st-tag'))
     ev("cur=addDays(todayKey(), -1); render()")
     check('لا علامة في يوم قبل البدء', pg.locator('.st-tag').count() == 0)
     ev("cur=todayKey(); setVal(cur, 'fajr', ''); render()")
@@ -117,7 +117,7 @@ with sync_playwright() as p:
     set_done = lambda n: ev("""n => { S.settings.step = { ...Step.of(scoringCtx(), BY_ID.fajr), goal: 5, had: 3, from: '2026-12-15', remind: true };
       for (let i = 0; i < 7; i++) setVal(addDays('2026-12-15', i), 'fajr', i < n ? 'alone' : 'qada'); }""", n)
     set_done(4); stats()
-    check('ناقصة: بلا لوم', 'خطوة الأسبوع الماضي' in text() and '٤ أيام من ٥' in text() and 'القليل الدائم خير' in text() and 'نعيدها هذا الأسبوع' in text(), text())
+    check('ناقصة: بلا لوم', 'خطوة الأسبوع الماضي' in text() and '4 أيام من 5' in text() and 'القليل الدائم خير' in text() and 'نعيدها هذا الأسبوع' in text(), text())
     shot('5-partial', '#stepCard')
     click('[data-st="light"]')
     check('«خطوة أخفّ»: البند نفسه بهدف أقل، والنتيجة لا تُمسح', ev("[stUI.goal, S.settings.step.from]") == [4, '2026-12-15'] and 'الفجر في وقته' in text('.st-sheet'), ev("stUI.goal"))
@@ -131,7 +131,7 @@ with sync_playwright() as p:
     set_done(4); ev("view='today'; cur=todayKey(); render()")
     check('لا علامة بعد انتهائها', pg.locator('.st-tag').count() == 0)
     set_done(6); stats()
-    check('تامة: تقبّل الله', 'أتممت خطوتك' in text() and 'تقبّل الله منك' in text() and '٦ أيام من ٧' in text() and 'الأسبوع الذي قبله كانت ٣' in text(), text())
+    check('تامة: تقبّل الله', 'أتممت خطوتك' in text() and 'تقبّل الله منك' in text() and '6 أيام من 7' in text() and 'الأسبوع الذي قبله كانت 3' in text(), text())
     shot('6-done', '#stepCard')
     click('[data-st="next"]')
     check('«خطوة جديدة»: غير السابقة، والنتيجة باقية حتى يبدأ', 'fajr' not in ev("stUI.list.map(x => x.id)") and ev("S.settings.step.id") == 'fajr', ev("stUI.list.map(x => x.id)"))
@@ -150,7 +150,7 @@ with sync_playwright() as p:
 
     # ٦) عذر، وخطوة تالفة، والوضع الداكن، وعرض ضيق
     ev("S.settings.gender='female'; S.settings.step = { ...Step.of(scoringCtx(), BY_ID.fajr), goal: 5, had: 3, from: '2026-12-15', remind: true }; for (let i = 0; i < 7; i++) S.days[addDays('2026-12-15', i)] = { v: {}, excuse: true }"); stats()
-    check('كلها عذر: لا نتيجة ولا لوم', 'أيام عذر' in text() and '«' in text() and 'من ٥' not in text(), text())
+    check('كلها عذر: لا نتيجة ولا لوم', 'أيام عذر' in text() and '«' in text() and 'من 5' not in text(), text())
     click('[data-st="again"]'); check('ويبدؤها الآن', ev("[S.settings.step.from, S.settings.step.had]") == ['2026-12-22', 3])
     ev("S.settings.step = { id: '<img>', goal: 3 }; render()")
     check('خطوة تالفة لا تكسر الشاشة', pg.locator('.page-title').count() == 1)

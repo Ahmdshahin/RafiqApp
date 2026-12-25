@@ -12,6 +12,7 @@ export const SHARED = [
   { src: 'web/core/khatma.js', out: 'supabase/functions/push-reminders/khatma.js', name: 'Khatma' },
   { src: 'web/core/habits.js', deps: ['web/core/dates.js'], out: 'supabase/functions/push-reminders/habits.js', name: 'Habits' },   // deps: تُضمّ قبله في الملف نفسه
   { src: 'web/core/hilal.js', deps: ['web/core/dates.js'], out: 'supabase/functions/push-reminders/hilal.js', name: 'Hilal' },
+  { src: 'web/core/digits.js', out: 'supabase/functions/push-reminders/digits.js', name: 'Digits' },
   { src: 'web/core/step.js', deps: ['web/core/dates.js'], out: 'supabase/functions/push-reminders/step.js', name: 'Step' },
   { src: 'web/core/mosques.js', out: 'supabase/functions/mosque-cells/mosques.js', name: 'Mosques' },
   { src: 'web/infra/overpass.js', out: 'supabase/functions/mosque-cells/overpass.js', name: 'Overpass' },

@@ -137,6 +137,20 @@ function renderRamadan() {
 }
 Object.assign(TOOLS_BY_ID.ramadan, { ready: true, render: renderRamadan, onRender: open => { if (!open) Object.assign(rmUI, { page: '', goal: false }); } });   // العدّاد: times.js
 
+/* ---------- بطاقته في صفحة الأدوات: كم بقي على رمضان، وفيه على الإفطار أو السحور ---------- */
+function ramadanToolCard() {
+  const k = todayKey(), c = seasonCtx(), ram = c.hijri(k).m === 9, now = ram && !excuseInfo(k).on ? rmNow() : null;
+  let sub = 'العدّاد والختمة والشهر وحصاده', big = '', unit = '';
+  if (now && now.at) { sub = now.to === 'maghrib' ? 'باقٍ على الإفطار' : 'باقٍ على نهاية السحور'; big = `<b class="rm-mini" data-at="${now.at.getTime()}">${rmLeft(now.at - Date.now())}</b>`; }
+  else if (ram) sub = `اليوم ${c.hijri(k).d}`;
+  else {
+    const n = Seasons.daysToRamadan(c, k, 385);
+    if (n) { sub = `باقٍ عليه تقريباً · ${esc(fmt(FMT_SHORT, addDays(k, n)))}`; big = `<b>${n === 1 ? 'غداً' : n === 2 ? 'يومان' : n}</b>`; unit = n > 2 ? (n <= 10 ? 'أيام' : 'يوماً') : ''; }
+  }
+  return `<button class="tl-wide tl-ram" data-tool="ramadan"><span class="tl-ic lg">${toolIcon('ramadan')}</span>
+    <span class="tl-wide-text"><b>رمضان</b><small>${sub}</small></span>${big ? `<span class="tl-count">${big}${unit ? `<small>${unit}</small>` : ''}</span>` : ''}</button>`;
+}
+
 /* ---------- التفاعل ---------- */
 const rmHilal = patch => rmSet({ hilal: Hilal.set(S.settings.hilal, hijriOf(todayKey()).y, patch) });
 onToolClick('ramadan', e => {
@@ -180,5 +194,5 @@ setInterval(() => {
   const el = document.querySelector('.rm-mini');
   if (!el) return;
   const left = el.dataset.at - Date.now();
-  if (left > 0) el.textContent = rmLeft(left); else if (view === 'today' && !/INPUT|TEXTAREA/.test((document.activeElement || {}).tagName)) render();
+  if (left > 0) el.textContent = rmLeft(left); else if ((view === 'today' || (view === 'tools' && !toolState.open)) && !/INPUT|TEXTAREA/.test((document.activeElement || {}).tagName)) render();
 }, 20000);

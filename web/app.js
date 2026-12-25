@@ -163,6 +163,7 @@ function render() {
   main.innerHTML = honorifics(view === 'today' ? renderToday() : view === 'stats' ? renderStats() : view === 'profile' ? renderProfile()
     : view === 'about' && typeof renderAboutApp === 'function' ? renderAboutApp() : view === 'changes' && typeof renderChanges === 'function' ? renderChanges()
     : view === 'tools' && typeof renderTools === 'function' ? renderTools() : renderSettings());
+  digitsIn(main);   // شكل الأرقام (ui/digits.js) قبل أن تقيس motion.js ما تغيّر
   if (view === 'settings') foldPanels(main);
   if (typeof syncToolsDot === 'function') syncToolsDot();
   if (typeof maybeWhatsNew === 'function') maybeWhatsNew();
