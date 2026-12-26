@@ -18,9 +18,10 @@ const ToolSync = (() => {
     library: id => 'rafiq.library.' + id,
     tasbeehMine: id => 'rafiq.tasbeehMine.' + id,   // أذكار المسبحة التي أضافها المستخدم
     habits: id => 'rafiq.habits.' + id,             // عاداتي
+    noorania: id => 'rafiq.noorania.' + id,         // القاعدة النورانية
   };
   // دمج عنصراً عنصراً: (نسخة، نسخة أو null) ← نسخة بترتيب ثابت
-  const MERGE = { habits: (a, b) => Habits.merge(a, b) };
+  const MERGE = { habits: (a, b) => Habits.merge(a, b), noorania: (a, b) => Noorania.merge(a, b) };
   const uid = () => (S.session ? S.session.user.id : null);
   const metaKey = id => 'rafiq.toolsU.' + id;
   function meta(id) {

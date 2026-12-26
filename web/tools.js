@@ -18,6 +18,7 @@ const TOOL_ICONS = {
   mosque: '<path d="M3 21h18"/><path d="M6 21v-6.5a6 6 0 0 1 12 0V21"/><path d="M12 3.5v4"/><path d="M10 21v-3a2 2 0 0 1 4 0v3"/>',
   times: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.2 2"/>',
   ruqyah: '<path d="M12 3 19 6v5.5c0 4.6-3 7.8-7 9.5-4-1.7-7-4.9-7-9.5V6z"/><path d="m9 12 2 2 4-4"/>',
+  noorania: '<path d="M4 14.5c0 3 3.4 4.5 8 4.5s8-1.7 8-5.5"/><path d="M12 4.5 8.5 6.7"/><path d="M12 22.6h.01"/>',
   library: '<rect x="4" y="4" width="4" height="16" rx="1"/><rect x="10" y="4" width="4" height="16" rx="1"/><path d="m15.8 5.4 3.4-.9 2.9 14.7-3.4.9z"/>',
   // نجمة إسلامية ثمانية (مربعان متداخلان) — زخرفة مألوفة في الفن الإسلامي
   names: '<rect x="6" y="6" width="12" height="12" rx="1"/><rect x="6" y="6" width="12" height="12" rx="1" transform="rotate(45 12 12)"/><circle cx="12" cy="12" r="2.3"/>',
@@ -51,6 +52,7 @@ const TOOL_GROUPS = [
     { id: 'ruqyah', name: 'الرقية الشرعية' },
   ]},
   { name: 'العلم والسيرة', tools: [
+    { id: 'noorania', name: 'القاعدة النورانية' },   // مخفية حتى يكتمل صوتها (noorania.js: NOORANIA_LIVE)
     { id: 'library', name: 'مكتبة السيرة والصحابة' },
     { id: 'names', name: 'أسماء الله الحسنى' },
     { id: 'nawawi', name: 'الأربعون النووية' },
@@ -80,7 +82,7 @@ function topTools(n) {
 // أدوات تقرأ بياناتها من ملف: ننتظر البيانات قبل فتح الصفحة (من الذاكرة المؤقتة تكفي أجزاء من الثانية)
 // حتى تظهر كاملة مرة واحدة، بدل صفحة «جارٍ التحميل» قصيرة ثم قفزة المحتوى
 const TOOL_DATA = { adhkar: 'loadAdhkar', dua: 'loadDuas', quran: 'loadQuran', nawafil: 'loadNawafil', manasik: 'loadManasik',
-  ruqyah: 'loadRuqyah', library: 'loadSeerah', names: 'loadNames', nawawi: 'loadNawawi', ramadan: 'loadDuas' };
+  ruqyah: 'loadRuqyah', library: 'loadSeerah', names: 'loadNames', nawawi: 'loadNawawi', ramadan: 'loadDuas', noorania: 'loadNoorania' };
 const TOOL_WAIT_MS = 350;   // بعدها تُفتح الصفحة بحال التحميل كما كانت
 function openTool(id) {
   try { const u = toolUse(); u[id] = (u[id] || 0) + 1; localStorage.setItem(TOOL_USE_KEY, JSON.stringify(u)); } catch (e) { /* لا شيء */ }
@@ -264,7 +266,7 @@ function renderTools() {
   </section>
 
   <section class="tools-group"><h2>العلم والسيرة</h2>
-    <div class="tl-list">${row('library')}${row('names')}${row('nawawi')}</div>
+    <div class="tl-list">${nooraniaRow()}${row('library')}${row('names')}${row('nawawi')}</div>
   </section>
 
   <section class="tools-group"><h2>أدوات مساعدة</h2>

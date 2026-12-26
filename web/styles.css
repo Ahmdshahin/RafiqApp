@@ -2957,3 +2957,67 @@ body.sheet-open { overflow: hidden; }
 .now-tag { margin-inline-start: 7px; padding: 1px 9px; border-radius: 99px; background: var(--accent); color: var(--on-accent); font-size: 11.5px; font-style: normal; }
 .now-sec .cards { box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--accent) 65%, transparent); }
 .fd-rest { width: 100%; min-height: 46px; display: flex; align-items: center; justify-content: space-between; padding: 8px 16px; border: 0; border-top: .5px solid var(--sep); background: none; font: inherit; font-size: 14px; color: var(--tint); }
+
+/* ---------- القاعدة النورانية ---------- */
+.nq-pos, .nq-n { color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+.nq-hero { width: 100%; display: grid; gap: 8px; padding: 16px; border: 0; border-radius: 22px; background: var(--hero); color: var(--on-hero); font: inherit; text-align: start; }
+.nq-hero small { font-size: 13px; opacity: .85; }
+.nq-hero b { font-size: 21px; font-weight: 700; }
+.nq-hero .ss-bar { background: color-mix(in srgb, var(--on-hero) 20%, transparent); }
+.nq-go { justify-self: stretch; text-align: center; padding: 10px; border-radius: 12px; background: var(--accent); color: var(--on-accent); font-weight: 600; }
+.nq-g { font-family: var(--font-dhikr); font-weight: 600; line-height: 1.6; }
+.nq-g.q { font-family: var(--font-mushaf); font-weight: 400; }
+.nq-seg { margin-bottom: 12px; }
+.nq-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(62px, 1fr)); gap: 8px; }
+.nq-grid.words { grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); }
+.nq-grid.aya { grid-template-columns: 1fr; }
+.nq-cell { min-height: 62px; border: 0; border-radius: 13px; background: var(--cell); color: var(--tint); font-size: 27px; padding: 4px; }
+.nq-grid.words .nq-cell, .nq-grid.aya .nq-cell { font-size: 24px; }
+.nq-cell.ok { background: var(--accent); color: var(--on-accent); }
+.nq-cell.rv { box-shadow: inset 0 0 0 2px var(--accent); }
+.nq-cell.no { box-shadow: inset 0 0 0 2px var(--warn); }
+.nq-key { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 16px; margin: 12px 0 0; font-size: 13px; color: var(--muted); }
+.nq-key i { display: inline-block; width: 13px; height: 13px; margin-inline-end: 5px; border-radius: 4px; vertical-align: -2px; background: var(--accent); }
+.nq-key i.rv { background: none; box-shadow: inset 0 0 0 2px var(--accent); }
+.nq-card { display: grid; justify-items: center; gap: 4px; margin-top: 10px; padding: 14px 16px 16px; border-radius: 20px; background: var(--cell); text-align: center; color: var(--tint); }
+.nq-card .nq-g { font-size: 76px; line-height: 1.7; overflow-wrap: anywhere; }
+.nq-card.aya .nq-g { font-size: 34px; line-height: 2; }
+.nq-card small, .nq-card p { margin: 0; font-size: 14px; color: var(--muted); }
+.nq-card .nq-name { font-family: var(--font-dhikr); font-size: 23px; }
+.nq-card h1 { margin: 4px 0 0; font-size: 21px; }
+.nq-tick svg { width: 44px; height: 44px; fill: none; stroke: var(--accent); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.nq-chip { padding: 3px 14px; border-radius: 99px; background: color-mix(in srgb, var(--accent) 22%, transparent); color: var(--text); font-size: 13px; }
+.nq-forms, .nq-syl, .nq-two { display: flex; gap: 8px; margin-top: 10px; }
+.nq-forms > *, .nq-syl > * { flex: 1; min-width: 0; min-height: 60px; padding: 4px 2px; border: 0; border-radius: 14px; background: var(--cell); color: var(--tint); text-align: center; font-size: 29px; }
+.nq-forms b, .nq-syl > * { font-family: var(--font-dhikr); font-weight: 600; }
+.nq-forms small { display: block; font-size: 12px; color: var(--muted); }
+.nq-forms [aria-pressed="true"], .nq-syl [aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
+.nq-syl > * { font-size: 25px; min-height: 52px; display: grid; place-items: center; }
+.nq-say { width: 100%; margin-top: 10px; padding: 10px; border: 0; border-radius: 14px; background: var(--cell); color: var(--text); font: inherit; }
+.nq-say small { display: block; font-size: 12.5px; color: var(--muted); }
+.nq-say span { font-family: var(--font-dhikr); font-size: 20px; line-height: 1.9; }
+.nq-say b { font-size: 27px; color: var(--tint); }
+.nq-ctls { display: flex; justify-content: center; gap: 26px; margin: 16px 0 4px; }
+.nq-ctl { border: 0; background: none; color: var(--muted); font: inherit; display: grid; justify-items: center; gap: 4px; min-width: 64px; }
+.nq-ctl i { width: 54px; height: 54px; border-radius: 50%; display: grid; place-items: center; background: var(--fill); color: var(--tint); }
+.nq-ctl svg { width: 22px; height: 22px; fill: currentColor; }
+.nq-ctl svg:has(rect) { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
+.nq-ctl.on i { background: var(--accent); color: var(--on-accent); }
+.nq-ctl small { font-size: 12.5px; }
+.nq-wait, .nq-said { margin: 8px 0 0; text-align: center; font-size: 13px; color: var(--muted); }
+.nq-cmp { margin-top: 12px; padding: 12px 14px; border-radius: 16px; background: var(--cell); }
+.nq-cmp h2 { margin: 0 0 6px; font-size: 14px; color: var(--tint); }
+.nq-cmp button { width: 100%; min-height: 46px; display: flex; align-items: center; gap: 10px; border: 0; background: none; color: var(--text); font: inherit; font-size: 13.5px; }
+.nq-cmp button svg { width: 18px; height: 18px; flex: none; fill: var(--tint); }
+.nq-cmp b { width: 48px; flex: none; text-align: start; }
+.nq-cmp > small { color: var(--muted); font-size: 12.5px; }
+.nq-wave { flex: 1; min-width: 0; height: 30px; display: flex; align-items: center; gap: 2px; direction: ltr; }
+.nq-wave i { flex: 1; border-radius: 2px; background: var(--tint); }
+.nq-wave.m i { background: var(--accent); }
+.nq-two .ss-btn { flex: 1; justify-content: center; min-height: 48px; margin: 0; }
+.nq-quiz { display: grid; justify-items: center; gap: 14px; }
+.nq-quiz > p { margin: 6px 0 0; color: var(--muted); }
+.nq-opts { width: 100%; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.nq-opts .nq-cell { min-height: 92px; font-size: 38px; }
+.nq-quiz .primary { width: 100%; }
+.nq-hint { display: flex; margin: 10px auto 0; }

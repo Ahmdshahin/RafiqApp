@@ -316,6 +316,7 @@ function renderQuranIndex() {
   </div>
   <div id="qList">${qListHTML()}</div>
   ${qPlayerHTML()}
+  ${nooraniaHint()}
   <p class="footnote">${esc(qData.source.text)} — <a href="${qData.source.link}" target="_blank" rel="noopener">qurancomplex.gov.sa</a><br>
     التفسير الميسر من مجمع الملك فهد لطباعة المصحف الشريف · التلاوات من everyayah.com</p>`;
 }
